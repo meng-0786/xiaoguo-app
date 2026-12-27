@@ -1,0 +1,4 @@
+<resources>
+    <!-- 圆形徽标以外保持透明；旧式蒙版启动器也不会再显示蓝色方底。 -->
+    <color name="ic_launcher_background">#00000000</color>
+</resources>
