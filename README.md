@@ -70,7 +70,7 @@ Han1meViewer 排版、顶部随机轮播、最新里番播放量/时长/作者/�
 
 ## 下载
 
-在 [Releases](../../releases) 下载安装包；源模块 ZIP 也在同一个 Release 的 Assets 里。
+在 [v3.4.0 Release](../../releases/tag/v3.4.0) 下载安装包；源模块 ZIP 已合并为同一个 Release 的 [`xiaoguo-app-modules-3.4.0.zip`](https://github.com/meng-0786/xiaoguo-app/releases/download/v3.4.0/xiaoguo-app-modules-3.4.0.zip)（不含 APK）。
 
 在线仓库更新索引：
 

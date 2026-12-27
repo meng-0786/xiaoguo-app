@@ -8,7 +8,7 @@
       "description": "4K影视：4K 电影、电视剧、动漫、综艺，分类、搜索、详情与播放（由 WeBox 模块移植，WASM 播放签名已用纯 JS 重写）",
       "api": 1,
       "adult": false,
-      "url": "https://github.com/meng-0786/xiaoguo-app/releases/download/v3.4.0/4kvm-1.0.0.zip"
+      "url": "https://raw.githubusercontent.com/meng-0786/xiaoguo-app/modules/4kvm-1.0.0.zip"
     },
     {
       "id": "18jtv",
@@ -17,7 +17,7 @@
       "description": "18J.TV：榜单/分类、搜索、剧集选集、m3u8 播放。由阅读书源转换。",
       "api": 1,
       "adult": true,
-      "url": "https://github.com/meng-0786/xiaoguo-app/releases/download/v3.4.0/18jtv-1.0.4.zip"
+      "url": "https://raw.githubusercontent.com/meng-0786/xiaoguo-app/modules/18jtv-1.0.4.zip"
     },
     {
       "id": "beabox",
@@ -26,7 +26,7 @@
       "description": "分类视频 · 在线搜索",
       "api": 1,
       "adult": true,
-      "url": "https://github.com/meng-0786/xiaoguo-app/releases/download/v3.4.0/beabox-1.0.2.zip"
+      "url": "https://raw.githubusercontent.com/meng-0786/xiaoguo-app/modules/beabox-1.0.2.zip"
     },
     {
       "id": "chaoliu",
@@ -35,7 +35,7 @@
       "description": "分类视频 · 在线搜索 · 1080P/720P",
       "api": 1,
       "adult": true,
-      "url": "https://github.com/meng-0786/xiaoguo-app/releases/download/v3.4.0/chaoliu-1.0.9.zip"
+      "url": "https://raw.githubusercontent.com/meng-0786/xiaoguo-app/modules/chaoliu-1.0.9.zip"
     },
     {
       "id": "gulugulu",
@@ -44,7 +44,7 @@
       "description": "咕噜咕噜电影、电视剧、综艺、动漫、短剧和直播，支持分类分页和搜索。",
       "api": 1,
       "adult": false,
-      "url": "https://github.com/meng-0786/xiaoguo-app/releases/download/v3.4.0/gulugulu-1.0.1.zip"
+      "url": "https://raw.githubusercontent.com/meng-0786/xiaoguo-app/modules/gulugulu-1.0.1.zip"
     },
     {
       "id": "hanxiaoquan",
@@ -53,7 +53,7 @@
       "description": "韩剧 · 韩国电影 · 综艺动漫",
       "api": 1,
       "adult": false,
-      "url": "https://github.com/meng-0786/xiaoguo-app/releases/download/v3.4.0/hanxiaoquan-1.0.1.zip"
+      "url": "https://raw.githubusercontent.com/meng-0786/xiaoguo-app/modules/hanxiaoquan-1.0.1.zip"
     },
     {
       "id": "mh18",
@@ -62,7 +62,7 @@
       "description": "禁漫天堂 18mh.net 视频。v1.0.2 封面：.bnc 密文按 jpg/png/webp/jpeg 顺序回退探测明文图。",
       "api": 1,
       "adult": true,
-      "url": "https://github.com/meng-0786/xiaoguo-app/releases/download/v3.4.0/mh18-1.0.2.zip"
+      "url": "https://raw.githubusercontent.com/meng-0786/xiaoguo-app/modules/mh18-1.0.2.zip"
     },
     {
       "id": "yunzhui",
@@ -71,7 +71,7 @@
       "description": "云追视频 · 影视聚合 · 频道目录 · 搜索 · 多线路取流 · 榜单（适配小果影视 2.0.6 手机版）",
       "api": 1,
       "adult": false,
-      "url": "https://github.com/meng-0786/xiaoguo-app/releases/download/v3.4.0/yunzhui-1.0.3.zip"
+      "url": "https://raw.githubusercontent.com/meng-0786/xiaoguo-app/modules/yunzhui-1.0.3.zip"
     },
     {
       "id": "hanime1",
@@ -80,7 +80,7 @@
       "description": "分类视频 · 在线搜索 · 多清晰度 · 网页登录 · 收藏（稍后观看）",
       "api": 2,
       "adult": true,
-      "url": "https://github.com/meng-0786/xiaoguo-app/releases/download/v3.4.0/hanime1-1.1.6.zip"
+      "url": "https://raw.githubusercontent.com/meng-0786/xiaoguo-app/modules/hanime1-1.1.6.zip"
     },
     {
       "id": "missav",
@@ -89,7 +89,7 @@
       "description": "日本AV · 女优全部作品 · 精选分类 + 收藏 · 网页登录 · missav.ws 域名适配",
       "api": 2,
       "adult": true,
-      "url": "https://github.com/meng-0786/xiaoguo-app/releases/download/v3.4.0/missav-1.6.9.zip"
+      "url": "https://raw.githubusercontent.com/meng-0786/xiaoguo-app/modules/missav-1.6.9.zip"
     },
     {
       "id": "juzhi4k",
@@ -98,7 +98,7 @@
       "description": "橘汁4K：电影 / 剧集 / 动漫 / 综艺 / 短剧 / 直播；分类、搜索、详情与播放，换流后的线路挂在「线路 1..N」可切换，取不到直链的网盘/VIP 线路自动跳过；直播分组用台标封面，失败/过期短剧封面自动换成可用的同剧封面或剧名卡片。",
       "api": 1,
       "adult": false,
-      "url": "https://github.com/meng-0786/xiaoguo-app/releases/download/v3.4.0/juzhi4k-1.1.0.zip"
+      "url": "https://raw.githubusercontent.com/meng-0786/xiaoguo-app/modules/juzhi4k-1.1.0.zip"
     },
     {
       "id": "badnews",
@@ -107,7 +107,7 @@
       "description": "bad.news：全部(日本AV) / 无码 / 中字；支持搜索、详情与 HLS/MP4 播放。",
       "api": 1,
       "adult": true,
-      "url": "https://github.com/meng-0786/xiaoguo-app/releases/download/v3.4.0/badnews-1.0.7.zip"
+      "url": "https://raw.githubusercontent.com/meng-0786/xiaoguo-app/modules/badnews-1.0.7.zip"
     },
     {
       "id": "liveagg",
@@ -116,7 +116,7 @@
       "description": "直播：130 个直播平台，平台内房间可直接播放（FLV/MP4）。",
       "api": 1,
       "adult": true,
-      "url": "https://github.com/meng-0786/xiaoguo-app/releases/download/v3.4.0/liveagg-1.0.2.zip"
+      "url": "https://raw.githubusercontent.com/meng-0786/xiaoguo-app/modules/liveagg-1.0.2.zip"
     },
     {
       "id": "fruit",
@@ -125,7 +125,7 @@
       "description": "水果派解说：分类、搜索、详情与 MP4 播放。",
       "api": 1,
       "adult": true,
-      "url": "https://github.com/meng-0786/xiaoguo-app/releases/download/v3.4.0/fruit-1.0.2.zip"
+      "url": "https://raw.githubusercontent.com/meng-0786/xiaoguo-app/modules/fruit-1.0.2.zip"
     },
     {
       "id": "madou",
@@ -134,7 +134,7 @@
       "description": "麻豆传媒：31 个分类 + 搜索，单集长视频，分享页取带 token 的 HLS；封面读取 data-src。",
       "api": 1,
       "adult": true,
-      "url": "https://github.com/meng-0786/xiaoguo-app/releases/download/v3.4.0/madou-1.0.1.zip"
+      "url": "https://raw.githubusercontent.com/meng-0786/xiaoguo-app/modules/madou-1.0.1.zip"
     }
   ]
 }
