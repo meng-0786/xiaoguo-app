@@ -159,6 +159,87 @@ Map<String, dynamic> _jsonMap(Object? value) => value is Map<String, dynamic>
     ? value
     : Map<String, dynamic>.from(value as Map);
 
+class AuthorStat {
+  const AuthorStat(this.label, this.value);
+  final String label;
+  final String value;
+  factory AuthorStat.fromJson(Map<String, dynamic> json) => AuthorStat(
+    (json['label'] ?? json['name'] ?? json['title'] ?? '').toString().trim(),
+    (json['value'] ?? json['count'] ?? json['num'] ?? json['number'] ?? '')
+        .toString()
+        .trim(),
+  );
+}
+
+class AuthorProfile {
+  const AuthorProfile({
+    required this.id,
+    required this.name,
+    this.avatar = '',
+    this.bio = '',
+    this.stats = const [],
+  });
+  final String id;
+  final String name;
+  final String avatar;
+  final String bio;
+  final List<AuthorStat> stats;
+  bool get hasIdentity => id.trim().isNotEmpty;
+  bool get isEmpty => id.trim().isEmpty && name.trim().isEmpty;
+
+  /// 兼容旧模块把 drama.author 写成昵称字符串；那种情况只有名字，不能点开主页。
+  static AuthorProfile? tryParse(Object? value) {
+    if (value is String) {
+      final name = value.trim();
+      return name.isEmpty ? null : AuthorProfile(id: '', name: name);
+    }
+    if (value is! Map) return null;
+    final json = Map<String, dynamic>.from(value);
+    String first(List<String> keys) {
+      for (final key in keys) {
+        final text = json[key]?.toString().trim() ?? '';
+        if (text.isNotEmpty) return text;
+      }
+      return '';
+    }
+    final profile = AuthorProfile(
+      id: first(const ['id', 'userId', 'user_id', 'uid', 'memberId', 'member_id']),
+      name: first(const ['name', 'nickname', 'nickName', 'username', 'userName']),
+      avatar: first(const ['avatar', 'avatarUrl', 'avatar_url', 'headico', 'head_icon', 'face']),
+      bio: first(const ['bio', 'signature', 'description', 'intro']),
+      stats: [
+        for (final row in json['stats'] as List? ?? const [])
+          if (row is Map) AuthorStat.fromJson(Map<String, dynamic>.from(row)),
+      ],
+    );
+    return profile.isEmpty ? null : profile;
+  }
+
+  factory AuthorProfile.fromJson(Map<String, dynamic> json) =>
+      tryParse(json) ?? const AuthorProfile(id: '', name: '');
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'avatar': avatar,
+    'bio': bio,
+    'stats': [
+      for (final stat in stats) {'label': stat.label, 'value': stat.value},
+    ],
+  };
+
+  AuthorProfile merge(AuthorProfile? previous) {
+    if (previous == null) return this;
+    return AuthorProfile(
+      id: id.isEmpty ? previous.id : id,
+      name: name.isEmpty ? previous.name : name,
+      avatar: avatar.isEmpty ? previous.avatar : avatar,
+      bio: bio.isEmpty ? previous.bio : bio,
+      stats: stats.isEmpty ? previous.stats : stats,
+    );
+  }
+}
+
 class Drama {
   const Drama({
     required this.id,
@@ -177,6 +258,7 @@ class Drama {
     this.tags = const [],
     this.releaseStatus = '',
     this.badge = '',
+    this.author,
     this.peers = const [],
   }) : vipStatus = vip;
   final String id;
@@ -196,6 +278,7 @@ class Drama {
   final List<String> tags;
   final String releaseStatus;
   final String badge;
+  final AuthorProfile? author;
 
   /// 仅搜索聚合卡片携带：同一部剧在其他站源的副本，不写入本地记录。
   final List<Drama> peers;
@@ -228,6 +311,7 @@ class Drama {
     tags: (json['tags'] as List? ?? const []).whereType<String>().toList(),
     releaseStatus: json['releaseStatus'] as String? ?? '',
     badge: json['badge'] as String? ?? '',
+    author: AuthorProfile.tryParse(json['author']),
     peers: [
       for (final peer in json['peers'] as List? ?? const [])
         if (peer is Map) Drama.fromJson(Map<String, dynamic>.from(peer)),
@@ -251,6 +335,7 @@ class Drama {
     'tags': tags,
     'releaseStatus': releaseStatus,
     'badge': badge,
+    if (author != null) 'author': author!.toJson(),
   };
 
   Drama merge(Drama fresh) {
@@ -294,6 +379,7 @@ class Drama {
           ? releaseStatus
           : fresh.releaseStatus,
       badge: fresh.badge.isEmpty ? badge : fresh.badge,
+      author: fresh.author?.merge(author) ?? author,
     );
   }
 
@@ -315,6 +401,7 @@ class Drama {
     tags: tags,
     releaseStatus: releaseStatus,
     badge: badge,
+    author: author,
     peers: List.unmodifiable(value),
   );
 
@@ -336,6 +423,7 @@ class Drama {
     tags: tags,
     releaseStatus: releaseStatus,
     badge: badge,
+    author: author,
     peers: peers,
   );
 }

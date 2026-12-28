@@ -11,6 +11,7 @@ import '../../local_profiles.dart';
 import '../../local_store.dart';
 import '../../models.dart';
 import '../app_scope.dart';
+import '../author/author_page.dart';
 import '../downloads/download_picker_page.dart';
 import '../explore/source_actions.dart' show openSearch;
 import '../player/docked_playback_bar.dart';
@@ -18,6 +19,7 @@ import '../player/playback_handle.dart';
 import '../player/playback_page.dart';
 import '../shell/app_shell.dart';
 import '../widgets/choice_panel.dart';
+import '../widgets/author_avatar.dart';
 
 import '../widgets/cover_backdrop.dart';
 import '../widgets/cover_image.dart';
@@ -1049,6 +1051,7 @@ class _DetailPageState extends State<DetailPage>
               spacing: 12,
               children: [
                 _headline(details, m, spacing: 6),
+                ?_authorRow(drama, m),
                 ?_stats(drama, m),
                 ?_tags(drama, m),
                 Padding(
@@ -1572,6 +1575,11 @@ class _DetailPageState extends State<DetailPage>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _headline(details, m, spacing: m == _phone ? 6 : 8),
+          if (_authorRow(details.drama, m) case final authorRow?)
+            Padding(
+              padding: EdgeInsets.only(top: m == _phone ? 8 : 10),
+              child: authorRow,
+            ),
           Padding(
             padding: EdgeInsets.only(top: m == _phone ? 8 : 12),
             child: Wrap(
@@ -1583,6 +1591,71 @@ class _DetailPageState extends State<DetailPage>
           ),
         ],
       );
+
+  Widget? _authorRow(Drama drama, _Metrics m) {
+    final author = drama.author;
+    // 只有昵称的旧模块数据仍可解析保存，但没有可靠作者 ID 时不显示入口。
+    if (author == null || !author.hasIdentity || author.name.trim().isEmpty) {
+      return null;
+    }
+    final colors = Theme.of(context).colorScheme;
+    final repository = AppScope.of(context).repository;
+    final content = Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 8,
+      children: [
+        AuthorAvatar(
+          repository: repository,
+          source: drama.source,
+          author: author,
+          size: m == _desktop ? 34 : 30,
+        ),
+        Flexible(
+          child: Text(
+            author.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: m.tag,
+              fontWeight: FontWeight.w700,
+              color: colors.onSurface,
+            ),
+          ),
+        ),
+        Icon(Icons.chevron_right_rounded, size: 18, color: colors.onSurfaceVariant),
+      ],
+    );
+    return Material(
+      color: colors.surfaceContainerHighest,
+      borderRadius: BorderRadius.circular(20),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        key: const ValueKey('detail-author'),
+        borderRadius: BorderRadius.circular(20),
+        onTap: () {
+          final source = widget.store.sources
+                  .where((item) => item.id == drama.source)
+                  .firstOrNull ??
+              SourceSite.byId(drama.source);
+          unawaited(
+            openPage<void>(
+              context,
+              (_) => AuthorPage(
+                repository: repository,
+                store: widget.store,
+                source: source,
+                initial: author,
+              ),
+            ),
+          );
+        },
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(6, 5, 9, 5),
+          child: content,
+        ),
+      ),
+    );
+  }
 
   Widget? _stats(Drama drama, _Metrics m) {
     final stats = [

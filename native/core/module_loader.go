@@ -44,6 +44,7 @@ var moduleCapabilityTypes = map[string][]reflect.Type{
 	"seasons":         {reflect.TypeFor[SeasonProvider]()},
 	"cover":           {reflect.TypeFor[CoverResolver]()},
 	"coverDecrypt":    {reflect.TypeFor[CoverDecryptProvider]()},
+	"author":          {reflect.TypeFor[AuthorProvider]()},
 	"metadata":        {reflect.TypeFor[MetadataEnricher]()},
 	"catalogState":    {reflect.TypeFor[CatalogStateful]()},
 	"mediaAuth":       {reflect.TypeFor[MediaAuthorizer]()},

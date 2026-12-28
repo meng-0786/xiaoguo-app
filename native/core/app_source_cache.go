@@ -30,6 +30,8 @@ func (engine *nativeEngine) clearSourceCache(source string) error {
 	}
 	delete(engine.categoryOptions, source)
 	delete(engine.categoryVersions, source)
+	clear(engine.authorProfiles)
+	clear(engine.authorPages)
 	delete(engine.providerStates, source)
 	snapshot := engine.snapshotCatalogDiskLocked()
 	engine.mu.Unlock()

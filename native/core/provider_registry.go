@@ -92,6 +92,81 @@ type Provider interface {
 	ResolveMedia(ctx context.Context, task Task) (ProviderMedia, error)
 }
 
+type AuthorStat struct {
+	Label string `json:"label"`
+	Value string `json:"value"`
+}
+
+// AuthorProfile 是详情作者入口和作者主页共用的资料结构。旧模块的
+// drama.author 若只是昵称字符串，会被解析成只有 name 的资料，不显示入口。
+type AuthorProfile struct {
+	ID     string       `json:"id"`
+	Name   string       `json:"name"`
+	Avatar string       `json:"avatar,omitempty"`
+	Bio    string       `json:"bio,omitempty"`
+	Stats  []AuthorStat `json:"stats,omitempty"`
+}
+
+// UnmarshalJSON 兼容两类旧写法：author 字符串只当昵称（不提供可点击入口），
+// 以及完整作者对象；对象字段数字/图片对象统一转成文本。
+func (profile *AuthorProfile) UnmarshalJSON(raw []byte) error {
+	*profile = AuthorProfile{}
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return nil
+	}
+	var value any
+	if err := json.Unmarshal(trimmed, &value); err != nil {
+		return err
+	}
+	if text, ok := value.(string); ok {
+		profile.Name = strings.TrimSpace(text)
+		return nil
+	}
+	object, ok := value.(map[string]any)
+	if !ok {
+		return nil
+	}
+	first := func(keys ...string) string {
+		for _, key := range keys {
+			if text := NativeText(object[key]); text != "" {
+				return text
+			}
+		}
+		return ""
+	}
+	profile.ID = first("id", "userId", "user_id", "uid", "memberId", "member_id")
+	profile.Name = first("name", "nickname", "nickName", "username", "userName")
+	profile.Avatar = first("avatar", "avatarUrl", "avatar_url", "headico", "head_icon", "face")
+	profile.Bio = first("bio", "signature", "description", "intro")
+	stats, _ := object["stats"].([]any)
+	for _, item := range stats {
+		row, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		label := NativeText(row["label"])
+		if label == "" {
+			label = FirstNonEmpty(NativeText(row["name"]), NativeText(row["title"]))
+		}
+		value := FirstNonEmpty(NativeText(row["value"]), NativeText(row["count"]), NativeText(row["num"]), NativeText(row["number"]))
+		if label != "" && value != "" {
+			profile.Stats = append(profile.Stats, AuthorStat{Label: label, Value: value})
+		}
+	}
+	return nil
+}
+
+// AuthorProvider 对应 manifest capabilities 里的 "author"，模块需导出：
+//   - authorInfo(authorId) → {id,name,avatar?,bio?,stats?:[{label,value}]}
+//   - authorPage(authorId,page) → {items:[Drama...],hasMore:boolean,warning?}
+//
+// 详情里的 drama.author 可返回同样资料的对象；旧的昵称字符串仍可解析，但不显示入口。
+type AuthorProvider interface {
+	AuthorInfo(ctx context.Context, authorID string) (AuthorProfile, error)
+	AuthorPage(ctx context.Context, authorID string, page int) ([]Drama, bool, error)
+}
+
 // SortedCatalogProvider 是带排序标签的可选能力；旧模块不实现它，仍走
 // CatalogPage 的原地刷新逻辑。
 type SortedCatalogProvider interface {

@@ -52,23 +52,24 @@ func (d *Downloader) filterHLSAdsEnabled() bool {
 func DefaultConfig() Config { return Config{MaxPagesPerSort: 50, PageSize: 30, Retries: 2} }
 
 type LibraryDrama struct {
-	MetadataSchema int      `json:"metadataSchema"`
-	ID             string   `json:"id"`
-	Source         string   `json:"source"`
-	SourceID       string   `json:"sourceId"`
-	Title          string   `json:"title"`
-	Description    string   `json:"description"`
-	Cover          string   `json:"cover"`
-	Episodes       int      `json:"episodes"`
-	Category       string   `json:"category"`
-	VIP            *bool    `json:"vip"`
-	Heat           string   `json:"heat,omitempty"`
-	Views          string   `json:"views,omitempty"`
-	OnlineDate     string   `json:"onlineDate,omitempty"`
-	Score          string   `json:"score,omitempty"`
-	Tags           []string `json:"tags,omitempty"`
-	ReleaseStatus  string   `json:"releaseStatus,omitempty"`
-	Badge          string   `json:"badge,omitempty"`
+	MetadataSchema int            `json:"metadataSchema"`
+	ID             string         `json:"id"`
+	Source         string         `json:"source"`
+	SourceID       string         `json:"sourceId"`
+	Title          string         `json:"title"`
+	Description    string         `json:"description"`
+	Cover          string         `json:"cover"`
+	Episodes       int            `json:"episodes"`
+	Category       string         `json:"category"`
+	VIP            *bool          `json:"vip"`
+	Heat           string         `json:"heat,omitempty"`
+	Views          string         `json:"views,omitempty"`
+	OnlineDate     string         `json:"onlineDate,omitempty"`
+	Score          string         `json:"score,omitempty"`
+	Tags           []string       `json:"tags,omitempty"`
+	ReleaseStatus  string         `json:"releaseStatus,omitempty"`
+	Badge          string         `json:"badge,omitempty"`
+	Author         *AuthorProfile `json:"author,omitempty"`
 }
 
 type nativeInput struct {
@@ -92,6 +93,7 @@ type nativeInput struct {
 	Query           string                  `json:"query"`
 	Category        string                  `json:"category"`
 	Sort            string                  `json:"sort"`
+	AuthorID        string                  `json:"authorId"`
 	Drama           LibraryDrama            `json:"drama"`
 	Chapter         Chapter                 `json:"chapter"`
 	Index           int                     `json:"index"`
@@ -173,6 +175,8 @@ type nativeEngine struct {
 	catalogStates         map[string]nativeCatalogState
 	categoryOptions       map[string][]Category
 	categoryVersions      map[string]string
+	authorProfiles        map[string]nativeAuthorProfileCache
+	authorPages           map[string]nativeAuthorPageCache
 	providerStates        map[string]json.RawMessage
 	providerStatesSaved   []byte
 	recommendations       map[string]nativeRecommendationState
@@ -281,7 +285,23 @@ func NativeNormalize(drama Drama) LibraryDrama {
 		Description: FirstNonEmpty(drama.Desc, drama.Intro), Cover: cover, Episodes: episodes,
 		Category: nativeDramaCategory(drama), VIP: drama.VIP,
 		Heat: drama.Heat, Views: drama.Views, OnlineDate: ProviderReleaseDate(drama.OnlineDate), Score: NativeDramaScore(drama.Score),
-		Tags: append([]string(nil), drama.Tags...), ReleaseStatus: drama.ReleaseStatus, Badge: drama.Badge}
+		Tags: append([]string(nil), drama.Tags...), ReleaseStatus: drama.ReleaseStatus, Badge: drama.Badge, Author: cloneAuthorProfile(drama.Author)}
+}
+
+func cloneAuthorProfile(author *AuthorProfile) *AuthorProfile {
+	if author == nil {
+		return nil
+	}
+	copy := *author
+	copy.ID = strings.TrimSpace(copy.ID)
+	copy.Name = strings.TrimSpace(copy.Name)
+	copy.Avatar = strings.TrimSpace(copy.Avatar)
+	copy.Bio = strings.TrimSpace(copy.Bio)
+	copy.Stats = append([]AuthorStat(nil), author.Stats...)
+	if copy.ID == "" && copy.Name == "" {
+		return nil
+	}
+	return &copy
 }
 
 func NativeDramaScore(score string) string {
@@ -591,6 +611,10 @@ func nativeDispatch(input nativeInput) (any, error) {
 		return engine.prepareCover(ctx, input.Drama)
 	case "detail":
 		return engine.nativeDetail(ctx, input.Drama)
+	case "authorInfo":
+		return engine.nativeAuthorInfo(ctx, input)
+	case "authorPage":
+		return engine.nativeAuthorPage(ctx, input)
 	case "seasons":
 		return engine.nativeSeasons(ctx, input.Drama)
 	case "metadata":

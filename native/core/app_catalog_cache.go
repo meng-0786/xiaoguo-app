@@ -322,6 +322,22 @@ func MergeNativeDrama(previous, fresh LibraryDrama) LibraryDrama {
 	if len(fresh.Tags) == 0 {
 		fresh.Tags = previous.Tags
 	}
+	if fresh.Author == nil || fresh.Author.ID == "" {
+		fresh.Author = cloneAuthorProfile(previous.Author)
+	} else if previous.Author != nil {
+		if fresh.Author.Name == "" {
+			fresh.Author.Name = previous.Author.Name
+		}
+		if fresh.Author.Avatar == "" {
+			fresh.Author.Avatar = previous.Author.Avatar
+		}
+		if fresh.Author.Bio == "" {
+			fresh.Author.Bio = previous.Author.Bio
+		}
+		if len(fresh.Author.Stats) == 0 {
+			fresh.Author.Stats = append([]AuthorStat(nil), previous.Author.Stats...)
+		}
+	}
 	if fresh.ReleaseStatus == "" || fresh.ReleaseStatus == "unknown" {
 		fresh.ReleaseStatus = previous.ReleaseStatus
 	}

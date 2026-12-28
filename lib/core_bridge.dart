@@ -405,6 +405,17 @@ abstract class AppRepository {
   void forgetCover(Drama drama) {}
   Future<String> exportCompatRules() async => '{"version":1,"rules":[]}';
   Future<DramaDetail> detail(Drama drama);
+  Future<AuthorProfile> authorInfo(
+    String source,
+    String authorId, {
+    bool force = false,
+  });
+  Future<CatalogPage> authorPage(
+    String source,
+    String authorId, {
+    int page = 1,
+    bool force = false,
+  });
   Future<PlaybackPlan> resolve(Drama drama, Episode episode, {int quality = 0});
   Future<PlaybackPlan> fallback(PlaybackPlan current);
   Future<void> cancelPlayback();
@@ -1029,6 +1040,8 @@ class NativeRepository extends AppRepository {
     'recommendations',
     'cachedRecommendations',
     'suggestions',
+    'authorInfo',
+    'authorPage',
   };
   static const _dramaActions = {
     'cover',
@@ -1650,6 +1663,38 @@ class NativeRepository extends AppRepository {
   Future<DramaDetail> detail(Drama drama) async => DramaDetail.fromJson(
     await _call({'action': 'detail', 'drama': drama.toJson()}),
   );
+
+  @override
+  Future<AuthorProfile> authorInfo(
+    String source,
+    String authorId, {
+    bool force = false,
+  }) async => AuthorProfile.fromJson(
+    await _read('author-info-$source-$authorId', {
+      'action': 'authorInfo',
+      'source': source,
+      'authorId': authorId,
+      'force': force,
+    }),
+  );
+
+  @override
+  Future<CatalogPage> authorPage(
+    String source,
+    String authorId, {
+    int page = 1,
+    bool force = false,
+  }) async {
+    final result = await _read('author-page-$source-$authorId', {
+      'action': 'authorPage',
+      'source': source,
+      'authorId': authorId,
+      'page': page,
+      'force': force,
+    });
+    _ingestCoverPaths(result['coverPaths']);
+    return CatalogPage.fromJson(result);
+  }
 
   @override
   Future<List<DramaSeason>> seasons(Drama drama) async {

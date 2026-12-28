@@ -302,6 +302,9 @@ class FakeRepository extends AppRepository {
 
   final details = <String, DramaDetail>{};
   final seasonLists = <String, List<DramaSeason>>{};
+  final authorProfiles = <String, AuthorProfile>{};
+  final authorPages = <String, CatalogPage>{};
+  final authorRequests = <String>[];
   String detailFailure = '';
   String seasonFailure = '';
   int detailRequests = 0;
@@ -314,6 +317,31 @@ class FakeRepository extends AppRepository {
     detailRequests++;
     if (detailFailure.isNotEmpty) throw AppFailure(detailFailure);
     return details[drama.id] ?? DramaDetail(drama, const []);
+  }
+
+  @override
+  Future<AuthorProfile> authorInfo(
+    String source,
+    String authorId, {
+    bool force = false,
+  }) async {
+    authorRequests.add('info|$source|$authorId${force ? '!' : ''}');
+    final profile = authorProfiles['$source|$authorId'];
+    if (profile != null) return profile;
+    throw AppFailure('该站源暂不支持作者主页');
+  }
+
+  @override
+  Future<CatalogPage> authorPage(
+    String source,
+    String authorId, {
+    int page = 1,
+    bool force = false,
+  }) async {
+    authorRequests.add('page|$source|$authorId|$page${force ? '!' : ''}');
+    return authorPages['$source|$authorId|$page'] ??
+        authorPages['$source|$authorId'] ??
+        CatalogPage(const []);
   }
 
   @override

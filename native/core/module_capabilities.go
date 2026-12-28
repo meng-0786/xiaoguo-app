@@ -111,6 +111,18 @@ func (p *jsProvider) CoverDecrypt(ctx context.Context, address string) ([]CoverD
 	return rules, nil
 }
 
+func (p *jsProvider) AuthorInfo(ctx context.Context, authorID string) (AuthorProfile, error) {
+	var profile AuthorProfile
+	err := p.call(ctx, "authorInfo", &profile, authorID)
+	return profile, err
+}
+
+func (p *jsProvider) AuthorPage(ctx context.Context, authorID string, page int) ([]Drama, bool, error) {
+	var result jsDramaPage
+	err := p.call(ctx, "authorPage", &result, authorID, page)
+	return result.Items, result.HasMore, err
+}
+
 func (p *jsProvider) NeedsExtraMetadata(drama LibraryDrama) bool {
 	var needed bool
 	return p.quickCall("needsExtraMetadata", &needed, drama) == nil && needed
