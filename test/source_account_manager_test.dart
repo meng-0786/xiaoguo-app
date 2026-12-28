@@ -78,4 +78,40 @@ void main() {
     expect(find.text('登录管理 · 糖心Vlog'), findsNothing);
     expect(find.text('登录'), findsOneWidget);
   });
+
+  testWidgets('模块菜单的账号管理入口对已登录账号打开管理框', (tester) async {
+    final repository = _AccountRepository();
+    await tester.pumpWidget(
+      AppScope(
+        repository: repository,
+        formFactor: FormFactor.phone,
+        child: MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => FilledButton(
+                key: const ValueKey('open-account-management'),
+                onPressed: () {
+                  showSourceAccountManager(
+                    context,
+                    source: 'tangxin',
+                    sourceName: '糖心Vlog',
+                  );
+                },
+                child: const Text('账号管理'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('open-account-management')));
+    await tester.pumpAndSettle();
+    expect(find.text('登录管理 · 糖心Vlog'), findsOneWidget);
+    expect(find.text('当前状态：已登录'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('source-account-logout-confirm')),
+      findsOneWidget,
+    );
+    expect(repository.logouts, 0);
+  });
 }

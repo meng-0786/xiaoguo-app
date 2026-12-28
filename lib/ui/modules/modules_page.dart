@@ -1487,7 +1487,7 @@ class _ModulesPageState extends State<ModulesPage>
                   title: Text(tr('账号管理')),
                   onTap: () async {
                     Navigator.pop(sheet);
-                    final account = await showSourceAccountLogin(
+                    final account = await showSourceAccountManager(
                       context,
                       source: module.id,
                       sourceName: module.name,

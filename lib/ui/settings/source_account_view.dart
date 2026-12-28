@@ -36,6 +36,66 @@ Future<SourceAccount?> showSourceAccountLogin(
   ),
 );
 
+/// 「账号管理」入口：未登录时打开登录弹窗；已登录时显示管理弹框，
+/// 查看状态不会登出，只有明确点「退出登录」才调用模块退出。
+Future<SourceAccount?> showSourceAccountManager(
+  BuildContext context, {
+  required String source,
+  String? sourceName,
+  SourceAccount? initial,
+}) async {
+  final repository = AppScope.of(context).repository;
+  SourceAccount? account = initial;
+  if (account == null) {
+    try {
+      account = await repository.sourceAccount(source);
+    } catch (_) {
+      // 读取失败仍打开原登录弹窗，由它显示模块错误和重试。
+      if (context.mounted) {
+        return showSourceAccountLogin(
+          context,
+          source: source,
+          sourceName: sourceName,
+        );
+      }
+      return null;
+    }
+  }
+  if (!context.mounted) return null;
+  if (!account.loggedIn) {
+    return showSourceAccountLogin(
+      context,
+      source: source,
+      sourceName: sourceName,
+    );
+  }
+  final result = await showDialog<_AccountManagerResult>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => _SourceAccountManagerDialog(
+      repository: repository,
+      source: source,
+      sourceName: _resolveSourceName(source, sourceName),
+      initial: account!,
+    ),
+  );
+  if (result == null || !context.mounted || result.source != source)
+    return null;
+  if (result.logout) {
+    try {
+      return await repository.sourceAccountLogout(source);
+    } catch (failure) {
+      if (context.mounted) {
+        ScaffoldMessenger.maybeOf(
+          context,
+        )?.showSnackBar(SnackBar(content: Text('$failure')));
+      }
+      return result.account;
+    }
+  }
+  return result.account;
+}
+
 class SourceAccountButton extends StatefulWidget {
   const SourceAccountButton({
     super.key,
@@ -122,25 +182,6 @@ class _SourceAccountButtonState extends State<SourceAccountButton>
     }
   }
 
-  Future<void> _logout() async {
-    final source = widget.source;
-    setState(() => _busy = true);
-    try {
-      final account = await _repository.sourceAccountLogout(source);
-      if (mounted && widget.source == source) {
-        setState(() => _account = account);
-      }
-    } catch (failure) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('$failure')));
-      }
-    } finally {
-      if (mounted && widget.source == source) setState(() => _busy = false);
-    }
-  }
-
   Future<void> _toggle() async {
     final account = _account;
     if (account == null || _busy) return;
@@ -160,19 +201,16 @@ class _SourceAccountButtonState extends State<SourceAccountButton>
   }
 
   Future<void> _manage(SourceAccount initial) async {
-    final result = await showDialog<_AccountManagerResult>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => _SourceAccountManagerDialog(
-        repository: _repository,
-        source: widget.source,
-        sourceName: _resolveSourceName(widget.source, widget.sourceName),
-        initial: initial,
-      ),
+    final source = widget.source;
+    final account = await showSourceAccountManager(
+      context,
+      source: source,
+      sourceName: widget.sourceName,
+      initial: initial,
     );
-    if (result == null || !mounted || widget.source != result.source) return;
-    setState(() => _account = result.account);
-    if (result.logout) await _logout();
+    if (account != null && mounted && widget.source == source) {
+      setState(() => _account = account);
+    }
   }
 
   @override
