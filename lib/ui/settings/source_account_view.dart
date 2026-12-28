@@ -153,10 +153,26 @@ class _SourceAccountButtonState extends State<SourceAccountButton>
     if (!mounted) return;
     setState(() => _account = fresh);
     if (fresh.loggedIn) {
-      await _logout();
+      await _manage(fresh);
     } else {
       await _login();
     }
+  }
+
+  Future<void> _manage(SourceAccount initial) async {
+    final result = await showDialog<_AccountManagerResult>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _SourceAccountManagerDialog(
+        repository: _repository,
+        source: widget.source,
+        sourceName: _resolveSourceName(widget.source, widget.sourceName),
+        initial: initial,
+      ),
+    );
+    if (result == null || !mounted || widget.source != result.source) return;
+    setState(() => _account = result.account);
+    if (result.logout) await _logout();
   }
 
   @override
@@ -179,6 +195,153 @@ class _SourceAccountButtonState extends State<SourceAccountButton>
           softWrap: false,
         ),
       ),
+    );
+  }
+}
+
+class _AccountManagerResult {
+  const _AccountManagerResult(this.source, this.account, {this.logout = false});
+  final String source;
+  final SourceAccount account;
+  final bool logout;
+}
+
+class _SourceAccountManagerDialog extends StatefulWidget {
+  const _SourceAccountManagerDialog({
+    required this.repository,
+    required this.source,
+    required this.sourceName,
+    required this.initial,
+  });
+  final AppRepository repository;
+  final String source;
+  final String sourceName;
+  final SourceAccount initial;
+
+  @override
+  State<_SourceAccountManagerDialog> createState() =>
+      _SourceAccountManagerDialogState();
+}
+
+class _SourceAccountManagerDialogState
+    extends State<_SourceAccountManagerDialog> {
+  late SourceAccount _account = widget.initial;
+  bool _checking = false;
+  String _message = '';
+
+  Future<void> _refreshStatus() async {
+    if (_checking) return;
+    setState(() {
+      _checking = true;
+      _message = '';
+    });
+    try {
+      final fresh = await widget.repository.sourceAccount(widget.source);
+      if (!mounted) return;
+      setState(() {
+        _account = fresh;
+        _message = fresh.loggedIn ? tr('状态已刷新') : tr('当前未登录');
+      });
+    } catch (failure) {
+      if (!mounted) return;
+      setState(() => _message = '$failure');
+    } finally {
+      if (mounted) setState(() => _checking = false);
+    }
+  }
+
+  void _close() =>
+      Navigator.pop(context, _AccountManagerResult(widget.source, _account));
+
+  void _logout() => Navigator.pop(
+    context,
+    _AccountManagerResult(widget.source, _account, logout: true),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final accountName = _account.name.trim();
+    return AlertDialog(
+      title: Row(
+        children: [
+          Expanded(child: Text(tr('登录管理 · {0}', [widget.sourceName]))),
+          IconButton(
+            onPressed: _checking ? null : _close,
+            icon: const Icon(Icons.close_rounded),
+            tooltip: tr('关闭'),
+          ),
+        ],
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 10,
+        children: [
+          Row(
+            spacing: 8,
+            children: [
+              Icon(
+                _account.loggedIn
+                    ? Icons.verified_user_rounded
+                    : Icons.person_off_rounded,
+                color: _account.loggedIn ? colors.primary : colors.error,
+              ),
+              Expanded(
+                child: Text(
+                  _account.loggedIn ? tr('当前状态：已登录') : tr('当前状态：未登录'),
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
+          ),
+          if (_account.loggedIn && accountName.isNotEmpty)
+            Text(tr('账号：{0}', [accountName])),
+          if (_account.guest && _account.loggedIn)
+            Text(
+              tr('游客账号（可在登录弹窗中切换/登录）'),
+              style: TextStyle(color: colors.onSurfaceVariant),
+            ),
+          if (_account.hint.isNotEmpty)
+            Text(_account.hint, maxLines: 4, overflow: TextOverflow.ellipsis),
+          if (_message.isNotEmpty)
+            Text(
+              _message,
+              key: const ValueKey('source-account-manager-message'),
+              style: TextStyle(
+                fontSize: 12,
+                color: _message == tr('状态已刷新')
+                    ? colors.primary
+                    : colors.onSurfaceVariant,
+              ),
+            ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          key: const ValueKey('source-account-status-refresh'),
+          onPressed: _checking ? null : _refreshStatus,
+          child: _checking
+              ? const SizedBox.square(
+                  dimension: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : Text(tr('查看状态')),
+        ),
+        if (_account.loggedIn)
+          FilledButton.tonalIcon(
+            key: const ValueKey('source-account-logout-confirm'),
+            onPressed: _checking ? null : _logout,
+            icon: const Icon(Icons.logout_rounded),
+            label: Text(tr('退出登录')),
+          )
+        else
+          FilledButton(
+            key: const ValueKey('source-account-manager-close'),
+            onPressed: _checking ? null : _close,
+            child: Text(tr('关闭')),
+          ),
+      ],
     );
   }
 }
