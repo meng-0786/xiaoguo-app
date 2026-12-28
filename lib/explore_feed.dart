@@ -35,6 +35,7 @@ class ExploreFeed extends ChangeNotifier {
     restrictedEnabled.addListener(_storeChanged);
     store.addListener(_storeChanged);
     repository.catalogUpdates.addListener(_metadataChanged);
+    repository.moduleUpdates.addListener(_moduleUpdated);
     _open();
     _storeSignature = _captureStoreSignature();
   }
@@ -45,6 +46,7 @@ class ExploreFeed extends ChangeNotifier {
   CatalogCategory _tab = CatalogCategory.all;
   DramaFeed? _feed;
   final _feeds = <String, DramaFeed>{};
+  final _staleSources = <String>{};
   final _rankings = <String, Map<String, int>>{};
   Object? _storeSignature;
   List<CatalogCategory>? _tabsCache;
@@ -154,10 +156,12 @@ class ExploreFeed extends ChangeNotifier {
     await _feed?.reload(force: true);
   }
 
-  void _open() {
+  void _open({bool force = false}) {
     // 限制级没开：首页只有红果。
     final id = restrictedEnabled.value ? store.source : hongguoSourceId;
-    if (id == _catalog?.source.id) return;
+    if (id == _catalog?.source.id && !force) return;
+    final stale = _staleSources.remove(id);
+    final refresh = force || stale;
     unawaited(repository.cancelCatalog());
     unawaited(repository.cancelRecommendations());
     _dropFeeds();
@@ -172,8 +176,11 @@ class ExploreFeed extends ChangeNotifier {
       return;
     }
     final catalog = _catalog = SourceCatalog(repository, SourceSite.byId(id));
-    _select(catalog.recommends ? recommendTab : CatalogCategory.all);
-    unawaited(_loadCategories(catalog));
+    _select(
+      catalog.recommends ? recommendTab : CatalogCategory.all,
+      force: refresh,
+    );
+    unawaited(_loadCategories(catalog, force: refresh));
   }
 
   Future<void> _loadCategories(
@@ -189,17 +196,17 @@ class ExploreFeed extends ChangeNotifier {
     _notify(structural: true);
   }
 
-  void _select(CatalogCategory tab) {
+  void _select(CatalogCategory tab, {bool force = false}) {
     if (recommending) unawaited(repository.cancelRecommendations());
     _tab = tab;
     final kept = _feeds[tab.id];
-    final feed = _feed = kept ?? _create(tab);
+    final feed = _feed = kept ?? _create(tab, force: force);
     if (feed.items.isEmpty && !feed.loading) unawaited(feed.reload());
     _prefetch();
     _notify(structural: true);
   }
 
-  DramaFeed _create(CatalogCategory tab) {
+  DramaFeed _create(CatalogCategory tab, {bool force = false}) {
     final catalog = _catalog!;
     final board = catalog.boards
         .where((board) => rankingTab(board).id == tab.id)
@@ -222,7 +229,7 @@ class ExploreFeed extends ChangeNotifier {
               catalog.fetch(tab, page: page, lane: _lane(tab), force: force),
             ),
           );
-    unawaited(feed.reload());
+    unawaited(feed.reload(force: force));
     feed.addListener(() => _feedChanged(feed));
     return feed;
   }
@@ -312,6 +319,14 @@ class ExploreFeed extends ChangeNotifier {
     unawaited(store.refreshDrama(drama).catchError((Object _) {}));
   }
 
+  void _moduleUpdated() {
+    final updated = repository.moduleUpdates.latestSource;
+    if (updated == null || updated.isEmpty) return;
+    _staleSources.add(updated);
+    if (_catalog?.source.id != updated) return;
+    _open(force: true);
+  }
+
   void _dropFeeds() {
     for (final feed in _feeds.values) {
       feed.dispose();
@@ -332,6 +347,7 @@ class ExploreFeed extends ChangeNotifier {
     _disposed = true;
     store.removeListener(_storeChanged);
     repository.catalogUpdates.removeListener(_metadataChanged);
+    repository.moduleUpdates.removeListener(_moduleUpdated);
     _dropFeeds();
     _structure.dispose();
     unawaited(repository.cancelCatalog());

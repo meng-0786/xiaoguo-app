@@ -22,6 +22,22 @@ Future<String?> applyModuleInstall(
   bool enable = true,
 }) async {
   final id = await repository.installModule(module.token);
+  String? cacheWarning;
+  try {
+    // 模块版本变了，旧脚本返回的分类、目录和推荐都不再可信。
+    // 淘汰这个站源的原生剧库缓存；封面、追剧和下载不受影响。
+    await repository.clearSourceCache(id);
+  } catch (failure) {
+    cacheWarning = tr('自动清理该站源缓存失败：{0}', [failure]);
+  }
+  // 即使清缓存那一步失败也通知页面强制刷新，避免界面继续停在旧内容。
+  repository.moduleUpdates.publish(id);
+  String? withCacheWarning(String? warning) =>
+      warning == null || warning.isEmpty
+      ? cacheWarning
+      : cacheWarning == null
+      ? warning
+      : '$warning；$cacheWarning';
   if (enable && !module.installed) {
     await store.setSourceEnabled(id, true);
   }
@@ -32,7 +48,9 @@ Future<String?> applyModuleInstall(
         throw AppFailure(tr('设备注册未完成'));
       }
     } catch (failure) {
-      return tr('{0} 已安装，但{1}；下次打开应用时会再次注册', [module.name, failure]);
+      return withCacheWarning(
+        tr('{0} 已安装，但{1}；下次打开应用时会再次注册', [module.name, failure]),
+      );
     }
   }
   if (site.account) {
@@ -45,10 +63,12 @@ Future<String?> applyModuleInstall(
         }
       }
     } catch (failure) {
-      return tr('{0} 已安装，但{1}；稍后可在模块页手动登录', [module.name, failure]);
+      return withCacheWarning(
+        tr('{0} 已安装，但{1}；稍后可在模块页手动登录', [module.name, failure]),
+      );
     }
   }
-  return null;
+  return withCacheWarning(null);
 }
 
 /// 逐个顺序安装一批条目（本地文件多选无上限时用）：单个失败不中断

@@ -17,6 +17,7 @@ import 'local_store.dart';
 import 'ranking_models.dart';
 import 'cover_decoder.dart';
 import 'catalog_updates.dart';
+import 'module_update_events.dart';
 import 'download_collections.dart';
 import 'resource_settings.dart';
 import 'diary_service.dart';
@@ -211,6 +212,7 @@ abstract class AppRepository {
     ResourceSettings settings,
   ) async => throw AppFailure(tr('当前环境不支持资源设置'));
   final catalogUpdates = CatalogUpdates();
+  final moduleUpdates = ModuleUpdateEvents();
   final _downloadListeners = <VoidCallback>[];
   void addDownloadListener(VoidCallback listener) =>
       _downloadListeners.add(listener);
@@ -318,6 +320,7 @@ abstract class AppRepository {
   Future<int> workLease(String id, String command) async => 0;
   Future<int> cacheBytes() async => 0;
   Future<void> clearCache() async => throw AppFailure(tr('当前环境不支持清理缓存'));
+  Future<void> clearSourceCache(String source) async {}
   Future<List<String>> deleteAllData() async =>
       throw AppFailure(tr('当前环境不支持删除数据'));
   bool get supportsDownloads => false;
@@ -771,6 +774,11 @@ class NativeRepository extends AppRepository {
     } catch (_) {}
     _memoryCovers.clear();
     _memoryCoverById.clear();
+  }
+
+  @override
+  Future<void> clearSourceCache(String source) async {
+    await _call({'action': 'clearSourceCache', 'source': source});
   }
 
   @override

@@ -2,11 +2,13 @@ import 'dart:convert';
 
 import 'package:duanju_app/models.dart';
 import 'package:duanju_app/module_browser.dart';
+import 'package:duanju_app/module_subscriptions.dart';
 import 'package:duanju_app/restricted_mode.dart';
 import 'package:duanju_app/source_modules.dart';
 import 'package:duanju_app/ui/app_scope.dart';
 import 'package:duanju_app/ui/modules/module_install.dart';
 import 'package:duanju_app/ui/modules/modules_page.dart';
+import 'package:duanju_app/ui/widgets/pull_refresh.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -20,6 +22,7 @@ class _ModulesRepository extends FakeRepository {
   final probes = <String>[];
   final prepared = <String>[];
   final installedTokens = <String>[];
+  final clearedSources = <String>[];
   int indexCalls = 0;
 
   @override
@@ -74,6 +77,11 @@ class _ModulesRepository extends FakeRepository {
       description: current.description,
     );
     return id;
+  }
+
+  @override
+  Future<void> clearSourceCache(String source) async {
+    clearedSources.add(source);
   }
 
   @override
@@ -247,6 +255,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(repository.prepared, ['hongguo']);
     expect(repository.installedTokens, ['token-hongguo']);
+    expect(repository.clearedSources, ['hongguo']);
+    expect(repository.moduleUpdates.latestSource, 'hongguo');
     expect(find.text('有更新 (0)'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('module-filter-all')));
     await tester.pumpAndSettle();
@@ -428,5 +438,96 @@ void main() {
     expect(find.text('导入多源 ZIP'), findsOneWidget);
     expect(find.text('输入下载地址'), findsOneWidget);
     expect(find.text('局域网传输安装'), findsOneWidget);
+  });
+
+  testWidgets('在线仓库每次进入自动刷新，下拉也能手动刷新', (tester) async {
+    tester.view.physicalSize = const Size(500, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    restrictedEnabled.value = true;
+    addTearDown(() => restrictedEnabled.value = false);
+    final repository = _ModulesRepository(const []);
+    final store = await openStore();
+    await saveModuleSubscriptions(store.preferences, const [
+      ModuleSubscription(
+        id: 'repo',
+        name: '测试仓库',
+        url: 'https://example.com/index.json',
+      ),
+    ]);
+    var serverEntries = <ModuleIndexEntry>[
+      const ModuleIndexEntry(
+        id: 'alpha',
+        name: '阿尔法站源',
+        version: '1.0.0',
+        owner: 'subscription:repo',
+      ),
+    ];
+    var syncCalls = 0;
+    Future<ModuleSubscriptionSync> sync() async {
+      syncCalls++;
+      return (
+        entries: List<ModuleIndexEntry>.of(serverEntries),
+        warnings: const <String>[],
+        subscriptions: loadModuleSubscriptions(store.preferences),
+      );
+    }
+
+    await tester.pumpWidget(
+      AppScope(
+        repository: repository,
+        formFactor: FormFactor.phone,
+        child: MaterialApp(
+          home: ModulesPage(store: store, onlineSync: sync),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(syncCalls, 0);
+
+    // 从其他页签进入在线仓库：无需点右上角，自动拉取服务器最新索引。
+    await tester.tap(find.text('在线仓库'));
+    await tester.pumpAndSettle();
+    expect(syncCalls, 1);
+    expect(find.text('阿尔法站源'), findsOneWidget);
+
+    // 仓库新增模块后离开再进入，仍会自动刷新出新条目。
+    serverEntries = [
+      ...serverEntries,
+      const ModuleIndexEntry(
+        id: 'beta',
+        name: '贝塔站源',
+        version: '1.0.0',
+        owner: 'subscription:repo',
+      ),
+    ];
+    await tester.tap(find.text('已安装').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('在线仓库'));
+    await tester.pumpAndSettle();
+    expect(syncCalls, 2);
+    expect(find.text('贝塔站源'), findsOneWidget);
+
+    // 下拉刷新复用同一个在线索引拉取，服务器新增第三项后界面能更新。
+    serverEntries = [
+      ...serverEntries,
+      const ModuleIndexEntry(
+        id: 'gamma',
+        name: '伽马站源',
+        version: '1.0.0',
+        owner: 'subscription:repo',
+      ),
+    ];
+    final pull = tester.state<PullRefreshState>(
+      find.byKey(const ValueKey('modules-online-pull-refresh')),
+    );
+    final refreshing = pull.show();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await refreshing;
+    await tester.pumpAndSettle();
+    expect(syncCalls, 3);
+    expect(find.text('伽马站源'), findsOneWidget);
   });
 }

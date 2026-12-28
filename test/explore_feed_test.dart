@@ -1,10 +1,25 @@
 import 'package:duanju_app/explore_feed.dart';
 import 'package:duanju_app/local_store.dart';
+import 'package:duanju_app/models.dart';
 import 'package:duanju_app/ranking_models.dart';
+import 'package:duanju_app/restricted_mode.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fakes.dart';
 import 'support/source_fixture.dart';
+
+class _RefreshTrackingRepository extends FakeRepository {
+  final categoryForces = <bool>[];
+
+  @override
+  Future<List<CatalogCategory>> categories(
+    String source, {
+    bool force = false,
+  }) {
+    categoryForces.add(force);
+    return super.categories(source, force: force);
+  }
+}
 
 Future<ExploreFeed> _open(
   FakeRepository repository, [
@@ -210,5 +225,51 @@ void main() {
     await pumpEventQueue();
     expect(explore.source?.id, 'guipian');
     expect(explore.resume, isNull);
+  });
+
+  test('updating the active module refreshes categories and first page', () async {
+    final repository = _RefreshTrackingRepository();
+    final explore = await _open(repository);
+    expect(explore.featured?.title, '推荐剧一');
+    expect(_titles(explore), ['推荐剧二', '推荐剧三']);
+
+    repository.recommended = [
+      drama('r4', title: '更新后的推荐一'),
+      drama('r5', title: '更新后的推荐二'),
+    ];
+    repository.moduleUpdates.publish('hongguo');
+    await pumpEventQueue();
+
+    expect(repository.categoryForces.last, isTrue);
+    expect(repository.recommendRequests.last, (more: false, force: true));
+    expect(explore.featured?.title, '更新后的推荐一');
+    expect(_titles(explore), ['更新后的推荐二']);
+  });
+
+  test('updating an inactive module forces a refresh when switching to it', () async {
+    if (!allSourcesEnabled) return;
+    restrictedEnabled.value = true;
+    addTearDown(() => restrictedEnabled.value = false);
+    final repository = _RefreshTrackingRepository();
+    late LocalStore store;
+    final explore = await _open(repository, (value) async {
+      store = value;
+    });
+    final before = repository.catalogRequests.length;
+
+    repository.moduleUpdates.publish('hanxiaoquan');
+    await pumpEventQueue();
+    expect(repository.catalogRequests.length, before);
+
+    await store.setSource('hanxiaoquan');
+    await pumpEventQueue();
+    expect(explore.source?.id, 'hanxiaoquan');
+    expect(repository.categoryForces.last, isTrue);
+    expect(
+      repository.catalogRequests.any(
+        (request) => request.startsWith('hanxiaoquan|') && request.endsWith('!'),
+      ),
+      isTrue,
+    );
   });
 }

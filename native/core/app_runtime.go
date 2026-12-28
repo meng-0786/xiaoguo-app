@@ -538,6 +538,8 @@ func nativeDispatch(input nativeInput) (any, error) {
 		return map[string]int64{"bytes": engine.cacheBytes()}, nil
 	case "clearCache":
 		return true, engine.clearCache()
+	case "clearSourceCache":
+		return true, engine.clearSourceCache(input.Source)
 	case "deleteAllData":
 		leftover, err := engine.deleteAllData()
 		return map[string]any{"leftover": leftover}, err

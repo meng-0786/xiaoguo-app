@@ -33,6 +33,7 @@ import '../widgets/form_text_field.dart';
 import '../widgets/group_card.dart';
 import '../widgets/notice_bar.dart';
 import '../widgets/page_header.dart';
+import '../widgets/pull_refresh.dart';
 import '../widgets/search_field.dart';
 import '../widgets/source_speed_sheet.dart';
 import '../widgets/soft_tag.dart';
@@ -40,10 +41,17 @@ import '../theme/app_theme.dart';
 import '../sections/section_switcher.dart';
 
 class ModulesPage extends StatefulWidget {
-  const ModulesPage({super.key, required this.store, this.updateSource});
+  const ModulesPage({
+    super.key,
+    required this.store,
+    this.updateSource,
+    this.onlineSync,
+  });
   final LocalStore store;
   // 只用于已装模块的上游更新检查；在线仓库目录保持清空。
   final Future<List<ModuleIndexEntry>> Function()? updateSource;
+  // 测试替身：替代真实订阅网络请求，正式运行保持 null。
+  final Future<ModuleSubscriptionSync> Function()? onlineSync;
 
   @override
   State<ModulesPage> createState() => _ModulesPageState();
@@ -85,7 +93,7 @@ List<SourceModule> _arranged(List<SourceModule> modules, List<String> order) {
 List<String> get _tabLabels => [tr('已安装'), tr('在线仓库'), tr('内置'), tr('手动')];
 
 class _ModulesPageState extends State<ModulesPage>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final _tabs = TabController(length: _tabLabels.length, vsync: this)
     ..addListener(_tabChanged);
   // 已装模块列表进程内缓存：来回进出模块页直接复用，
@@ -149,6 +157,7 @@ class _ModulesPageState extends State<ModulesPage>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _subscriptions = loadModuleSubscriptions(_store.preferences);
     restrictedEnabled.addListener(_restrictedChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -184,6 +193,7 @@ class _ModulesPageState extends State<ModulesPage>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     restrictedEnabled.removeListener(_restrictedChanged);
     _tabs.dispose();
     _groupsScope.dispose();
@@ -195,14 +205,24 @@ class _ModulesPageState extends State<ModulesPage>
     super.dispose();
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // 在浏览器 / 仓库页面新增或更新模块后回到 App，当前就在在线仓库时
+    // 自动重拉，不用再手动点右上角刷新。缓存先留在屏幕上，不闪空。
+    if (state == AppLifecycleState.resumed && mounted && _tabs.index == 1) {
+      unawaited(_loadIndex());
+    }
+  }
+
   void _tabChanged() {
     if (_tabs.indexIsChanging) return;
     setState(() {});
-    // 点进在线仓库/内置就当场补加载：初始加载若因缓存缺条目或
-    // 在线拉取失败没出内容，切到页签立刻补上，不用手动刷新。
-    if ((_tabs.index == 1 || _tabs.index == 2) &&
-        _index == null &&
-        !_indexLoading) {
+    // 每次点进在线仓库都先显示缓存、同时自动联网刷新；新加进仓库的模块
+    // 会直接出现，不再要求用户先找到右上角刷新按钮。
+    if (_tabs.index == 1) {
+      if (_index == null && !_indexLoading) _restoreIndex();
+      unawaited(_loadIndex());
+    } else if (_tabs.index == 2 && _index == null && !_indexLoading) {
       _restoreIndex();
     }
     if (_tabs.index == 2 && !(_index?.entries.any((e) => e.bundled) ?? false)) {
@@ -407,10 +427,9 @@ class _ModulesPageState extends State<ModulesPage>
     if (mounted) setState(() {});
     try {
       _subscriptions = loadModuleSubscriptions(_store.preferences);
-      final sync = await syncModuleSubscriptions(
-        _store.preferences,
-        force: true,
-      );
+      final sync =
+          await widget.onlineSync?.call() ??
+          await syncModuleSubscriptions(_store.preferences, force: true);
       final warnings = [...sync.warnings];
       final entries = <ModuleIndexEntry>[...sync.entries];
       if (mounted) {
@@ -1036,22 +1055,31 @@ class _ModulesPageState extends State<ModulesPage>
         ),
       );
 
-  Widget _list(List<Widget> children) => ListView.separated(
-    padding: AppScope.of(context).television
-        ? const EdgeInsets.fromLTRB(24, 8, televisionInset, 27)
-        : const EdgeInsets.fromLTRB(16, 8, 16, 24),
-    // 与其他列表页一致的预构建范围：行懒构建后滚动不现建卡。
-    scrollCacheExtent: const ScrollCacheExtent.pixels(800),
-    itemCount: children.length,
-    itemBuilder: (_, index) => children[index],
-    // 卡行自带与下一项的间距（见 _rowItems），其余项固定 12，
-    // 与改懒构建前 Column spacing + 列表 separator 完全一致。
-    separatorBuilder: (_, index) => SizedBox(
-      height: children[index] is _Spaced
-          ? (children[index] as _Spaced).spacing
-          : 12,
-    ),
-  );
+  Widget _list(List<Widget> children, {Future<void> Function()? onRefresh}) {
+    final list = ListView.separated(
+      physics: onRefresh == null ? null : const AlwaysScrollableScrollPhysics(),
+      padding: AppScope.of(context).television
+          ? const EdgeInsets.fromLTRB(24, 8, televisionInset, 27)
+          : const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      // 与其他列表页一致的预构建范围：行懒构建后滚动不现建卡。
+      scrollCacheExtent: const ScrollCacheExtent.pixels(800),
+      itemCount: children.length,
+      itemBuilder: (_, index) => children[index],
+      // 卡行自带与下一项的间距（见 _rowItems），其余项固定 12，
+      // 与改懒构建前 Column spacing + 列表 separator 完全一致。
+      separatorBuilder: (_, index) => SizedBox(
+        height: children[index] is _Spaced
+            ? (children[index] as _Spaced).spacing
+            : 12,
+      ),
+    );
+    if (onRefresh == null) return list;
+    return PullRefresh(
+      key: const ValueKey('modules-online-pull-refresh'),
+      onRefresh: onRefresh,
+      child: list,
+    );
+  }
 
   /// 模块卡横向一排 2/3 个（外观设置 moduleColumns），开关在卡右上对齐。
   /// 返回逐行列表项供 [_list] 真懒构建：此前整面卡墙是一个
@@ -2488,7 +2516,9 @@ class _ModulesPageState extends State<ModulesPage>
                 trailing: 12,
               ),
         ],
-      ]),
+      ],
+      onRefresh: bundled ? null : _loadIndex,
+    ),
     );
   }
 

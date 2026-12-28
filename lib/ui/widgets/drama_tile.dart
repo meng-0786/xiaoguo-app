@@ -377,6 +377,44 @@ class ProgressPoster extends StatelessWidget {
       height: 1.3,
       color: colors.onSurfaceVariant,
     );
+    const tagStyle = TextStyle(
+      color: Colors.white,
+      fontSize: 10.5,
+      fontWeight: FontWeight.w600,
+      height: 1.3,
+    );
+    final badgeStyle = TextStyle(
+      color: colors.onPrimary,
+      fontSize: 10.5,
+      fontWeight: FontWeight.w700,
+      height: 1.3,
+    );
+    double pillWidth(String text, TextStyle style, double horizontal) {
+      final painter = TextPainter(
+        text: TextSpan(text: text, style: style),
+        maxLines: 1,
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout();
+      final width = painter.width + horizontal * 2;
+      painter.dispose();
+      return width;
+    }
+
+    // 两个顶部角标按实际文字宽度分配可用空间：放得下时各自保持完整显示，
+    // 卡片过窄时按原宽度比例一起等比缩小，避免等分导致较短的一侧被浪费。
+    final tagFlex = tag == null
+        ? 1
+        : (pillWidth(tag!, tagStyle, 7) * 100)
+              .round()
+              .clamp(1, 1 << 24)
+              .toInt();
+    final badgeFlex = badge == null
+        ? 1
+        : (pillWidth(badge!, badgeStyle, 8) * 100)
+              .round()
+              .clamp(1, 1 << 24)
+              .toInt();
     final button = _PosterButton(
       landscape: landscape,
       cover: Stack(
@@ -393,67 +431,65 @@ class ProgressPoster extends StatelessWidget {
               left: 8,
               right: 8,
               top: 8,
-              // 模块名与更新状态都要完整显示：两者同时存在时上下两行
-              // （模块名靠左、更新靠右），不再同行挤压、不用省略号；
-              // 单个角标超长时整体缩小适配卡片宽度，文字不截断。
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+              // 站源名与“N 集更新”同处顶部一行并垂直居中对齐：
+              // 站源名靠左、更新靠右。文字都保留完整，空间不够时由各自的
+              // FittedBox 等比缩小，不压住对方，也不换行错位。
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   if (tag case final tag?)
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
+                    Flexible(
+                      flex: tagFlex,
+                      child: Align(
                         alignment: Alignment.centerLeft,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 7,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.55),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            tag,
-                            maxLines: 1,
-                            softWrap: false,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w600,
-                              height: 1.3,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Container(
+                            key: const ValueKey('poster-source-tag'),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.55),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              tag,
+                              maxLines: 1,
+                              softWrap: false,
+                              style: tagStyle,
                             ),
                           ),
                         ),
                       ),
                     ),
                   if (tag != null && badge != null && selected == null)
-                    const SizedBox(height: 4),
+                    const SizedBox(width: 4),
                   if (badge case final badge? when selected == null)
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
+                    Flexible(
+                      flex: badgeFlex,
+                      child: Align(
                         alignment: Alignment.centerRight,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: colors.primary,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            badge,
-                            maxLines: 1,
-                            softWrap: false,
-                            style: TextStyle(
-                              color: colors.onPrimary,
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w700,
-                              height: 1.3,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerRight,
+                          child: Container(
+                            key: const ValueKey('poster-update-badge'),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colors.primary,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              badge,
+                              maxLines: 1,
+                              softWrap: false,
+                              style: badgeStyle,
                             ),
                           ),
                         ),

@@ -487,16 +487,16 @@ func (engine *nativeEngine) writeCatalogSnapshotLocked(snapshot nativeCatalogSna
 	if err == nil {
 		err = writeNativeCacheFile(filepath.Join(engine.cacheDirectory, "catalogs.json"), body)
 	}
-	if len(snapshot.providerStates) > 0 {
-		if stateBody, stateErr := json.Marshal(snapshot.providerStates); stateErr == nil && !bytes.Equal(stateBody, engine.providerStatesSaved) {
+	if stateBody, stateErr := json.Marshal(snapshot.providerStates); stateErr == nil {
+		if !bytes.Equal(stateBody, engine.providerStatesSaved) {
 			if writeErr := nativeDownloadWrite(filepath.Join(engine.directory, nativeProviderStatesFile), stateBody); writeErr == nil {
 				engine.providerStatesSaved = stateBody
 			} else if err == nil {
 				err = writeErr
 			}
-		} else if err == nil && stateErr != nil {
-			err = stateErr
 		}
+	} else if err == nil {
+		err = stateErr
 	}
 	return true, err
 }
