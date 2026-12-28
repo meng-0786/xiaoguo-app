@@ -69,14 +69,18 @@ func TestCoverProxyDecodesLocalTextCover(t *testing.T) {
 			encoded = append(encoded, alphabet[b2&63])
 		}
 	}
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/cover.jpg.txt" {
+			http.NotFound(w, r)
+			return
+		}
 		_, _ = w.Write(encoded)
 	}))
 	defer server.Close()
 	cache := newNativeCoverCache(t.TempDir(), &Downloader{client: server.Client()})
-	proxy := "http://127.0.0.1:8765/cover?u=" + url.QueryEscape(server.URL+"/cover.jpg.txt")
+	proxy := "http://127.0.0.1:8765/cover?u=" + url.QueryEscape(server.URL+"/cover_mini.jpg.txt")
 	target, ok := coverProxyTarget(proxy)
-	if !ok || target != server.URL+"/cover.jpg.txt" {
+	if !ok || target != server.URL+"/cover_mini.jpg.txt" {
 		t.Fatalf("target=%q ok=%v", target, ok)
 	}
 	got, err := cache.download(context.Background(), "haijiao", proxy, "")

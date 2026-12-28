@@ -899,6 +899,25 @@ func (cache *nativeCoverCache) downloadOnce(ctx context.Context, source, address
 		}
 		return nil, err
 	}
+	// 海角列表给小图地址（_mini.gif.txt），但部分动图没有缩略小图、原图才有。
+	// 小图 404 时由 App 去掉 _mini 重试原图，不改站源模块。
+	if response.StatusCode == http.StatusNotFound && viaCoverProxy {
+		if full := coverProxyFullSizeTarget(target); full != "" {
+			response.Body.Close()
+			fullRequest, reqErr := http.NewRequestWithContext(context.WithValue(ctx, nativeCoverNetworkKey{}, true), http.MethodGet, full, nil)
+			if reqErr != nil {
+				return nil, reqErr
+			}
+			fullRequest.Header = request.Header.Clone()
+			response, err = client.Do(fullRequest)
+			if err != nil {
+				if shouldResetOnTransportError(ctx, err) {
+					cache.downloader.resetClientConnections(cache.downloader.client)
+				}
+				return nil, err
+			}
+		}
+	}
 	if response.StatusCode != http.StatusOK {
 		response.Body.Close()
 		return nil, fmt.Errorf("海报请求失败：HTTP %d", response.StatusCode)
@@ -951,6 +970,16 @@ func coverProxyTarget(raw string) (string, bool) {
 		return "", false
 	}
 	return parsed.String(), true
+}
+
+func coverProxyFullSizeTarget(raw string) string {
+	address, err := url.Parse(raw)
+	if err != nil || !strings.Contains(address.Path, "_mini.") {
+		return ""
+	}
+	address.Path = strings.Replace(address.Path, "_mini.", ".", 1)
+	address.RawPath = ""
+	return address.String()
 }
 
 // decodeCoverProxyDataURL 解海角 .txt 封面：站点自定义 Base64 解码后是一个
