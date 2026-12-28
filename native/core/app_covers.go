@@ -858,7 +858,12 @@ func coverRetryableError(err error) bool {
 }
 
 func (cache *nativeCoverCache) downloadOnce(ctx context.Context, source, address, referer string, declared map[string]string) ([]byte, error) {
-	request, err := http.NewRequestWithContext(context.WithValue(ctx, nativeCoverNetworkKey{}, true), http.MethodGet, address, nil)
+	target := address
+	inner, viaCoverProxy := coverProxyTarget(address)
+	if viaCoverProxy {
+		target = inner
+	}
+	request, err := http.NewRequestWithContext(context.WithValue(ctx, nativeCoverNetworkKey{}, true), http.MethodGet, target, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -913,12 +918,85 @@ func (cache *nativeCoverCache) downloadOnce(ctx context.Context, source, address
 	if nativeIsCoverImage(data) {
 		return data, nil
 	}
+	// 兼容模块自带的本地封面代理：只取到自定义 Base64 的 .txt 文本时，
+	// 由 App 直接还原为 data URL 里的图片，不要求用户另开 8765 守护进程。
+	if viaCoverProxy {
+		if image, ok := decodeCoverProxyDataURL(data); ok {
+			return image, nil
+		}
+	}
 	if image, ok := cache.decodeCoverCompat(ctx, source, address, data); ok {
 		return image, nil
 	}
 	// 解密规则本身出错（key 格式等）也不能掐断换 Referer 重试链：
 	// 统一报可重试的无效海报，让 download() 继续试其它 Referer。
 	return nil, errors.New("站源未返回有效海报")
+}
+
+// coverProxyTarget 识别模块声明的本机封面代理地址（如
+// http://127.0.0.1:8765/cover?u=...）：App 直接读取 u 指向的原图密文，
+// 不让海报下载依赖可能没启动的外部本地代理。
+func coverProxyTarget(raw string) (string, bool) {
+	address, err := url.Parse(raw)
+	if err != nil || address.Scheme != "http" || address.Path != "/cover" {
+		return "", false
+	}
+	host := address.Hostname()
+	if host != "127.0.0.1" && host != "localhost" && host != "::1" {
+		return "", false
+	}
+	inner := address.Query().Get("u")
+	parsed, err := url.Parse(inner)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Hostname() == "" || parsed.User != nil {
+		return "", false
+	}
+	return parsed.String(), true
+}
+
+// decodeCoverProxyDataURL 解海角 .txt 封面：站点自定义 Base64 解码后是一个
+// data:image/...;base64,... 文本，再取其中的标准 Base64 图片字节。
+func decodeCoverProxyDataURL(data []byte) ([]byte, bool) {
+	const table = "ABCD*EFGHIJKLMNOPQRSTUVWX#YZabcdefghijklmnopqrstuvwxyz1234567890"
+	var cleaned []byte
+	for _, b := range data {
+		if (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9') || b == '*' || b == '#' {
+			cleaned = append(cleaned, b)
+		}
+	}
+	for len(cleaned)%4 != 0 {
+		cleaned = append(cleaned, 'A')
+	}
+	decoded := make([]byte, 0, len(cleaned)/4*3)
+	for offset := 0; offset+3 < len(cleaned); offset += 4 {
+		var values [4]int
+		for i := 0; i < 4; i++ {
+			values[i] = strings.IndexByte(table, cleaned[offset+i])
+		}
+		if values[0] < 0 || values[1] < 0 {
+			return nil, false
+		}
+		decoded = append(decoded, byte((values[0]<<2)|(values[1]>>4)))
+		if values[2] >= 0 {
+			decoded = append(decoded, byte(((values[1]&15)<<4)|(values[2]>>2)))
+		}
+		if values[2] >= 0 && values[3] >= 0 {
+			decoded = append(decoded, byte(((values[2]&3)<<6)|values[3]))
+		}
+	}
+	text := strings.TrimRight(string(decoded), "\x00 \t\r\n")
+	const prefix = "data:image/"
+	if !strings.HasPrefix(text, prefix) {
+		return nil, false
+	}
+	comma := strings.IndexByte(text, ',')
+	if comma < 0 || !strings.HasSuffix(text[:comma], ";base64") {
+		return nil, false
+	}
+	image, err := base64.StdEncoding.DecodeString(text[comma+1:])
+	if err != nil || !nativeIsCoverImage(image) {
+		return nil, false
+	}
+	return image, true
 }
 
 func (cache *nativeCoverCache) coverDecryptRules(ctx context.Context, source, address string) ([]CoverDecrypt, error) {

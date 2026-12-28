@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -43,6 +44,44 @@ func TestNativeDecodeCoverSingleByteXOR(t *testing.T) {
 	}
 	if got := nativeDecodeCover(webpEncrypted); !bytes.Equal(got, webp) {
 		t.Fatalf("decoded webp mismatch")
+	}
+}
+
+func TestCoverProxyDecodesLocalTextCover(t *testing.T) {
+	image := append([]byte{0xff, 0xd8, 0xff, 0xe0}, bytes.Repeat([]byte{0x11, 0x22, 0x33}, 40)...)
+	dataURL := "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(image)
+	const alphabet = "ABCD*EFGHIJKLMNOPQRSTUVWX#YZabcdefghijklmnopqrstuvwxyz1234567890"
+	var encoded []byte
+	for i := 0; i < len(dataURL); i += 3 {
+		b0 := dataURL[i]
+		var b1, b2 byte
+		if i+1 < len(dataURL) {
+			b1 = dataURL[i+1]
+		}
+		if i+2 < len(dataURL) {
+			b2 = dataURL[i+2]
+		}
+		encoded = append(encoded, alphabet[b0>>2], alphabet[((b0&3)<<4)|(b1>>4)])
+		if i+1 < len(dataURL) {
+			encoded = append(encoded, alphabet[((b1&15)<<2)|(b2>>6)])
+		}
+		if i+2 < len(dataURL) {
+			encoded = append(encoded, alphabet[b2&63])
+		}
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write(encoded)
+	}))
+	defer server.Close()
+	cache := newNativeCoverCache(t.TempDir(), &Downloader{client: server.Client()})
+	proxy := "http://127.0.0.1:8765/cover?u=" + url.QueryEscape(server.URL+"/cover.jpg.txt")
+	target, ok := coverProxyTarget(proxy)
+	if !ok || target != server.URL+"/cover.jpg.txt" {
+		t.Fatalf("target=%q ok=%v", target, ok)
+	}
+	got, err := cache.download(context.Background(), "haijiao", proxy, "")
+	if err != nil || !bytes.Equal(got, image) {
+		t.Fatalf("decoded cover len=%d err=%v", len(got), err)
 	}
 }
 
