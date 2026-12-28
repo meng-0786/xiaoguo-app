@@ -148,6 +148,33 @@ void main() {
     expect(find.textContaining('源 · 最高'), findsWidgets);
   });
 
+  testWidgets('视频标签搜索只查该视频所在站源，不默认综合搜索', (tester) async {
+    final repository = _AggregateRepository();
+    final store = await openStore();
+    await tester.pumpWidget(
+      AppScope(
+        repository: repository,
+        formFactor: FormFactor.phone,
+        child: MaterialApp(
+          home: SearchPage(
+            store: store,
+            source: SourceSite.byId('hanxiaoquan'),
+            query: '同名剧',
+            currentSourceOnly: true,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(repository.catalogRequests, isNotEmpty);
+    expect(
+      repository.catalogRequests.every((r) => r.startsWith('hanxiaoquan|')),
+      isTrue,
+    );
+    expect(find.text('同名剧'), findsWidgets);
+    expect(find.byKey(const ValueKey('search-mode-aggregate')), findsNothing);
+  });
+
   testWidgets('指定多个源搜索：只请求所选源，综合搜索仍可切回', (tester) async {
     final repository = _AggregateRepository();
     final store = await openStore();

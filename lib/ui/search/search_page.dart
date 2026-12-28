@@ -33,10 +33,13 @@ class SearchPage extends StatefulWidget {
     required this.store,
     required this.source,
     this.query = '',
+    this.currentSourceOnly = false,
   });
   final LocalStore store;
   final SourceSite source;
   final String query;
+  // 从视频详情标签点进来时只搜该视频所在站源，不默认跳到综合搜索。
+  final bool currentSourceOnly;
 
   @override
   State<SearchPage> createState() => _SearchPageState();
@@ -99,6 +102,7 @@ class _SearchPageState extends State<SearchPage> {
     _repository = AppScope.of(context).repository;
     _source = widget.source;
     _catalog = SourceCatalog(_repository, _source);
+    _globalSearch = !widget.currentSourceOnly;
     if (widget.query.trim().isNotEmpty) _submit(widget.query);
   }
 

@@ -1615,13 +1615,18 @@ class _DetailPageState extends State<DetailPage>
             child: InkWell(
               onTap: () {
                 final source = widget.store.sources
-                    .where((e) => e.id == widget.store.source)
+                    .where((e) => e.id == drama.source)
                     .firstOrNull;
-                if (source != null) {
-                  unawaited(
-                    openSearch(context, widget.store, source, query: tag),
-                  );
-                }
+                final target = source ?? SourceSite.byId(drama.source);
+                unawaited(
+                  openSearch(
+                    context,
+                    widget.store,
+                    target,
+                    query: tag,
+                    currentSourceOnly: true,
+                  ),
+                );
               },
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
