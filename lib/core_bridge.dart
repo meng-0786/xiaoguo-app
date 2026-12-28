@@ -291,11 +291,13 @@ abstract class AppRepository {
     String url = '',
     String indexed = '',
     bool bundled = false,
+    String githubToken = '',
   }) async => throw AppFailure(tr('当前环境不支持安装模块'));
   Future<String> installModule(String token) async =>
       throw AppFailure(tr('当前环境不支持安装模块'));
   Future<void> uninstallModule(String id) async =>
       throw AppFailure(tr('当前环境不支持卸载模块'));
+  Future<void> refreshSources() async {}
 
   /// 导出单个模块（id 非空）或全部已装模块（id 为空）为 zip 临时文件，
   /// 返回临时路径、建议文件名、导出个数与跳过的损坏模块 id。
@@ -1265,6 +1267,7 @@ class NativeRepository extends AppRepository {
     String url = '',
     String indexed = '',
     bool bundled = false,
+    String githubToken = '',
   }) async {
     _adminPermission();
     return SourceModule.fromJson(
@@ -1274,6 +1277,7 @@ class NativeRepository extends AppRepository {
         'url': url,
         'source': indexed,
         'bundled': bundled,
+        if (githubToken.isNotEmpty) 'githubToken': githubToken,
       }),
     );
   }
@@ -1290,6 +1294,12 @@ class NativeRepository extends AppRepository {
   Future<void> uninstallModule(String id) async {
     _adminPermission();
     final result = await _call({'action': 'uninstallModule', 'source': id});
+    _installSources(result['sources']);
+  }
+
+  @override
+  Future<void> refreshSources() async {
+    final result = await _call({'action': 'sources'});
     _installSources(result['sources']);
   }
 

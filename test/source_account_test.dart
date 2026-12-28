@@ -1,7 +1,9 @@
 import 'package:duanju_app/app_language.dart';
 import 'package:duanju_app/models.dart';
 import 'package:duanju_app/source_account.dart';
+import 'package:duanju_app/ui/settings/source_qr_scan.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 
 import 'support/source_fixture.dart';
 
@@ -142,5 +144,39 @@ void main() {
   test('parses guest auto registration flag', () {
     expect(SourceAccount.fromJson({'guest': true}).guest, isTrue);
     expect(const SourceAccount().guest, isFalse);
+  });
+
+  test('multiline 字段可声明 scan:true，未声明/未知字段保持兼容', () {
+    final account = SourceAccount.fromJson({
+      'fields': [
+        {
+          'key': 'credential',
+          'label': '账号凭证',
+          'type': 'multiline',
+          'scan': true,
+          'newFieldFromNewerModule': 'ignored',
+        },
+        {'key': 'password', 'label': '密码', 'type': 'password'},
+      ],
+    });
+    expect(account.effectiveFields[0].key, 'credential');
+    expect(account.effectiveFields[0].multiline, isTrue);
+    expect(account.effectiveFields[0].scan, isTrue);
+    expect(account.effectiveFields[1].scan, isFalse);
+  });
+
+  test('二维码解码文本只取非空字符串，忽略空码', () {
+    expect(
+      decodedQrText(const [
+        Barcode(rawValue: '  '),
+        Barcode(rawValue: ' account-credential-text '),
+      ]),
+      'account-credential-text',
+    );
+    expect(decodedQrText(const [Barcode(rawValue: '')]), isNull);
+    expect(
+      decodedQrText(const [Barcode(displayValue: 'fallback text')]),
+      'fallback text',
+    );
   });
 }

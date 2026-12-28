@@ -94,6 +94,7 @@ type nativeInput struct {
 	Category        string                  `json:"category"`
 	Sort            string                  `json:"sort"`
 	AuthorID        string                  `json:"authorId"`
+	GitHubToken     string                  `json:"githubToken"`
 	Drama           LibraryDrama            `json:"drama"`
 	Chapter         Chapter                 `json:"chapter"`
 	Index           int                     `json:"index"`
@@ -512,6 +513,8 @@ func nativeDispatch(input nativeInput) (any, error) {
 	case "modules":
 		items, err := engine.modules()
 		return map[string]any{"items": items}, err
+	case "sources":
+		return map[string]any{"sources": engine.sourceList()}, nil
 	case "moduleIndex":
 		return engine.moduleStore(ctx)
 	case "bundledIndex":
@@ -519,7 +522,7 @@ func nativeDispatch(input nativeInput) (any, error) {
 		// 就能显示内置区，不等在线索引/缓存。
 		return map[string]any{"items": bundledIndexEntries()}, nil
 	case "prepareModule":
-		return engine.prepareModule(ctx, input.File, input.URL, input.Source, input.Bundled)
+		return engine.prepareModule(ctx, input.File, input.URL, input.Source, input.Bundled, input.GitHubToken)
 	case "installModule":
 		return engine.installModule(input.Token)
 	case "uninstallModule":

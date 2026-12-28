@@ -49,6 +49,7 @@ class _ModulesRepository extends FakeRepository {
     String url = '',
     String indexed = '',
     bool bundled = false,
+    String githubToken = '',
   }) async {
     prepared.add(indexed);
     final current = installed.firstWhere((module) => module.id == indexed);

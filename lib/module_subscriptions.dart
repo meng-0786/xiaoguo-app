@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_language.dart';
@@ -17,6 +18,132 @@ final _repositoryAuthority = RegExp(
   caseSensitive: false,
 );
 final _githubRepo = RegExp(r'^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$');
+
+// GitHub 订阅 token 不进 SharedPreferences / 备份 / 订阅源 JSON；按订阅源
+// 稳定 id 分开存放在系统安全存储。读取失败时当作未配置，不泄露异常内容。
+const _moduleGithubTokenPrefix = 'xiaoguo.moduleSubscription.githubToken.';
+
+abstract class ModuleSubscriptionTokenStore {
+  Future<String?> read(String subscriptionId);
+  Future<void> write(String subscriptionId, String token);
+  Future<void> delete(String subscriptionId);
+}
+
+class SecureModuleSubscriptionTokenStore
+    implements ModuleSubscriptionTokenStore {
+  const SecureModuleSubscriptionTokenStore();
+  static const _storage = FlutterSecureStorage();
+  String _key(String id) => '$_moduleGithubTokenPrefix$id';
+  @override
+  Future<String?> read(String subscriptionId) =>
+      _storage.read(key: _key(subscriptionId));
+  @override
+  Future<void> write(String subscriptionId, String token) =>
+      _storage.write(key: _key(subscriptionId), value: token);
+  @override
+  Future<void> delete(String subscriptionId) =>
+      _storage.delete(key: _key(subscriptionId));
+}
+
+/// 测试可替换成内存实现；正式始终走系统安全存储。
+ModuleSubscriptionTokenStore moduleSubscriptionTokenStore =
+    const SecureModuleSubscriptionTokenStore();
+
+String normalizeModuleGithubToken(String raw) => raw.trim();
+
+String? validateModuleGithubToken(String raw) {
+  final token = normalizeModuleGithubToken(raw);
+  if (token.isEmpty) return null;
+  if (token.length > 512 ||
+      RegExp(r'[\s\u0000-\u001f\u007f]').hasMatch(token)) {
+    return tr('GitHub token 格式无效，请粘贴完整的 fine-grained token');
+  }
+  return null;
+}
+
+Future<String> loadModuleSubscriptionToken(String subscriptionId) async {
+  if (subscriptionId.isEmpty) return '';
+  try {
+    return normalizeModuleGithubToken(
+      await moduleSubscriptionTokenStore.read(subscriptionId) ?? '',
+    );
+  } catch (_) {
+    return '';
+  }
+}
+
+Future<void> saveModuleSubscriptionToken(
+  String subscriptionId,
+  String rawToken,
+) async {
+  final token = normalizeModuleGithubToken(rawToken);
+  if (token.isEmpty) {
+    await moduleSubscriptionTokenStore.delete(subscriptionId);
+  } else {
+    await moduleSubscriptionTokenStore.write(subscriptionId, token);
+  }
+}
+
+Future<void> deleteModuleSubscriptionToken(String subscriptionId) =>
+    moduleSubscriptionTokenStore.delete(subscriptionId);
+
+bool isGitHubAuthHost(Uri uri) {
+  // 只对 HTTPS GitHub 域名附带 token；明文 HTTP 即使同域也不认证。
+  if (uri.scheme != 'https') return false;
+  final host = uri.host.toLowerCase();
+  return host == 'github.com' ||
+      host.endsWith('.github.com') ||
+      host == 'githubusercontent.com' ||
+      host.endsWith('.githubusercontent.com') ||
+      host == 'githubassets.com' ||
+      host.endsWith('.githubassets.com');
+}
+
+/// 把 raw.githubusercontent.com/... 转成 GitHub Contents 原始媒体接口；
+/// 私有仓库带 token 时优先走它，避免公开 CDN 拿到私有内容。
+Uri? githubRawApiUri(Uri raw) {
+  if (raw.host.toLowerCase() != 'raw.githubusercontent.com') return null;
+  final parts = raw.pathSegments;
+  if (parts.length < 4 || parts[0].isEmpty || parts[1].isEmpty) return null;
+  final ref = parts[2];
+  return Uri(
+    scheme: 'https',
+    host: 'api.github.com',
+    pathSegments: ['repos', parts[0], parts[1], 'contents', ...parts.skip(3)],
+    queryParameters: ref == 'HEAD' ? null : {'ref': ref},
+  );
+}
+
+class ModuleSubscriptionException implements Exception {
+  const ModuleSubscriptionException(this.message, {this.statusCode});
+  final String message;
+  final int? statusCode;
+  @override
+  String toString() => message;
+}
+
+String _subscriptionHttpError(
+  int status, {
+  required bool tokenSent,
+  required bool githubContext,
+}) {
+  if (status == 401) return tr('GitHub token 无效或已过期（HTTP 401）');
+  if (status == 403) {
+    return tokenSent
+        ? tr('GitHub token 无权限或访问受限（HTTP 403）')
+        : tr('访问被拒绝（HTTP 403）');
+  }
+  if (status == 404) {
+    if (tokenSent) {
+      return tr('GitHub 仓库不可见或 token 无权限（HTTP 404）');
+    }
+    if (githubContext) {
+      return tr('无法访问订阅源：仓库不存在或为私有仓库（HTTP 404）；私有仓库请填写 GitHub token');
+    }
+    return tr('订阅源不存在或无法访问（HTTP 404）');
+  }
+  return tr('订阅源请求失败（HTTP {0}）', [status]);
+}
 
 /// 图三规则：普通 HTTP(S) 直链原样保留；GitHub 文件页转 raw，仓库主页
 /// 自动补 HEAD/index.json。空白、带账号信息或非 HTTP(S) 全部拒绝。
@@ -235,37 +362,159 @@ class ModuleSubscriptionIndex {
   final List<ModuleIndexEntry> entries;
 }
 
-Future<Uint8List> _downloadSubscription(Uri uri) async {
-  final addresses = moduleSubscriptionAddresses(uri.toString());
+Future<Uint8List> _downloadSubscription(
+  Uri uri, {
+  String githubToken = '',
+}) async {
+  final token = normalizeModuleGithubToken(githubToken);
+  final authenticated = token.isNotEmpty && isGitHubAuthHost(uri);
+  final addresses = <String>[];
+  if (authenticated) {
+    final api = githubRawApiUri(uri);
+    if (api != null) addresses.add(api.toString());
+    addresses.add(uri.toString());
+  } else {
+    addresses.addAll(moduleSubscriptionAddresses(uri.toString()));
+  }
   Object? last;
   for (final address in addresses) {
-    final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 8)
-      ..findProxy = VpnController.instance.findProxyForUtility;
+    final current = Uri.parse(address);
+    final apiContents =
+        current.host == 'api.github.com' && current.path.contains('/contents/');
     try {
-      final request = await client.getUrl(Uri.parse(address));
+      return await _downloadSubscriptionBytes(
+        current,
+        githubToken: authenticated ? token : '',
+        accept: apiContents ? 'application/vnd.github.raw' : 'application/json',
+        maxBytes: 2 << 20,
+        githubContext: isGitHubAuthHost(uri),
+      );
+    } catch (error) {
+      last = error;
+      // API 明确返回 401，说明 token 无效；不再拿同一个 token 试 raw。
+      if (error is ModuleSubscriptionException &&
+          apiContents &&
+          error.statusCode == 401) {
+        break;
+      }
+    }
+  }
+  if (last is ModuleSubscriptionException) throw last;
+  throw ModuleSubscriptionException('${last ?? tr('读取订阅索引失败')}');
+}
+
+Future<Uint8List> _downloadSubscriptionBytes(
+  Uri uri, {
+  required String githubToken,
+  required String accept,
+  required int maxBytes,
+  required bool githubContext,
+}) async {
+  final client = HttpClient()
+    ..connectionTimeout = const Duration(seconds: 8)
+    ..findProxy = VpnController.instance.findProxyForUtility;
+  try {
+    var current = uri;
+    for (var hop = 0; hop <= 5; hop++) {
+      final request = await client.getUrl(current);
       request.headers.set(HttpHeaders.userAgentHeader, 'guoapp');
-      request.headers.set(HttpHeaders.acceptHeader, 'application/json');
+      request.headers.set(HttpHeaders.acceptHeader, accept);
+      request.headers.set(HttpHeaders.cacheControlHeader, 'no-cache');
+      final tokenSent = githubToken.isNotEmpty && isGitHubAuthHost(current);
+      if (tokenSent) {
+        request.headers.set(
+          HttpHeaders.authorizationHeader,
+          'Bearer $githubToken',
+        );
+      }
+      // 手动跟重定向：只给 GitHub 域名带 token，绝不把 token 转发到
+      // jsDelivr / gh-proxy / 第三方下载站。
+      request.followRedirects = false;
       final response = await request.close().timeout(
         const Duration(seconds: 12),
       );
-      if (response.statusCode != 200) {
+      final status = response.statusCode;
+      if (status == 301 ||
+          status == 302 ||
+          status == 303 ||
+          status == 307 ||
+          status == 308) {
         await response.drain<void>();
-        throw Exception('HTTP ${response.statusCode}');
+        final location = response.headers.value(HttpHeaders.locationHeader);
+        if (location == null || location.isEmpty) {
+          throw ModuleSubscriptionException(tr('订阅源重定向地址无效'));
+        }
+        final next = current.resolve(location);
+        if (next.scheme != 'http' && next.scheme != 'https') {
+          throw ModuleSubscriptionException(tr('订阅源重定向地址无效'));
+        }
+        current = next;
+        continue;
+      }
+      if (status != 200) {
+        await response.drain<void>();
+        throw ModuleSubscriptionException(
+          _subscriptionHttpError(
+            status,
+            tokenSent: tokenSent,
+            githubContext: githubContext,
+          ),
+          statusCode: status,
+        );
       }
       final bytes = BytesBuilder(copy: false);
       await for (final chunk in response) {
         bytes.add(chunk);
-        if (bytes.length > 2 << 20) throw Exception(tr('订阅索引过大'));
+        if (bytes.length > maxBytes) {
+          throw ModuleSubscriptionException(tr('订阅文件过大'));
+        }
       }
       return bytes.takeBytes();
+    }
+    throw ModuleSubscriptionException(tr('订阅源重定向次数过多'));
+  } finally {
+    client.close(force: true);
+  }
+}
+
+/// 订阅条目下载专用：私有 GitHub 源只走认证的 raw/API 地址，不回退公开镜像。
+Future<Uint8List> fetchAuthenticatedModuleResource(
+  Uri uri, {
+  required String githubToken,
+  int maxBytes = 8 << 20,
+}) async {
+  final token = normalizeModuleGithubToken(githubToken);
+  if (token.isEmpty) throw const ModuleSubscriptionException('缺少 GitHub token');
+  if (!isGitHubAuthHost(uri)) {
+    throw ModuleSubscriptionException(tr('这个下载地址不是 GitHub，已拒绝发送 token'));
+  }
+  final api = githubRawApiUri(uri);
+  final addresses = <Uri>[if (api != null) api, uri];
+  Object? last;
+  for (final current in addresses) {
+    final apiContents =
+        current.host == 'api.github.com' && current.path.contains('/contents/');
+    try {
+      return await _downloadSubscriptionBytes(
+        current,
+        githubToken: token,
+        accept: apiContents
+            ? 'application/vnd.github.raw'
+            : 'application/octet-stream',
+        maxBytes: maxBytes,
+        githubContext: true,
+      );
     } catch (error) {
       last = error;
-    } finally {
-      client.close(force: true);
+      if (error is ModuleSubscriptionException &&
+          apiContents &&
+          error.statusCode == 401) {
+        break;
+      }
     }
   }
-  throw Exception(last ?? tr('读取订阅索引失败'));
+  if (last is ModuleSubscriptionException) throw last;
+  throw ModuleSubscriptionException('${last ?? tr('下载订阅文件失败')}');
 }
 
 String? _text(Map row, List<String> keys) {
@@ -392,16 +641,26 @@ ModuleSubscriptionIndex bindSubscriptionIndex(
 ]);
 
 Future<ModuleSubscriptionIndex> fetchModuleSubscription(
-  ModuleSubscription subscription,
-) async {
+  ModuleSubscription subscription, {
+  String githubToken = '',
+}) async {
   final normalized = normalizeModuleSubscriptionUrl(subscription.url);
   if (normalized == null) throw FormatException(tr('订阅源链接无效'));
-  final raw = await _downloadSubscription(Uri.parse(normalized));
+  final raw = await _downloadSubscription(
+    Uri.parse(normalized),
+    githubToken: githubToken,
+  );
   final parsed = parseModuleSubscriptionIndex(
     utf8.decode(raw, allowMalformed: true),
     normalized,
   );
   return bindSubscriptionIndex(subscription, parsed);
+}
+
+Future<String> moduleSubscriptionTokenForOwner(String owner) {
+  const prefix = 'subscription:';
+  if (!owner.startsWith(prefix)) return Future.value('');
+  return loadModuleSubscriptionToken(owner.substring(prefix.length));
 }
 
 typedef ModuleSubscriptionSync = ({
@@ -423,7 +682,8 @@ Future<ModuleSubscriptionSync> syncModuleSubscriptions(
   for (final item in ordered) {
     if (!item.enabled) continue;
     try {
-      final result = await fetchModuleSubscription(item);
+      final token = await loadModuleSubscriptionToken(item.id);
+      final result = await fetchModuleSubscription(item, githubToken: token);
       entries.addAll(result.entries);
       updated[item.id] = item.copyWith(
         lastSyncedAt: DateTime.now(),

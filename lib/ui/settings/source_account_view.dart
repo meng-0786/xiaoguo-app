@@ -12,6 +12,7 @@ import '../../source_account.dart';
 import '../app_scope.dart';
 import '../widgets/focus_ring.dart';
 import '../widgets/form_text_field.dart';
+import 'source_qr_scan.dart';
 import 'source_web_login.dart';
 
 String _resolveSourceName(String source, String? sourceName) {
@@ -280,6 +281,22 @@ class _SourceLoginDialogState extends State<_SourceLoginDialog> {
     return payload;
   }
 
+  Future<void> _scanInto(int index) async {
+    final value = await scanSourceQrText(context);
+    if (!mounted ||
+        value == null ||
+        index < 0 ||
+        index >= _controllers.length) {
+      return;
+    }
+    final controller = _controllers[index];
+    controller.value = TextEditingValue(
+      text: value,
+      selection: TextSelection.collapsed(offset: value.length),
+    );
+    setState(() => _error = null);
+  }
+
   void _next() {
     final config = _config;
     if (config == null || _busy) return;
@@ -504,6 +521,16 @@ class _SourceLoginDialogState extends State<_SourceLoginDialog> {
                       : _fields[i].hint,
                 ),
               ),
+              if (_fields[i].scan)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    key: ValueKey('source-account-scan-$i'),
+                    onPressed: _busy ? null : () => _scanInto(i),
+                    icon: const Icon(Icons.qr_code_scanner_rounded, size: 19),
+                    label: Text(tr('扫码填入')),
+                  ),
+                ),
             ],
           ),
         OutlinedButton.icon(

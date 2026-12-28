@@ -103,6 +103,7 @@ class _ModulesPageState extends State<ModulesPage>
   bool _modulesRefreshQueued = false;
   Map<String, ModuleIndexEntry> _directUpdates = const {};
   bool _directUpdatesLoading = false;
+  String _directUpdateWarning = '';
   List<String>? _moving;
   String? _error;
   // 在线仓库索引缓存（原仓库+Mnyyds 共存）：首次进页面自动加载显示
@@ -143,6 +144,7 @@ class _ModulesPageState extends State<ModulesPage>
   // 普通站源列表铺满；用户点组头展开，状态只在本次页面内保留。
   final Set<String> _collapsedGroups = {'__restricted__', '__normal__'};
   final Map<String, SourceCheckResult> _checks = {};
+  AppRepository? _pageRepository;
 
   LocalStore get _store => widget.store;
 
@@ -179,6 +181,12 @@ class _ModulesPageState extends State<ModulesPage>
     });
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _pageRepository = AppScope.of(context).repository;
+  }
+
   Future<void> _manageSubscriptions() async {
     final changed = await showModuleSubscriptionManager(
       context,
@@ -193,6 +201,12 @@ class _ModulesPageState extends State<ModulesPage>
 
   @override
   void dispose() {
+    // 从模块管理返回后，页面外也要立刻看到最新模块能力（如新出现的
+    // account/search 入口）；失败不打扰离开页面的用户。
+    final repository = _pageRepository;
+    if (repository != null) {
+      unawaited(repository.refreshSources().catchError((Object _) {}));
+    }
     WidgetsBinding.instance.removeObserver(this);
     restrictedEnabled.removeListener(_restrictedChanged);
     _tabs.dispose();
@@ -353,6 +367,7 @@ class _ModulesPageState extends State<ModulesPage>
     bool force = false,
   }) async {
     if (_directUpdatesLoading || installed.isEmpty) return;
+    var warning = '';
     final source =
         widget.updateSource ??
         () async {
@@ -360,6 +375,10 @@ class _ModulesPageState extends State<ModulesPage>
             _store.preferences,
             force: true,
           );
+          warning = result.warnings.join(tr('；'));
+          if (mounted) {
+            setState(() => _subscriptions = result.subscriptions);
+          }
           return [
             for (final entry in result.entries)
               if (result.subscriptions.any(
@@ -387,7 +406,12 @@ class _ModulesPageState extends State<ModulesPage>
           latest[key] = entry;
         }
       }
-      if (mounted) setState(() => _directUpdates = latest);
+      if (mounted) {
+        setState(() {
+          _directUpdates = latest;
+          _directUpdateWarning = warning;
+        });
+      }
     } catch (_) {
       // 离线或上游不可达时保留已装卡片，不显示误报更新。
     } finally {
@@ -988,6 +1012,7 @@ class _ModulesPageState extends State<ModulesPage>
       await _repository.controlDownloads('pauseSource', id: module.id);
     }
     await _repository.uninstallModule(module.id);
+    await _repository.refreshSources();
     _show(tr('{0} 已卸载', [module.name]), kind: NoticeKind.success);
   });
 
@@ -995,6 +1020,7 @@ class _ModulesPageState extends State<ModulesPage>
     final repository = _repository;
     return saveSetting(context, () async {
       await _store.setSourceEnabled(module.id, value);
+      await repository.refreshSources();
       if (!value && repository.supportsDownloads) {
         await repository.controlDownloads('pauseSource', id: module.id);
       }
@@ -1967,6 +1993,7 @@ class _ModulesPageState extends State<ModulesPage>
           ];
     final header = [
       if (_error case final error?) _Note(error),
+      if (_directUpdateWarning.isNotEmpty) _Note(_directUpdateWarning),
       if (modules != null && modules.isNotEmpty) ...[
         if (listMode)
           Row(
@@ -2516,9 +2543,7 @@ class _ModulesPageState extends State<ModulesPage>
                 trailing: 12,
               ),
         ],
-      ],
-      onRefresh: bundled ? null : _loadIndex,
-    ),
+      ], onRefresh: bundled ? null : _loadIndex),
     );
   }
 

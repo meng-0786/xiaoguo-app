@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import '../../app_language.dart';
 import '../../core_bridge.dart';
 import '../../local_store.dart';
+import '../../module_subscriptions.dart';
 import '../../models.dart';
 import '../../source_modules.dart';
 import '../../vpn/subscription_manager.dart';
@@ -22,6 +23,9 @@ Future<String?> applyModuleInstall(
   bool enable = true,
 }) async {
   final id = await repository.installModule(module.token);
+  // 安装完成立刻重新核对站源描述；新模块的 account/search 等能力
+  // 不能等重启才出现在按钮和筛选项里。
+  await repository.refreshSources();
   String? cacheWarning;
   try {
     // 模块版本变了，旧脚本返回的分类、目录和推荐都不再可信。
@@ -502,12 +506,26 @@ Future<SourceModule> prepareIndexEntry(
     return repository.prepareModule(indexed: entry.id, bundled: entry.bundled);
   }
   if (entry.downloadUrl.isNotEmpty) {
+    final token = await moduleSubscriptionTokenForOwner(entry.owner);
+    final uri = Uri.tryParse(entry.downloadUrl);
+    if (token.isNotEmpty && uri != null && isGitHubAuthHost(uri)) {
+      final address = githubRawApiUri(uri) ?? uri;
+      return repository.prepareModule(
+        url: address.toString(),
+        githubToken: token,
+      );
+    }
+    // 非 GitHub 地址（例如公开 CDN / 自建索引）绝不携带订阅源 token。
     return repository.prepareModule(url: entry.downloadUrl);
   }
   // 标准订阅索引格式（format 1）：repo/tag/path 指定模块目录，sha256
   // 校验 manifest.json 与 main.js；不能把 tag 整仓源码 zip 盲当模块包。
   if (entry.repoTag.isNotEmpty) {
-    return _prepareSubscriptionFiles(repository, entry);
+    return _prepareSubscriptionFiles(
+      repository,
+      entry,
+      githubToken: await moduleSubscriptionTokenForOwner(entry.owner),
+    );
   }
   final manifest = await _fetchRepoFile(entry.repo, 'manifest.json');
   final code = await _fetchRepoFile(entry.repo, 'main.js');
@@ -521,8 +539,9 @@ Future<SourceModule> prepareIndexEntry(
 
 Future<SourceModule> _prepareSubscriptionFiles(
   AppRepository repository,
-  ModuleIndexEntry entry,
-) async {
+  ModuleIndexEntry entry, {
+  String githubToken = '',
+}) async {
   final repo = entry.repo;
   final tag = Uri.encodeComponent(entry.repoTag);
   final folder = entry.repoPath.trim();
@@ -533,16 +552,30 @@ Future<SourceModule> _prepareSubscriptionFiles(
       ? ''
       : '${folder.split('/').map(Uri.encodeComponent).join('/')}/';
   Future<List<int>> readVerified(String name) async {
-    final addresses = [
-      'https://raw.githubusercontent.com/$repo/$tag/$encodedFolder$name',
-      'https://cdn.jsdelivr.net/gh/$repo@$tag/$encodedFolder$name',
-      'https://fastly.jsdelivr.net/gh/$repo@$tag/$encodedFolder$name',
-      'https://gh-proxy.org/https://raw.githubusercontent.com/$repo/$tag/$encodedFolder$name',
-    ];
+    final rawAddress =
+        'https://raw.githubusercontent.com/$repo/$tag/$encodedFolder$name';
+    final addresses = githubToken.isNotEmpty
+        ? [
+            if (githubRawApiUri(Uri.parse(rawAddress)) case final api?)
+              api.toString(),
+            rawAddress,
+          ]
+        : [
+            'https://raw.githubusercontent.com/$repo/$tag/$encodedFolder$name',
+            'https://cdn.jsdelivr.net/gh/$repo@$tag/$encodedFolder$name',
+            'https://fastly.jsdelivr.net/gh/$repo@$tag/$encodedFolder$name',
+            'https://gh-proxy.org/https://raw.githubusercontent.com/$repo/$tag/$encodedFolder$name',
+          ];
     Object? last;
     for (final address in addresses) {
       try {
-        final raw = await _get(address);
+        final uri = Uri.parse(address);
+        final raw = githubToken.isNotEmpty
+            ? await fetchAuthenticatedModuleResource(
+                uri,
+                githubToken: githubToken,
+              )
+            : await _get(address);
         final expected = entry.sha256[name]?.trim().toLowerCase() ?? '';
         if (expected.isNotEmpty) {
           final actual = crypto.sha256.convert(raw).toString().toLowerCase();

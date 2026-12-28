@@ -23,6 +23,7 @@ class SourceAccountField {
     this.required = true,
     this.hint = '',
     this.maxLength,
+    this.scan = false,
   });
 
   factory SourceAccountField.fromJson(Map<String, dynamic> json) {
@@ -42,6 +43,7 @@ class SourceAccountField {
       required: json['required'] != false,
       hint: (json['hint'] as String? ?? '').trim(),
       maxLength: maxLength is int && maxLength > 0 ? maxLength : null,
+      scan: json['scan'] == true,
     );
   }
 
@@ -56,6 +58,8 @@ class SourceAccountField {
   final bool required;
   final String hint;
   final int? maxLength;
+  // 模块声明此字段可由二维码填入（如糖心账号凭证）；旧模块不声明时为 false。
+  final bool scan;
 
   bool get obscure => type == 'password';
   bool get url => type == 'url';

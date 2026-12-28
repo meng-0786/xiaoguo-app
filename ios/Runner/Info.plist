@@ -64,6 +64,10 @@
 	</dict>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>用于扫描账号登录二维码，仅在本机识别，不会上传或保存图片。</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>用于从相册选择账号登录二维码图片，只在本机识别，不会上传或保存图片。</string>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>

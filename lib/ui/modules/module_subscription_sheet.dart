@@ -46,12 +46,20 @@ class _SubscriptionManagerState extends State<_SubscriptionManager> {
   }
 
   Future<void> _add([ModuleSubscription? initial]) async {
+    final initialToken = initial == null
+        ? ''
+        : await loadModuleSubscriptionToken(initial.id);
+    if (!mounted) return;
     final saved = await showDialog<ModuleSubscription>(
       context: context,
       barrierDismissible: false,
       builder: (_) => Dialog(
         insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-        child: _SubscriptionEditor(initial: initial, existing: _items),
+        child: _SubscriptionEditor(
+          initial: initial,
+          existing: _items,
+          initialToken: initialToken,
+        ),
       ),
     );
     if (saved == null || !mounted) return;
@@ -93,6 +101,11 @@ class _SubscriptionManagerState extends State<_SubscriptionManager> {
         for (final value in _items)
           if (value.id != item.id) value,
       ]);
+      try {
+        await deleteModuleSubscriptionToken(item.id);
+      } catch (_) {
+        // 订阅源已删除；安全存储暂不可用时下次保存同名 id 也会覆盖旧值。
+      }
     }
   }
 
@@ -271,9 +284,14 @@ class _SubscriptionManagerState extends State<_SubscriptionManager> {
 }
 
 class _SubscriptionEditor extends StatefulWidget {
-  const _SubscriptionEditor({required this.initial, required this.existing});
+  const _SubscriptionEditor({
+    required this.initial,
+    required this.existing,
+    this.initialToken = '',
+  });
   final ModuleSubscription? initial;
   final List<ModuleSubscription> existing;
+  final String initialToken;
   @override
   State<_SubscriptionEditor> createState() => _SubscriptionEditorState();
 }
@@ -285,8 +303,10 @@ class _SubscriptionEditorState extends State<_SubscriptionEditor> {
   late final _priority = TextEditingController(
     text: '${widget.initial?.priority ?? 0}',
   );
+  late final _token = TextEditingController(text: widget.initialToken);
   late bool _enabled = widget.initial?.enabled ?? true;
   late bool _checkUpdates = widget.initial?.checkUpdates ?? true;
+  bool _showToken = false;
   bool _busy = false;
   String? _message;
   bool _ok = false;
@@ -297,6 +317,7 @@ class _SubscriptionEditorState extends State<_SubscriptionEditor> {
     _url.dispose();
     _note.dispose();
     _priority.dispose();
+    _token.dispose();
     super.dispose();
   }
 
@@ -322,7 +343,18 @@ class _SubscriptionEditorState extends State<_SubscriptionEditor> {
         url: normalized,
         priority: int.tryParse(_priority.text.trim()) ?? 0,
       );
-      final result = await fetchModuleSubscription(test);
+      final tokenError = validateModuleGithubToken(_token.text);
+      if (tokenError != null) {
+        setState(() {
+          _message = tokenError;
+          _ok = false;
+        });
+        return;
+      }
+      final result = await fetchModuleSubscription(
+        test,
+        githubToken: _token.text.trim(),
+      );
       if (!mounted) return;
       if (_name.text.trim().isEmpty && result.name.isNotEmpty) {
         _name.text = result.name;
@@ -346,8 +378,11 @@ class _SubscriptionEditorState extends State<_SubscriptionEditor> {
     if (_busy) return;
     final normalized = normalizeModuleSubscriptionUrl(_url.text);
     final priority = int.tryParse(_priority.text.trim());
+    final tokenError = validateModuleGithubToken(_token.text);
     final error = priority == null
         ? tr('优先级需为整数')
+        : tokenError != null
+        ? tokenError
         : validateModuleSubscription(
             name: _name.text,
             url: _url.text,
@@ -363,10 +398,22 @@ class _SubscriptionEditorState extends State<_SubscriptionEditor> {
       });
       return;
     }
+    final id = widget.initial?.id ?? newModuleSubscriptionId();
+    try {
+      await saveModuleSubscriptionToken(id, _token.text);
+    } catch (failure) {
+      if (!mounted) return;
+      setState(() {
+        _message = tr('GitHub token 未能保存到安全存储：{0}', [failure]);
+        _ok = false;
+      });
+      return;
+    }
+    if (!mounted) return;
     Navigator.pop(
       context,
       ModuleSubscription(
-        id: widget.initial?.id ?? newModuleSubscriptionId(),
+        id: id,
         name: _name.text.trim(),
         url: normalized,
         note: _note.text.trim(),
@@ -456,6 +503,60 @@ class _SubscriptionEditorState extends State<_SubscriptionEditor> {
                         ),
                       ),
                     ),
+                    TextField(
+                      key: const ValueKey('subscription-github-token'),
+                      controller: _token,
+                      autofillHints: null,
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      obscureText: !_showToken,
+                      keyboardType: TextInputType.visiblePassword,
+                      onChanged: (_) => setState(() {}),
+                      decoration: _field(
+                        tr('GitHub token（选填，仅私有仓库）'),
+                        hint: 'github_pat_...',
+                        suffix: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              key: const ValueKey(
+                                'subscription-github-token-clear',
+                              ),
+                              tooltip: tr('清除 token'),
+                              onPressed: _token.text.isEmpty
+                                  ? null
+                                  : () => setState(_token.clear),
+                              icon: const Icon(Icons.clear_rounded),
+                            ),
+                            IconButton(
+                              key: const ValueKey(
+                                'subscription-github-token-visibility',
+                              ),
+                              tooltip: _showToken
+                                  ? tr('隐藏 token')
+                                  : tr('显示 token'),
+                              onPressed: () =>
+                                  setState(() => _showToken = !_showToken),
+                              icon: Icon(
+                                _showToken
+                                    ? Icons.visibility_off_rounded
+                                    : Icons.visibility_rounded,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    Text(
+                      tr(
+                        '公开订阅可留空。token 只保存在本机安全存储，只发送给 GitHub 域名，不会发给 jsDelivr、gh-proxy 或订阅源服务器。建议在 GitHub 创建 fine-grained token，只授权需要的私有仓库，Contents 权限设为只读。',
+                      ),
+                      style: TextStyle(
+                        fontSize: 12,
+                        height: 1.4,
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
                     Container(
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
@@ -478,7 +579,7 @@ class _SubscriptionEditorState extends State<_SubscriptionEditor> {
                           ),
                           Text(
                             tr(
-                              '可填写直接指向 index.json 的 HTTP 或 HTTPS 链接，也支持 GitHub 文件链接（blob / raw）和仓库主页链接。\n\n建议填写具体分支下 index.json 的完整地址。GitHub 文件链接会自动转换为原始文件地址，并使用多个镜像加速。',
+                              '可填写直接指向 index.json 的 HTTP 或 HTTPS 链接，也支持 GitHub 文件链接（blob / raw）和仓库主页链接。\n\n建议填写具体分支下 index.json 的完整地址。公开 GitHub 订阅会自动转换为原始文件地址，并使用多个镜像加速；填写了 token 的私有订阅只走 GitHub 认证，不经过公开镜像。',
                             ),
                             style: const TextStyle(fontSize: 13, height: 1.45),
                           ),

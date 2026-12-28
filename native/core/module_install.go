@@ -119,14 +119,18 @@ func (engine *nativeEngine) modules() ([]nativeModuleInfo, error) {
 	return items, nil
 }
 
-func (engine *nativeEngine) prepareModule(ctx context.Context, file, address, indexed string, bundled bool) (nativeModuleInfo, error) {
+func (engine *nativeEngine) prepareModule(ctx context.Context, file, address, indexed string, bundled bool, githubTokens ...string) (nativeModuleInfo, error) {
 	var raw []byte
 	var err error
 	switch {
 	case indexed != "":
 		raw, err = engine.indexedModulePackage(ctx, indexed, bundled)
 	case address != "":
-		raw, err = engine.downloadModulePackage(ctx, address)
+		token := ""
+		if len(githubTokens) > 0 {
+			token = githubTokens[0]
+		}
+		raw, err = engine.downloadModulePackage(ctx, address, token)
 	default:
 		raw, err = readModulePackage(file)
 	}
@@ -247,16 +251,84 @@ func (d *Downloader) writeModuleLocked(id string, manifest, code []byte) error {
 	return os.Rename(temporary, target)
 }
 
-func (engine *nativeEngine) downloadModulePackage(ctx context.Context, address string) ([]byte, error) {
+func (engine *nativeEngine) downloadModulePackage(ctx context.Context, address, githubToken string) ([]byte, error) {
 	parsed, err := url.Parse(strings.TrimSpace(address))
 	if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Host == "" {
 		return nil, errors.New("请填写以 http:// 或 https:// 开头的安装包地址")
 	}
-	raw, err := engine.fetchLimited(ctx, parsed.String(), modulePackageBytes)
+	token := strings.TrimSpace(githubToken)
+	var raw []byte
+	if token != "" && isGitHubAuthURL(parsed) {
+		accept := "application/octet-stream"
+		if parsed.Hostname() == "api.github.com" && strings.Contains(parsed.Path, "/contents/") {
+			accept = "application/vnd.github.raw"
+		}
+		raw, err = engine.fetchLimitedGitHub(ctx, parsed.String(), token, accept, modulePackageBytes)
+	} else {
+		// 非 GitHub 地址不带任何 token，公开下载/镜像行为保持不变。
+		raw, err = engine.fetchLimited(ctx, parsed.String(), modulePackageBytes)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("下载安装包失败：%w", err)
 	}
 	return raw, nil
+}
+
+func isGitHubAuthURL(parsed *url.URL) bool {
+	if parsed == nil || parsed.Scheme != "https" {
+		return false
+	}
+	host := strings.ToLower(parsed.Hostname())
+	return host == "github.com" ||
+		strings.HasSuffix(host, ".github.com") ||
+		host == "githubusercontent.com" ||
+		strings.HasSuffix(host, ".githubusercontent.com") ||
+		host == "githubassets.com" ||
+		strings.HasSuffix(host, ".githubassets.com")
+}
+
+func (engine *nativeEngine) fetchLimitedGitHub(ctx context.Context, address, token, accept string, limit int) ([]byte, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+	if err != nil {
+		return nil, err
+	}
+	request.Header.Set("User-Agent", "guoapp")
+	request.Header.Set("Accept", accept)
+	request.Header.Set("Authorization", "Bearer "+token)
+	client := *engine.downloader.client
+	previousCheck := client.CheckRedirect
+	client.CheckRedirect = func(request *http.Request, via []*http.Request) error {
+		if len(via) >= 6 {
+			return errors.New("安装包下载重定向次数过多")
+		}
+		// 重定向离 GitHub 控制域前删除 Authorization，避免把 token
+		// 发给外部 CDN/下载站。
+		if !isGitHubAuthURL(request.URL) {
+			request.Header.Del("Authorization")
+		}
+		if previousCheck != nil {
+			return previousCheck(request, via)
+		}
+		return nil
+	}
+	response, err := client.Do(request)
+	if err != nil {
+		return nil, err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		switch response.StatusCode {
+		case http.StatusUnauthorized:
+			return nil, errors.New("GitHub token 无效或已过期（HTTP 401）")
+		case http.StatusForbidden:
+			return nil, errors.New("GitHub token 无权限或访问受限（HTTP 403）")
+		case http.StatusNotFound:
+			return nil, errors.New("GitHub 仓库不可见或 token 无权限（HTTP 404）")
+		default:
+			return nil, fmt.Errorf("HTTP %d", response.StatusCode)
+		}
+	}
+	return readLimitedBody(response.Body, limit)
 }
 
 func (engine *nativeEngine) fetchLimited(ctx context.Context, address string, limit int) ([]byte, error) {
