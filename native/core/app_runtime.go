@@ -782,7 +782,7 @@ func (engine *nativeEngine) nativeCatalog(ctx context.Context, input nativeInput
 		var items []Drama
 		var hasMore bool
 		var callErr error
-		if sorted, ok := providerAs[SortedCatalogProvider](registered); ok && sort != "" {
+		if sorted, ok := sortedCatalogProvider(registered); ok && sort != "" {
 			items, hasMore, callErr = sorted.CatalogPageSorted(ctx, page, category, sort)
 		} else {
 			items, hasMore, callErr = registered.CatalogPage(ctx, page, category)

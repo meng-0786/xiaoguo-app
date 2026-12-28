@@ -173,6 +173,13 @@ type SortedCatalogProvider interface {
 	CatalogPageSorted(ctx context.Context, page int, category, sort string) ([]Drama, bool, error)
 }
 
+// 排序是 built-in catalogPage 的向后兼容扩展：旧模块不声明任何新 capability，
+// 只要 JS 提供者实现了它就应收到第三个参数，不能用 manifest 能力表过滤。
+func sortedCatalogProvider(p Provider) (SortedCatalogProvider, bool) {
+	sorted, ok := p.(SortedCatalogProvider)
+	return sorted, ok
+}
+
 var (
 	ErrSourceLogin       = errors.New("站源需要登录")
 	ErrSourceUnavailable = errors.New("站源内容不可用")

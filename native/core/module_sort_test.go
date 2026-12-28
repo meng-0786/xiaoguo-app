@@ -18,6 +18,12 @@ module.exports = {
 		t.Fatal(err)
 	}
 	p := module.provider(&moduleTestHost{})
+	if _, ok := providerAs[SortedCatalogProvider](p); ok {
+		t.Fatal("test module intentionally declares no extra capability")
+	}
+	if _, ok := sortedCatalogProvider(p); !ok {
+		t.Fatal("sorting extension must not be gated by manifest capability")
+	}
 	categories, err := p.Categories(context.Background(), false)
 	if err != nil || len(categories) != 1 || len(categories[0].Sorts) != 1 || categories[0].Sorts[0].ID != "hot" {
 		t.Fatalf("categories = %+v, err = %v", categories, err)
