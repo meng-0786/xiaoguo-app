@@ -2,6 +2,8 @@ import 'package:duanju_app/models.dart';
 import 'package:duanju_app/ui/app_scope.dart';
 import 'package:duanju_app/ui/author/author_page.dart';
 import 'package:duanju_app/ui/detail/detail_page.dart';
+import 'package:duanju_app/ui/widgets/author_avatar.dart';
+import 'package:duanju_app/ui/widgets/cover_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -127,5 +129,31 @@ void main() {
     expect(find.byType(AuthorPage), findsOneWidget);
     expect(find.byKey(const ValueKey('author-profile-header')), findsOneWidget);
     expect(find.textContaining('ID：u1'), findsWidgets);
+  });
+
+  testWidgets('作者头像封面请求带站源前缀', (tester) async {
+    final repository = FakeRepository();
+    await tester.pumpWidget(
+      AppScope(
+        repository: repository,
+        formFactor: FormFactor.phone,
+        child: MaterialApp(
+          home: AuthorAvatar(
+            repository: repository,
+            source: 'haijiao',
+            author: const AuthorProfile(
+              id: 'u1',
+              name: '作者甲',
+              avatar: 'http://127.0.0.1:8765/cover?u=avatar.txt',
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    final cover = tester.widget<CoverImage>(find.byType(CoverImage));
+    expect(cover.drama.id, 'haijiao:author-avatar:u1');
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
   });
 }

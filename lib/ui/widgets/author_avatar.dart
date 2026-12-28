@@ -42,7 +42,8 @@ class AuthorAvatar extends StatelessWidget {
         : CoverImage(
             repository: repository,
             drama: Drama(
-              id: 'author-avatar:${author.id}',
+              // 封面请求按 source:id 校验站源；缺少 source 前缀会在进入模块前被拒绝。
+              id: '$source:author-avatar:${author.id}',
               source: source,
               title: name,
               cover: author.avatar,
