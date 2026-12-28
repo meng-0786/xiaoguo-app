@@ -269,8 +269,18 @@ func (p *jsProvider) Categories(ctx context.Context, force bool) ([]Category, er
 }
 
 func (p *jsProvider) CatalogPage(ctx context.Context, page int, category string) ([]Drama, bool, error) {
+	return p.CatalogPageSorted(ctx, page, category, "")
+}
+
+func (p *jsProvider) CatalogPageSorted(ctx context.Context, page int, category, sort string) ([]Drama, bool, error) {
 	var result jsDramaPage
-	if err := p.call(ctx, "catalogPage", &result, page, category); err != nil {
+	var err error
+	if sort != "" {
+		err = p.call(ctx, "catalogPage", &result, page, category, sort)
+	} else {
+		err = p.call(ctx, "catalogPage", &result, page, category)
+	}
+	if err != nil {
 		return nil, false, err
 	}
 	if result.Warning != "" {

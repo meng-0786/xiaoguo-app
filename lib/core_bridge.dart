@@ -389,10 +389,15 @@ abstract class AppRepository {
     int page = 1,
     String query = '',
     String category = '',
+    String sort = '',
     String lane = '',
     bool force = false,
   });
-  Future<CatalogPage> cached(String source, {String category = ''});
+  Future<CatalogPage> cached(
+    String source, {
+    String category = '',
+    String sort = '',
+  });
   Future<CoverAsset> cover(Drama drama, {bool force = false});
   bool coverCached(Drama drama) => false;
   String? knownCover(Drama drama) => null;
@@ -1426,6 +1431,7 @@ class NativeRepository extends AppRepository {
     int page = 1,
     String query = '',
     String category = '',
+    String sort = '',
     String lane = '',
     bool force = false,
   }) async {
@@ -1441,6 +1447,7 @@ class NativeRepository extends AppRepository {
         'page': page,
         'query': query,
         'category': category,
+        'sort': sort,
         'force': force,
       },
     );
@@ -1449,11 +1456,16 @@ class NativeRepository extends AppRepository {
   }
 
   @override
-  Future<CatalogPage> cached(String source, {String category = ''}) async {
+  Future<CatalogPage> cached(
+    String source, {
+    String category = '',
+    String sort = '',
+  }) async {
     final result = await _call({
       'action': 'cached',
       'source': source,
       'category': category,
+      'sort': sort,
     });
     _ingestCoverPaths(result['coverPaths']);
     return CatalogPage.fromJson(result);

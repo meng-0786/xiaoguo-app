@@ -7,16 +7,34 @@ import (
 )
 
 type Category struct {
+	ID    string       `json:"id"`
+	Name  string       `json:"name"`
+	Sorts []SortOption `json:"sorts,omitempty"`
+}
+
+type SortOption struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 }
 
-func nativeCatalogKey(source, category string) string {
+func nativeCatalogKey(source, category, sort string) string {
 	source = canonicalProviderSource(source)
-	if category = strings.TrimSpace(category); category != "" {
+	category = strings.TrimSpace(category)
+	sort = strings.TrimSpace(sort)
+	if sort != "" {
+		return source + "|sort|" + category + "|" + sort
+	}
+	if category != "" {
 		return source + "|" + category
 	}
 	return source
+}
+
+func ValidNativeSort(sort string) bool {
+	if len(sort) > 128 || strings.ContainsAny(sort, "|/\\\x00\r\n") {
+		return false
+	}
+	return true
 }
 
 func ValidNativeCategory(source, category string) bool {

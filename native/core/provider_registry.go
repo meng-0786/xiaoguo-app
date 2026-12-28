@@ -92,6 +92,12 @@ type Provider interface {
 	ResolveMedia(ctx context.Context, task Task) (ProviderMedia, error)
 }
 
+// SortedCatalogProvider 是带排序标签的可选能力；旧模块不实现它，仍走
+// CatalogPage 的原地刷新逻辑。
+type SortedCatalogProvider interface {
+	CatalogPageSorted(ctx context.Context, page int, category, sort string) ([]Drama, bool, error)
+}
+
 var (
 	ErrSourceLogin       = errors.New("站源需要登录")
 	ErrSourceUnavailable = errors.New("站源内容不可用")

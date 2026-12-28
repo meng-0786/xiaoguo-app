@@ -91,6 +91,7 @@ type nativeInput struct {
 	Page            int                     `json:"page"`
 	Query           string                  `json:"query"`
 	Category        string                  `json:"category"`
+	Sort            string                  `json:"sort"`
 	Drama           LibraryDrama            `json:"drama"`
 	Chapter         Chapter                 `json:"chapter"`
 	Index           int                     `json:"index"`
@@ -571,10 +572,10 @@ func nativeDispatch(input nativeInput) (any, error) {
 	case "catalog":
 		return engine.nativeCatalog(ctx, input)
 	case "cached":
-		if !ValidNativeCategory(canonicalProviderSource(input.Source), input.Category) {
+		if !ValidNativeCategory(canonicalProviderSource(input.Source), input.Category) || !ValidNativeSort(input.Sort) {
 			return nil, errors.New("内容分类无效")
 		}
-		return engine.nativeCached(nativeCatalogKey(input.Source, input.Category)), nil
+		return engine.nativeCached(nativeCatalogKey(input.Source, input.Category, input.Sort)), nil
 	case "categories":
 		items, err := engine.nativeCategories(ctx, input.Source, input.Force)
 		return map[string]any{"items": items}, err
@@ -627,6 +628,7 @@ func (engine *nativeEngine) nativeCatalog(ctx context.Context, input nativeInput
 		return nativeCatalogResult{}, errors.New("请选择有效站源")
 	}
 	category := strings.TrimSpace(input.Category)
+	sort := strings.TrimSpace(input.Sort)
 	query := strings.TrimSpace(input.Query)
 	if query != "" {
 		if !ValidNativeSearchCategory(source, category) {
@@ -635,7 +637,10 @@ func (engine *nativeEngine) nativeCatalog(ctx context.Context, input nativeInput
 	} else if !ValidNativeCategory(source, category) {
 		return nativeCatalogResult{}, errors.New("内容分类无效")
 	}
-	cacheKey := nativeCatalogKey(source, category)
+	if !ValidNativeSort(sort) {
+		return nativeCatalogResult{}, errors.New("内容排序无效")
+	}
+	cacheKey := nativeCatalogKey(source, category, sort)
 	if err := ctx.Err(); err != nil {
 		return nativeCatalogResult{}, err
 	}
@@ -750,8 +755,15 @@ func (engine *nativeEngine) nativeCatalog(ctx context.Context, input nativeInput
 		hasMore bool
 	}
 	catalog, catalogErr := retryOnTokenError(ctx, func() (catalogResult, error) {
-		items, hasMore, err := registered.CatalogPage(ctx, page, category)
-		return catalogResult{items: items, hasMore: hasMore}, err
+		var items []Drama
+		var hasMore bool
+		var callErr error
+		if sorted, ok := providerAs[SortedCatalogProvider](registered); ok && sort != "" {
+			items, hasMore, callErr = sorted.CatalogPageSorted(ctx, page, category, sort)
+		} else {
+			items, hasMore, callErr = registered.CatalogPage(ctx, page, category)
+		}
+		return catalogResult{items: items, hasMore: hasMore}, callErr
 	})
 	items, result.HasMore, err = catalog.items, catalog.hasMore, catalogErr
 	if err != nil && len(items) == 0 {

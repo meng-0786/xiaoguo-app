@@ -120,16 +120,35 @@ class SourceSite {
       _byId[id] ?? SourceSite(id, id, '', available: false);
 }
 
+class CatalogSort {
+  const CatalogSort(this.id, this.name);
+  final String id;
+  final String name;
+  factory CatalogSort.fromJson(Map<String, dynamic> json) =>
+      CatalogSort(json['id'] as String? ?? '', json['name'] as String? ?? '');
+}
+
 class CatalogCategory {
-  const CatalogCategory(this.id, this.name, {this.local = false});
+  const CatalogCategory(
+    this.id,
+    this.name, {
+    this.local = false,
+    this.sorts = const [],
+  });
   static const all = CatalogCategory('', '全部');
   final String id;
   final String name;
   final bool local;
+  final List<CatalogSort> sorts;
   factory CatalogCategory.fromJson(Map<String, dynamic> json) =>
       CatalogCategory(
         json['id'] as String? ?? '',
         json['name'] as String? ?? '全部',
+        sorts: [
+          for (final row in json['sorts'] as List? ?? const [])
+            if (row is Map)
+              CatalogSort.fromJson(Map<String, dynamic>.from(row)),
+        ],
       );
 }
 

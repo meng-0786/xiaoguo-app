@@ -93,6 +93,7 @@ class _ModulesRepository extends FakeRepository {
     int page = 1,
     String query = '',
     String category = '',
+    String sort = '',
     String lane = '',
     bool force = false,
   }) async {

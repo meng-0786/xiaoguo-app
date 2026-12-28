@@ -30,6 +30,7 @@ import '../widgets/pull_refresh.dart';
 import '../widgets/source_bar.dart';
 import '../widgets/status_view.dart';
 import 'explore_hero.dart';
+import 'category_detail_page.dart';
 import 'source_actions.dart';
 import 'source_welcome.dart';
 
@@ -101,8 +102,14 @@ class ExplorePageState extends State<ExplorePage> {
   }
 
   void _selectTab(String id) {
-    if (id != _explore!.tab.id) {
-      _explore!.select(id);
+    final explore = _explore!;
+    final tab = explore.tabs.where((item) => item.id == id).firstOrNull;
+    if (tab != null && tab.sorts.isNotEmpty) {
+      unawaited(_openCategoryDetail(tab));
+      return;
+    }
+    if (id != explore.tab.id) {
+      explore.select(id);
       return;
     }
     final scroll = _activeScroll;
@@ -118,6 +125,21 @@ class ExplorePageState extends State<ExplorePage> {
 
   void _open(Drama drama, {bool autoplay = false}) =>
       openDramaDetail(context, widget.store, drama, autoplay: autoplay);
+
+  Future<void> _openCategoryDetail(CatalogCategory category) {
+    final explore = _explore!;
+    final source = explore.source;
+    if (source == null) return Future.value();
+    return openPage<void>(
+      context,
+      (_) => CategoryDetailPage(
+        repository: explore.repository,
+        store: widget.store,
+        source: source,
+        category: category,
+      ),
+    );
+  }
 
   String _tabName(CatalogCategory tab) =>
       tab.id == CatalogCategory.all.id || tab.id == recommendTab.id
@@ -151,7 +173,7 @@ class ExplorePageState extends State<ExplorePage> {
       selected: explore.tab.id,
       grid: ChoiceGrid.categories,
     );
-    if (value != null) explore.select(value);
+    if (value != null) _selectTab(value);
   }
 
   void _searchSubmitted(SourceSite source, String query) {
@@ -179,7 +201,12 @@ class ExplorePageState extends State<ExplorePage> {
       final form = AppScope.formFactorOf(context);
       final television = form == FormFactor.television;
       final desktop = form == FormFactor.window;
-      _paged = !television;
+      // 标签带排序时由二级页负责取数；手机 / 平板不再横滑这些标签，
+      // 避免绕过二级页看到未按排序取的一级列表。旧模块没有 sorts 仍可横滑。
+      _paged =
+          !television &&
+          (form == FormFactor.window ||
+              explore.tabs.every((tab) => tab.sorts.isEmpty));
       if (!_paged) _resetScroll(explore, deferred: false);
       if (source == null) {
         return Scaffold(
@@ -237,7 +264,7 @@ class ExplorePageState extends State<ExplorePage> {
                 ChoiceOption(tab.id, _tabLabel(tab)),
             ],
             selected: explore.tab.id,
-            pager: _swipes(form) ? _pagerFor(explore) : null,
+            pager: _paged && _swipes(form) ? _pagerFor(explore) : null,
             onSelected: _selectTab,
             onShowAll: _pickCategory,
           ),
@@ -303,7 +330,23 @@ class ExplorePageState extends State<ExplorePage> {
                     ),
                   ),
                 ),
-                Expanded(child: _pagerView(explore, inset, tabs)),
+                Expanded(
+                  child: _paged
+                      ? _pagerView(explore, inset, tabs)
+                      : ListenableBuilder(
+                          listenable: explore.feed!,
+                          builder: (context, _) => _content(
+                            explore,
+                            explore.tab,
+                            explore.feed!,
+                            inset,
+                            false,
+                            tabs,
+                            _scroll,
+                            _refreshKey,
+                          ),
+                        ),
+                ),
               ],
             ),
           ),

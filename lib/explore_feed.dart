@@ -268,6 +268,8 @@ class ExploreFeed extends ChangeNotifier {
     for (final neighbor in neighbors) {
       if (neighbor < 0 || neighbor >= tabs.length) continue;
       final tab = tabs[neighbor];
+      // 带排序的标签由二级筛选页按所选排序单独取数，不在首页偷偷预取。
+      if (tab.sorts.isNotEmpty) continue;
       if (_feeds.containsKey(tab.id)) continue;
       _create(tab);
     }

@@ -39,7 +39,11 @@ class SourceCatalog {
     final remote = [
       for (final category in _remote)
         if (category.id.isNotEmpty && names.add(categoryName(category.name)))
-          CatalogCategory(category.id, categoryName(category.name)),
+          CatalogCategory(
+            category.id,
+            categoryName(category.name),
+            sorts: category.sorts,
+          ),
     ];
     final topics = remote.any(
       (category) => category.id.startsWith(topicPrefix),
@@ -109,20 +113,25 @@ class SourceCatalog {
     if (changed) _revision++;
   }
 
-  Future<CatalogPage> cached(CatalogCategory category) async => _within(
+  Future<CatalogPage> cached(
+    CatalogCategory category, {
+    String sort = '',
+  }) async => _within(
     category,
-    await repository.cached(source.id, category: _request(category)),
+    await repository.cached(source.id, category: _request(category), sort: sort),
   );
 
   Future<CatalogPage> fetch(
     CatalogCategory category, {
     int page = 1,
     String lane = '',
+    String sort = '',
     bool force = false,
   }) async {
     final result = await repository.catalog(
       source.id,
       category: _request(category),
+      sort: sort,
       page: page,
       lane: lane,
       force: force,

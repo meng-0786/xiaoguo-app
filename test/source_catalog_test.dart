@@ -21,7 +21,11 @@ class _EarlyFailureRepository extends FakeRepository {
   final cachedCompleter = Completer<CatalogPage>();
 
   @override
-  Future<CatalogPage> cached(String source, {String category = ''}) =>
+  Future<CatalogPage> cached(
+    String source, {
+    String category = '',
+    String sort = '',
+  }) =>
       cachedCompleter.future;
 
   @override
