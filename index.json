@@ -121,11 +121,11 @@
     {
       "id": "fruit",
       "name": "水果派",
-      "version": "1.0.2",
-      "description": "水果派解说：分类、搜索、详情与 MP4 播放。",
+      "version": "1.0.3",
+      "description": "水果派（新水果派）解说视频：最新、标签分类、搜索、详情与 MP4 播放。",
       "api": 1,
       "adult": true,
-      "url": "https://raw.githubusercontent.com/meng-0786/xiaoguo-app/modules/fruit-1.0.2.zip"
+      "url": "https://raw.githubusercontent.com/meng-0786/xiaoguo-app/modules/fruit-1.0.3.zip"
     },
     {
       "id": "madou",
