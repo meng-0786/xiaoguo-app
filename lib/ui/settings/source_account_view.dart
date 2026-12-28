@@ -533,12 +533,13 @@ class _SourceLoginDialogState extends State<_SourceLoginDialog> {
                 ),
             ],
           ),
-        OutlinedButton.icon(
-          key: const ValueKey('source-web-login-button'),
-          onPressed: _busy ? null : _webLogin,
-          icon: const Icon(Icons.public_rounded),
-          label: Text(tr('网页登录（在站点页面完成验证）')),
-        ),
+        if (sourceSupportsWebLogin(widget.source))
+          OutlinedButton.icon(
+            key: const ValueKey('source-web-login-button'),
+            onPressed: _busy ? null : _webLogin,
+            icon: const Icon(Icons.public_rounded),
+            label: Text(tr('网页登录（在站点页面完成验证）')),
+          ),
         if (_error case final error?)
           Text(error, style: TextStyle(color: colors.error)),
         if (!config.webLoginOnly && registerUrl.isNotEmpty)

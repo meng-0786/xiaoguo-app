@@ -2,6 +2,7 @@ import 'package:duanju_app/app_language.dart';
 import 'package:duanju_app/models.dart';
 import 'package:duanju_app/source_account.dart';
 import 'package:duanju_app/ui/settings/source_qr_scan.dart';
+import 'package:duanju_app/ui/settings/source_web_login.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
@@ -178,5 +179,13 @@ void main() {
       decodedQrText(const [Barcode(displayValue: 'fallback text')]),
       'fallback text',
     );
+  });
+
+  test('只有已适配的站点显示网页登录，其他模块使用账号字段', () {
+    expect(sourceSupportsWebLogin('hanime1'), isTrue);
+    expect(sourceSupportsWebLogin('missav'), isTrue);
+    expect(sourceSupportsWebLogin('tangxin'), isFalse);
+    expect(sourceSupportsWebLogin('haijiao'), isFalse);
+    expect(sourceSupportsWebLogin('example'), isFalse);
   });
 }

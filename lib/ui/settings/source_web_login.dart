@@ -109,6 +109,10 @@ _WebLoginSite? _siteFor(String source) {
   return null;
 }
 
+/// App 只为已经适配的站点提供内置网页登录页。其他模块仍可使用自己的
+/// 账号字段（例如账号凭证输入/扫码），不能再显示无实现的「网页登录」。
+bool sourceSupportsWebLogin(String source) => _siteFor(source) != null;
+
 class _SourceWebLoginPageState extends State<SourceWebLoginPage> {
   static const _cookiesChannel = MethodChannel('duanju/device');
   late final WebViewController _controller;
