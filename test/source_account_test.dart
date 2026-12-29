@@ -188,4 +188,53 @@ void main() {
     expect(sourceSupportsWebLogin('haijiao'), isFalse);
     expect(sourceSupportsWebLogin('example'), isFalse);
   });
+
+  test('Hanime1 网页登录改用可用域名，模块可提供新的登录 URL', () {
+    expect(
+      sourceWebLoginStartUrl('hanime1'),
+      'https://www.hanime123.one/login',
+    );
+    expect(
+      sourceWebLoginStartUrl(
+        'hanime1',
+        webLoginUrl: 'https://www.hanime123.one/login?from=app',
+      ),
+      'https://www.hanime123.one/login?from=app',
+    );
+    expect(
+      sourceWebLoginStartUrl(
+        'future-source',
+        webLoginUrl: 'https://login.example.com/signin',
+      ),
+      'https://login.example.com/signin',
+    );
+    expect(
+      sourceWebLoginStartUrl(
+        'future-source',
+        webLoginUrl: 'http://login.example.com/signin',
+      ),
+      isNull,
+    );
+    expect(
+      sourceWebLoginStartUrl(
+        'future-source',
+        webLoginUrl: 'https://user:pass@example.com/signin',
+      ),
+      isNull,
+    );
+    expect(
+      sourceWebLoginStartUrl(
+        'future-source',
+        webLoginUrl: 'https://example.com:444/signin',
+      ),
+      isNull,
+    );
+    expect(
+      SourceAccount.fromJson({
+        'loggedIn': false,
+        'webLoginUrl': ' https://www.hanime123.one/login ',
+      }).webLoginUrl,
+      'https://www.hanime123.one/login',
+    );
+  });
 }

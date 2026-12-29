@@ -16,10 +16,13 @@ class SourceWebLoginPage extends StatefulWidget {
     required this.repository,
     required this.source,
     required this.sourceName,
+    this.webLoginUrl = '',
   });
   final AppRepository repository;
   final String source;
   final String sourceName;
+  // 可选：由模块账号配置提供当前可用的登录页，适配站点域名变化时无需改 App。
+  final String webLoginUrl;
 
   @override
   State<SourceWebLoginPage> createState() => _SourceWebLoginPageState();
@@ -50,11 +53,11 @@ class _WebLoginSite {
   }
 }
 
-_WebLoginSite? _siteFor(String source) {
+_WebLoginSite? _builtInSiteFor(String source) {
   final id = source.toLowerCase();
   if (id.startsWith('hanime')) {
     return const _WebLoginSite(
-      'https://www.hanime1.me/login',
+      'https://www.hanime123.one/login',
       [
         'https://www.hanime1.me/',
         'https://hanime1.me/',
@@ -109,14 +112,58 @@ _WebLoginSite? _siteFor(String source) {
   return null;
 }
 
+Uri? _webLoginUrl(String raw) {
+  final uri = Uri.tryParse(raw.trim());
+  if (uri == null ||
+      uri.scheme != 'https' ||
+      uri.host.isEmpty ||
+      uri.hasPort ||
+      uri.userInfo.isNotEmpty) {
+    return null;
+  }
+  return uri;
+}
+
+_WebLoginSite? _siteFor(String source, {String webLoginUrl = ''}) {
+  final builtIn = _builtInSiteFor(source);
+  final override = _webLoginUrl(webLoginUrl);
+  if (override == null) return builtIn;
+  final host = override.host.toLowerCase();
+  final allowed = {
+    ...?builtIn?.allowedHosts,
+    host,
+    if (host.startsWith('www.')) host.substring(4),
+  }.toList();
+  if (builtIn == null) {
+    return _WebLoginSite(
+      override.toString(),
+      ['${override.origin}/'],
+      allowed,
+      guardAds: false,
+    );
+  }
+  return _WebLoginSite(
+    override.toString(),
+    builtIn.cookieOrigins,
+    allowed,
+    guardAds: builtIn.guardAds,
+    patchMissavLogin: builtIn.patchMissavLogin,
+    mirrors: builtIn.mirrors,
+  );
+}
+
 /// App 只为已经适配的站点提供内置网页登录页。其他模块仍可使用自己的
 /// 账号字段（例如账号凭证输入/扫码），不能再显示无实现的「网页登录」。
-bool sourceSupportsWebLogin(String source) => _siteFor(source) != null;
+bool sourceSupportsWebLogin(String source, {String webLoginUrl = ''}) =>
+    _siteFor(source, webLoginUrl: webLoginUrl) != null;
+
+String? sourceWebLoginStartUrl(String source, {String webLoginUrl = ''}) =>
+    _siteFor(source, webLoginUrl: webLoginUrl)?.startUrl;
 
 class _SourceWebLoginPageState extends State<SourceWebLoginPage> {
   static const _cookiesChannel = MethodChannel('duanju/device');
   late final WebViewController _controller;
-  late final _site = _siteFor(widget.source);
+  late final _site = _siteFor(widget.source, webLoginUrl: widget.webLoginUrl);
   Timer? _autoVerify;
   Timer? _cookieWatch;
   Timer? _loginRetry;
@@ -258,6 +305,31 @@ class _SourceWebLoginPageState extends State<SourceWebLoginPage> {
     return { name: name ? name[1] : '' };
   }
 
+  // 已登录过的会话再次打开网页登录时不会产生新的 /api/login 请求。
+  // 页面本身出现账号资料/登出入口时也通知 Flutter 按“站点已确认登录”处理，
+  // 避免要求用户先登出再登录一次。只认明确的账号标记，未登录页不触发。
+  function detectExistingLogin() {
+    if (window.__guoMissavExistingNotified || window.__guoMissavHookSignaled) return;
+    try {
+      var html = document.documentElement ? (document.documentElement.innerHTML || '') : '';
+      var user = loggedInUser(html);
+      var text = '';
+      try { text = document.body ? (document.body.innerText || document.body.textContent || '') : ''; } catch (ignored) {}
+      var hasLogout = /(?:^|\s)(?:登出|登出帳號|退出登录|退出登錄|Logout|Log out)(?:\s|$)/i.test(text);
+      var hasAccount = /我的影片收藏|我的收藏|我的帳戶|我的账户|My Favorites/i.test(text);
+      var userName = user && user.name ? String(user.name).trim() : '';
+      if (!userName && !(hasLogout && hasAccount)) return;
+      window.__guoMissavExistingNotified = true;
+      var name = userName;
+      if (!name) {
+        var m = text.match(/(?:登入[为為]|登录为|登錄為|Logged in as)\s*([^\n\r]{1,120})/i);
+        if (m) name = String(m[1]).trim();
+      }
+      notifyLoginEnv({ name: name });
+      notifyFlutter('login-existing@' + location.hostname);
+    } catch (ignored) {}
+  }
+
   function makeLoginError(message) {
     var error = new Error(message);
     error.response = {
@@ -298,6 +370,7 @@ class _SourceWebLoginPageState extends State<SourceWebLoginPage> {
       var okConfig = response && response.config ? response.config : {};
       if (String(okConfig.url || '').indexOf('/api/login') >= 0) {
         var hasUser = !!(response && response.data && response.data.user);
+        if (hasUser) window.__guoMissavHookSignaled = true;
         notifyLoginEnv(hasUser ? response.data.user : null);
         notifyFlutter('login-success:' + (hasUser ? 'json' : 'other') + '@' + location.hostname);
         if (hasUser) {
@@ -341,6 +414,7 @@ class _SourceWebLoginPageState extends State<SourceWebLoginPage> {
       }).then(function (html) {
         var user = loggedInUser(html);
         if (user) {
+          window.__guoMissavHookSignaled = true;
           notifyLoginEnv(user);
           notifyFlutter('login-success:redirect-auth@' + location.hostname);
           diagnoseHtml();
@@ -356,6 +430,17 @@ class _SourceWebLoginPageState extends State<SourceWebLoginPage> {
         return loginError('站点登录请求失败，请检查网络或 VPN 节点后重试。');
       });
     });
+    try { notifyLoginEnv(null); } catch (e) {}
+    var existingTries = 0;
+    var existingTimer = setInterval(function () {
+      existingTries++;
+      if (window.__guoMissavHookSignaled || window.__guoMissavExistingNotified) {
+        clearInterval(existingTimer);
+        return;
+      }
+      if (window.__guoMissavLoginGuardInstalled) detectExistingLogin();
+      if (existingTries > 300) clearInterval(existingTimer);
+    }, 700);
     return true;
   }
 
@@ -374,6 +459,20 @@ class _SourceWebLoginPageState extends State<SourceWebLoginPage> {
     if (_site?.patchMissavLogin == true) {
       unawaited(_controller.runJavaScript(_missavLoginGuardScript));
     }
+  }
+
+  void _scheduleSiteVerify() {
+    _loginRetry?.cancel();
+    // 站点确认后的自动核对可能还在用旧 Cookie，等它结束后马上重试。
+    _loginRetry = Timer.periodic(const Duration(milliseconds: 350), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_verifyInFlight) return;
+      timer.cancel();
+      unawaited(_verify(manual: true, siteConfirmed: true));
+    });
   }
 
   void _onMissavLoginMessage(JavaScriptMessage message) {
@@ -398,20 +497,17 @@ class _SourceWebLoginPageState extends State<SourceWebLoginPage> {
       } catch (_) {}
       return;
     }
+    if (text.startsWith('login-existing@')) {
+      if (_siteLoginSignal.isNotEmpty) return;
+      _siteLoginSignal = text;
+      setState(() => _message = tr('页面已显示登录账号，正在读取 Cookie 核对…'));
+      _scheduleSiteVerify();
+      return;
+    }
     if (!text.startsWith('login-success')) return;
     _siteLoginSignal = text;
     setState(() => _message = tr('站点已确认登录，正在读取 Cookie 核对…'));
-    _loginRetry?.cancel();
-    // 站点提交成功的那次自动核对可能还在用旧 Cookie，等它结束后马上重试。
-    _loginRetry = Timer.periodic(const Duration(milliseconds: 350), (timer) {
-      if (!mounted) {
-        timer.cancel();
-        return;
-      }
-      if (_verifyInFlight) return;
-      timer.cancel();
-      unawaited(_verify(manual: true, siteConfirmed: true));
-    });
+    _scheduleSiteVerify();
   }
 
   Future<void> _releaseHeldSiteLogin(String reason) async {
@@ -668,10 +764,17 @@ class _SourceWebLoginPageState extends State<SourceWebLoginPage> {
           if (!mounted) return;
         }
         final payload = <String, Object?>{'cookie': cookie};
+        final webOrigin = _siteOrigin.isNotEmpty
+            ? _siteOrigin
+            : (Uri.tryParse(_url)?.origin ?? '');
+        // 即使不是新提交的登录请求，手动「完成登录」也带上网页真实
+        // origin 和 UA，模块才能按当前镜像校验 WebView 的 Cookie。
+        if (webOrigin.isNotEmpty) payload['origin'] = webOrigin;
+        if (_siteUserAgent.isNotEmpty) {
+          payload['userAgent'] = _siteUserAgent;
+        }
         if (siteConfirmed) {
           payload['verified'] = true;
-          if (_siteOrigin.isNotEmpty) payload['origin'] = _siteOrigin;
-          if (_siteUserAgent.isNotEmpty) payload['userAgent'] = _siteUserAgent;
           if (_siteUserName.isNotEmpty) payload['userName'] = _siteUserName;
         }
         final account = await widget.repository.sourceAccountLogin(

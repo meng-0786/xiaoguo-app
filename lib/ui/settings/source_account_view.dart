@@ -658,6 +658,7 @@ class _SourceLoginDialogState extends State<_SourceLoginDialog> {
           repository: widget.repository,
           source: widget.source,
           sourceName: widget.sourceName,
+          webLoginUrl: _config?.webLoginUrl ?? '',
         ),
       ),
     );
@@ -734,7 +735,10 @@ class _SourceLoginDialogState extends State<_SourceLoginDialog> {
                 ),
             ],
           ),
-        if (sourceSupportsWebLogin(widget.source))
+        if (sourceSupportsWebLogin(
+          widget.source,
+          webLoginUrl: config.webLoginUrl,
+        ))
           OutlinedButton.icon(
             key: const ValueKey('source-web-login-button'),
             onPressed: _busy ? null : _webLogin,

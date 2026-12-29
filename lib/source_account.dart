@@ -77,6 +77,7 @@ class SourceAccount {
     this.guest = false,
     this.fields = const [],
     this.webLoginOnly = false,
+    this.webLoginUrl = '',
   });
 
   factory SourceAccount.fromJson(Map<String, dynamic> json) {
@@ -101,6 +102,7 @@ class SourceAccount {
       guest: json['guest'] == true,
       fields: List.unmodifiable(parsedFields),
       webLoginOnly: json['webLoginOnly'] == true,
+      webLoginUrl: (json['webLoginUrl'] as String? ?? '').trim(),
     );
   }
 
@@ -112,6 +114,7 @@ class SourceAccount {
   final bool guest;
   final List<SourceAccountField> fields;
   final bool webLoginOnly;
+  final String webLoginUrl;
 
   List<SourceAccountField> get effectiveFields => webLoginOnly
       ? const []
