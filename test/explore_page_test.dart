@@ -1,10 +1,12 @@
 import 'dart:async';
 
 import 'package:duanju_app/core_bridge.dart';
+import 'package:duanju_app/explore_feed.dart';
 import 'package:duanju_app/local_store.dart';
 import 'package:duanju_app/models.dart';
 import 'package:duanju_app/ui/app_scope.dart';
 import 'package:duanju_app/ui/explore/explore_page.dart';
+import 'package:duanju_app/ui/widgets/category_tabs.dart';
 import 'package:duanju_app/ui/widgets/drama_grid.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -48,7 +50,7 @@ class _ExploreTestRepository extends FakeRepository {
 }
 
 Widget _buildExploreApp({
-  required _ExploreTestRepository repository,
+  required FakeRepository repository,
   required LocalStore store,
   FormFactor formFactor = FormFactor.phone,
   bool disableAnimations = false,
@@ -94,10 +96,7 @@ void main() {
       final skeletonState = tester.state(find.byType(DramaGridSkeleton));
 
       repository.pendingRecommendations.single.complete(
-        CatalogPage([
-          drama('e1', title: '剧一'),
-          drama('e2', title: '剧二'),
-        ]),
+        CatalogPage([drama('e1', title: '剧一'), drama('e2', title: '剧二')]),
       );
       await tester.pump();
 
@@ -220,4 +219,33 @@ void main() {
       await tester.pump(const Duration(milliseconds: 250));
     },
   );
+
+  testWidgets('左右滑动分类内容时顶部标签跟着选中', (tester) async {
+    tester.view.physicalSize = const Size(500, 1200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final repository = FakeRepository();
+    final store = await openStore();
+    await tester.pumpWidget(
+      _buildExploreApp(repository: repository, store: store),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    final explore = ExploreFeed.shared(repository, store);
+    expect(find.byType(PageView), findsOneWidget);
+    final before = explore.tabs.indexWhere((tab) => tab.id == explore.tab.id);
+    expect(before, greaterThanOrEqualTo(0));
+    expect(before + 1, lessThan(explore.tabs.length));
+
+    await tester.drag(find.byType(PageView), const Offset(-420, 0));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(explore.tab.id, explore.tabs[before + 1].id);
+    final tabs = tester.widget<CategoryTabs<String>>(
+      find.byType(CategoryTabs<String>),
+    );
+    expect(tabs.selected, explore.tab.id);
+  });
 }

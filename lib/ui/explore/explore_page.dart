@@ -19,7 +19,6 @@ import '../shell/page_transition.dart';
 import '../../page_animation.dart';
 import '../detail/detail_page.dart';
 import '../sections/section_switcher.dart';
-import '../settings/hanime_web_favorites.dart';
 import '../widgets/bar_button.dart';
 import '../widgets/category_tabs.dart';
 import '../widgets/choice_panel.dart';
@@ -34,10 +33,6 @@ import 'explore_hero.dart';
 import 'category_detail_page.dart';
 import 'source_actions.dart';
 import 'source_welcome.dart';
-
-bool _isHanimeWebFavorites(String? sourceId, String tabId) =>
-    (sourceId ?? '').toLowerCase().startsWith('hanime') &&
-    tabId == 'watch-later';
 
 class ExplorePage extends StatefulWidget {
   const ExplorePage({super.key, required this.store});
@@ -63,7 +58,6 @@ class ExplorePageState extends State<ExplorePage> {
   int? _pagerTarget;
   bool _paged = false;
   bool _dragging = false;
-  bool _hanimeFavoritesOpen = false;
   String _shown = '';
 
   @override
@@ -110,15 +104,6 @@ class ExplorePageState extends State<ExplorePage> {
   void _selectTab(String id) {
     final explore = _explore!;
     final tab = explore.tabs.where((item) => item.id == id).firstOrNull;
-    if (tab != null && _isHanimeWebFavorites(explore.source?.id, tab.id)) {
-      setState(() => _hanimeFavoritesOpen = true);
-      return;
-    }
-    if (_hanimeFavoritesOpen) {
-      final same = id == explore.tab.id;
-      setState(() => _hanimeFavoritesOpen = false);
-      if (same) return;
-    }
     if (tab != null && tab.sorts.isNotEmpty) {
       unawaited(_openCategoryDetail(tab));
       return;
@@ -185,11 +170,7 @@ class ExplorePageState extends State<ExplorePage> {
             translate: contentTranslation.active.value ? _tabName(tab) : null,
           ),
       ],
-      selected:
-          _hanimeFavoritesOpen &&
-              _isHanimeWebFavorites(explore.source?.id, 'watch-later')
-          ? 'watch-later'
-          : explore.tab.id,
+      selected: explore.tab.id,
       grid: ChoiceGrid.categories,
     );
     if (value != null) _selectTab(value);
@@ -220,13 +201,9 @@ class ExplorePageState extends State<ExplorePage> {
       final form = AppScope.formFactorOf(context);
       final television = form == FormFactor.television;
       final desktop = form == FormFactor.window;
-      final showHanimeFavorites =
-          _hanimeFavoritesOpen &&
-          _isHanimeWebFavorites(source?.id, 'watch-later');
       // 标签带排序时由二级页负责取数；手机 / 平板不再横滑这些标签，
       // 避免绕过二级页看到未按排序取的一级列表。旧模块没有 sorts 仍可横滑。
       _paged =
-          !_isHanimeWebFavorites(source?.id, 'watch-later') &&
           !television &&
           (form == FormFactor.window ||
               explore.tabs.every((tab) => tab.sorts.isEmpty));
@@ -286,11 +263,7 @@ class ExplorePageState extends State<ExplorePage> {
               for (final tab in explore.tabs)
                 ChoiceOption(tab.id, _tabLabel(tab)),
             ],
-            selected:
-                _hanimeFavoritesOpen &&
-                    _isHanimeWebFavorites(explore.source?.id, 'watch-later')
-                ? 'watch-later'
-                : explore.tab.id,
+            selected: explore.tab.id,
             pager: _paged && _swipes(form) ? _pagerFor(explore) : null,
             onSelected: _selectTab,
             onShowAll: _pickCategory,
@@ -358,12 +331,7 @@ class ExplorePageState extends State<ExplorePage> {
                   ),
                 ),
                 Expanded(
-                  child: showHanimeFavorites
-                      ? HanimeWebFavoritesPage(
-                          store: widget.store,
-                          embedded: true,
-                        )
-                      : _paged
+                  child: _paged
                       ? _pagerView(explore, inset, tabs)
                       : ListenableBuilder(
                           listenable: explore.feed!,
@@ -400,12 +368,7 @@ class ExplorePageState extends State<ExplorePage> {
                       : const SizedBox.shrink(),
                 ),
               Expanded(
-                child: showHanimeFavorites
-                    ? HanimeWebFavoritesPage(
-                        store: widget.store,
-                        embedded: true,
-                      )
-                    : desktop
+                child: desktop
                     ? _desktopPages(explore, inset, tabs)
                     : _paged
                     ? _pagerView(explore, inset, tabs)
