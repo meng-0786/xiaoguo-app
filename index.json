@@ -76,20 +76,20 @@
     {
       "id": "hanime1",
       "name": "Hanime1",
-      "version": "1.1.6",
-      "description": "分类视频 · 在线搜索 · 多清晰度 · 网页登录 · 收藏（稍后观看）",
+      "version": "1.1.7",
+      "description": "分类视频 · 在线搜索 · 多清晰度 · 网页登录 · 收藏（稍后观看） · 登录保持",
       "api": 2,
       "adult": true,
-      "url": "https://raw.githubusercontent.com/meng-0786/xiaoguo-app/modules/hanime1-1.1.6.zip"
+      "url": "https://raw.githubusercontent.com/meng-0786/xiaoguo-app/modules/hanime1-1.1.7.zip"
     },
     {
       "id": "missav",
       "name": "MissAV",
-      "version": "1.6.9",
-      "description": "日本AV · 女优全部作品 · 精选分类 + 收藏 · 网页登录 · missav.ws 域名适配",
+      "version": "1.6.10",
+      "description": "日本AV · 女优全部作品 · 精选分类 + 收藏 · 网页登录 · missav.ws 域名适配 · 登录保持",
       "api": 2,
       "adult": true,
-      "url": "https://raw.githubusercontent.com/meng-0786/xiaoguo-app/modules/missav-1.6.9.zip"
+      "url": "https://raw.githubusercontent.com/meng-0786/xiaoguo-app/modules/missav-1.6.10.zip"
     },
     {
       "id": "juzhi4k",
