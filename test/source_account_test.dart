@@ -189,11 +189,8 @@ void main() {
     expect(sourceSupportsWebLogin('example'), isFalse);
   });
 
-  test('Hanime1 网页登录改用可用域名，模块可提供新的登录 URL', () {
-    expect(
-      sourceWebLoginStartUrl('hanime1'),
-      'https://www.hanime123.one/login',
-    );
+  test('Hanime1 网页登录优先用可用域名，模块可提供新的登录 URL', () {
+    expect(sourceWebLoginStartUrl('hanime1'), 'https://hanime1.me/login');
     expect(
       sourceWebLoginStartUrl(
         'hanime1',

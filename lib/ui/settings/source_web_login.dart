@@ -57,7 +57,7 @@ _WebLoginSite? _builtInSiteFor(String source) {
   final id = source.toLowerCase();
   if (id.startsWith('hanime')) {
     return const _WebLoginSite(
-      'https://www.hanime123.one/login',
+      'https://hanime1.me/login',
       [
         'https://www.hanime1.me/',
         'https://hanime1.me/',
@@ -66,6 +66,7 @@ _WebLoginSite? _builtInSiteFor(String source) {
       ],
       ['hanime1.me', 'hanime123.one'],
       guardAds: true,
+      mirrors: ['https://hanime1.me/login', 'https://www.hanime123.one/login'],
     );
   }
   if (id.startsWith('missav')) {
@@ -170,6 +171,7 @@ class _SourceWebLoginPageState extends State<SourceWebLoginPage> {
   Timer? _mirrorTimer;
   int _mirrorIndex = 0;
   int _mirrorFailures = 0;
+  final Set<String> _maintenanceHosts = {};
   String _lastVerifiedCookie = '';
   String _siteLoginSignal = '';
   String _siteJsonKeys = '';
@@ -524,6 +526,7 @@ class _SourceWebLoginPageState extends State<SourceWebLoginPage> {
     if (mirrors.length < 2) return;
     _mirrorTimer?.cancel();
     _mirrorFailures = 0;
+    _maintenanceHosts.clear();
     _mirrorIndex = (_mirrorIndex + 1) % mirrors.length;
     if (mounted) {
       setState(() {
@@ -553,6 +556,72 @@ class _SourceWebLoginPageState extends State<SourceWebLoginPage> {
       if (mounted) unawaited(_controller.loadRequest(Uri.parse(target)));
     });
     return true;
+  }
+
+  void _scheduleAutoVerify() {
+    _autoVerify?.cancel();
+    _autoVerify = Timer(
+      const Duration(milliseconds: 1800),
+      () => unawaited(_verify(manual: false)),
+    );
+  }
+
+  Future<bool> _hanimeMaintenanceVisible() async {
+    try {
+      final raw = await _controller.runJavaScriptReturningResult(
+        "(function(){try{var t=document.body?document.body.innerText:'';"
+        "return t.indexOf('站点维护中')>=0||t.indexOf('站點維護中')>=0;}"
+        'catch(e){return false;}})()',
+      );
+      final text = '$raw';
+      return raw == true || text == 'true' || text == '"true"' || text == '1';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Hanime1 的镜像可能 HTTP 200 却返回“站点维护中”的 JS 页面。
+  /// 这种情况不是网络错误，需读页面文案后自动换另一条登录线路。
+  Future<void> _handleFinishedPage(String url) async {
+    if (!mounted || _url != url) return;
+    if (widget.source.toLowerCase().startsWith('hanime')) {
+      // 有些维护页是脚本稍后才写入文案，分几次读，避免刚加载完就误判。
+      for (var attempt = 0; attempt < 3; attempt++) {
+        await Future<void>.delayed(const Duration(milliseconds: 350));
+        if (!mounted || _url != url) return;
+        if (await _hanimeMaintenanceVisible()) {
+          final host = (Uri.tryParse(url)?.host ?? '').toLowerCase();
+          final mirrors = _site?.mirrors ?? const <String>[];
+          final tried = {..._maintenanceHosts, host};
+          String? next;
+          for (final candidate in mirrors) {
+            final candidateHost = (Uri.tryParse(candidate)?.host ?? '')
+                .toLowerCase();
+            if (candidateHost.isNotEmpty && !tried.contains(candidateHost)) {
+              next = candidate;
+              break;
+            }
+          }
+          _maintenanceHosts.add(host);
+          if (next == null) {
+            if (mounted) {
+              setState(() => _message = tr('站点登录线路正在维护，请点击右上角换线路或稍后刷新'));
+            }
+            return;
+          }
+          _mirrorTimer?.cancel();
+          _mirrorIndex = mirrors.indexOf(next);
+          if (mounted) {
+            setState(() => _message = tr('当前登录线路正在维护，正在切换线路…'));
+          }
+          unawaited(_controller.loadRequest(Uri.parse(next)));
+          return;
+        }
+      }
+      if (!mounted || _url != url) return;
+      _maintenanceHosts.clear();
+    }
+    _scheduleAutoVerify();
   }
 
   @override
@@ -604,10 +673,7 @@ class _SourceWebLoginPageState extends State<SourceWebLoginPage> {
             _injectPageScripts();
             setState(() => _url = url);
             _autoVerify?.cancel();
-            _autoVerify = Timer(
-              const Duration(milliseconds: 1800),
-              () => unawaited(_verify(manual: false)),
-            );
+            unawaited(_handleFinishedPage(url));
           },
           onWebResourceError: (error) {
             if (!mounted || !error.isForMainFrame.orTrue) return;
@@ -840,6 +906,7 @@ class _SourceWebLoginPageState extends State<SourceWebLoginPage> {
           onPressed: () {
             _mirrorTimer?.cancel();
             _mirrorFailures = 0;
+            _maintenanceHosts.clear();
             _controller.reload();
           },
           icon: const Icon(Icons.refresh_rounded),
