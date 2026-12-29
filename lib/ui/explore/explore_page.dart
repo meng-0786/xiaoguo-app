@@ -489,6 +489,19 @@ class ExplorePageState extends State<ExplorePage> {
         notification.dragDetails != null) {
       _dragging = true;
       _pagerTarget = null;
+    } else if (notification is ScrollUpdateNotification && _dragging) {
+      // 手指拖动或松手后的惯性滚动过程中，只要滑过一半就立刻切换上方标签，
+      // 不再等 ScrollEnd 才更新（那样会慢半拍）。
+      final page = _pager?.page;
+      final target = page?.round();
+      final explore = _explore!;
+      final pages = explore.tabs;
+      if (target != null &&
+          target >= 0 &&
+          target < pages.length &&
+          pages[target].id != explore.tab.id) {
+        explore.select(pages[target].id);
+      }
     } else if (notification is ScrollEndNotification && _dragging) {
       _dragging = false;
       final explore = _explore!;

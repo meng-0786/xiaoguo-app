@@ -237,13 +237,24 @@ void main() {
     expect(before, greaterThanOrEqualTo(0));
     expect(before + 1, lessThan(explore.tabs.length));
 
-    await tester.drag(find.byType(PageView), const Offset(-420, 0));
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byType(PageView)),
+    );
+    await gesture.moveBy(const Offset(-320, 0));
+    await tester.pump();
+    // 手指还没抬起时就应完成切换，而不是等松手后的 ScrollEnd 才更新。
+    expect(explore.tab.id, explore.tabs[before + 1].id);
+    var tabs = tester.widget<CategoryTabs<String>>(
+      find.byType(CategoryTabs<String>),
+    );
+    expect(tabs.selected, explore.tab.id);
+    await gesture.up();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(explore.tab.id, explore.tabs[before + 1].id);
-    final tabs = tester.widget<CategoryTabs<String>>(
+    tabs = tester.widget<CategoryTabs<String>>(
       find.byType(CategoryTabs<String>),
     );
     expect(tabs.selected, explore.tab.id);
