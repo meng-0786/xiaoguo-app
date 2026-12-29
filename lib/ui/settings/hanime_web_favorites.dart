@@ -11,9 +11,14 @@ import '../../local_store.dart';
 /// 不再把 Cookie 复制给模块的独立网络层去猜账号状态或解析收藏 HTML；
 /// 直接在已登录的 WebView 中打开站点自己的收藏页。
 class HanimeWebFavoritesPage extends StatefulWidget {
-  const HanimeWebFavoritesPage({super.key, required this.store});
+  const HanimeWebFavoritesPage({
+    super.key,
+    required this.store,
+    this.embedded = false,
+  });
 
   final LocalStore store;
+  final bool embedded;
 
   @override
   State<HanimeWebFavoritesPage> createState() => _HanimeWebFavoritesPageState();
@@ -228,25 +233,29 @@ class _HanimeWebFavoritesPageState extends State<HanimeWebFavoritesPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text('Hanime1 ${tr('收藏')}'),
-      leading: IconButton(
-        onPressed: () => Navigator.pop(context),
-        icon: const Icon(Icons.close_rounded),
-        tooltip: tr('关闭'),
-      ),
-      actions: [
-        IconButton(
-          key: const ValueKey('hanime-web-favorites-refresh'),
-          onPressed: _controller.reload,
-          icon: const Icon(Icons.refresh_rounded),
-          tooltip: tr('刷新网页'),
-        ),
-      ],
-    ),
-    body: Column(
+  Widget build(BuildContext context) {
+    final content = Column(
       children: [
+        if (widget.embedded)
+          Material(
+            color: Theme.of(context).colorScheme.surfaceContainerHigh,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 2, 4, 2),
+              child: Row(
+                children: [
+                  const Icon(Icons.bookmarks_outlined, size: 18),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text('Hanime1 ${tr('网页收藏')}')),
+                  IconButton(
+                    key: const ValueKey('hanime-web-favorites-refresh'),
+                    onPressed: _controller.reload,
+                    icon: const Icon(Icons.refresh_rounded),
+                    tooltip: tr('刷新网页'),
+                  ),
+                ],
+              ),
+            ),
+          ),
         if (_message.isNotEmpty)
           Material(
             color: Theme.of(context).colorScheme.surfaceContainerHigh,
@@ -282,6 +291,26 @@ class _HanimeWebFavoritesPageState extends State<HanimeWebFavoritesPage> {
           ),
         ),
       ],
-    ),
-  );
+    );
+    if (widget.embedded) return content;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text('Hanime1 ${tr('收藏')}'),
+        leading: IconButton(
+          onPressed: () => Navigator.pop(context),
+          icon: const Icon(Icons.close_rounded),
+          tooltip: tr('关闭'),
+        ),
+        actions: [
+          IconButton(
+            key: const ValueKey('hanime-web-favorites-refresh'),
+            onPressed: _controller.reload,
+            icon: const Icon(Icons.refresh_rounded),
+            tooltip: tr('刷新网页'),
+          ),
+        ],
+      ),
+      body: content,
+    );
+  }
 }
