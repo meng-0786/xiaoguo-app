@@ -270,6 +270,11 @@ class ExploreFeed extends ChangeNotifier {
       final tab = tabs[neighbor];
       // 带排序的标签由二级筛选页按所选排序单独取数，不在首页偷偷预取。
       if (tab.sorts.isNotEmpty) continue;
+      // Hanime1 的收藏走已登录 WebView 的网页页面，不走模块的原生网络解析。
+      if ((source?.id ?? '').toLowerCase().startsWith('hanime') &&
+          tab.id == 'watch-later') {
+        continue;
+      }
       if (_feeds.containsKey(tab.id)) continue;
       _create(tab);
     }

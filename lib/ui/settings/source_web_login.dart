@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../../app_language.dart';
@@ -161,6 +162,30 @@ bool sourceSupportsWebLogin(String source, {String webLoginUrl = ''}) =>
 String? sourceWebLoginStartUrl(String source, {String webLoginUrl = ''}) =>
     _siteFor(source, webLoginUrl: webLoginUrl)?.startUrl;
 
+/// 退出 Hanime1 时清除它在 WebView 里的会话及收藏页记住的入口。
+/// 只清这两个站点域，不影响其它模块或其它站点的 WebView 登录。
+Future<void> clearHanimeWebSession() async {
+  try {
+    await const MethodChannel('duanju/device').invokeMethod<bool>(
+      'clearWebViewCookies',
+      {
+        'urls': [
+          'https://hanime1.me/',
+          'https://www.hanime1.me/',
+          'https://hanime123.one/',
+          'https://www.hanime123.one/',
+        ],
+      },
+    );
+  } catch (_) {}
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('hanime.web.origin');
+    await prefs.remove('hanime.web.userId');
+    await prefs.remove('hanime.web.name');
+  } catch (_) {}
+}
+
 class _SourceWebLoginPageState extends State<SourceWebLoginPage> {
   static const _cookiesChannel = MethodChannel('duanju/device');
   late final WebViewController _controller;
@@ -173,6 +198,7 @@ class _SourceWebLoginPageState extends State<SourceWebLoginPage> {
   int _mirrorFailures = 0;
   final Set<String> _unavailableHosts = {};
   bool _hanimeLoginFormSeen = false;
+  bool _hanimeRecoveryTried = false;
   String _lastVerifiedCookie = '';
   String _siteLoginSignal = '';
   String _siteJsonKeys = '';
@@ -537,6 +563,7 @@ class _SourceWebLoginPageState extends State<SourceWebLoginPage> {
     _mirrorFailures = 0;
     _unavailableHosts.clear();
     _hanimeLoginFormSeen = false;
+    _hanimeRecoveryTried = false;
     _mirrorIndex = (_mirrorIndex + 1) % mirrors.length;
     if (mounted) {
       setState(() {
@@ -596,8 +623,50 @@ class _SourceWebLoginPageState extends State<SourceWebLoginPage> {
   bool _isHanimeLoginForm(String url) {
     final uri = Uri.tryParse(url);
     if (uri == null) return false;
-    final path = uri.path.toLowerCase();
+    final path = uri.path.toLowerCase().replaceFirst(RegExp(r'/+$'), '');
     return path.endsWith('/login') || path.endsWith('/register');
+  }
+
+  /// 从 WebView 正在显示的页面读取真实登录状态。
+  /// 只有账号名节点有文字，或账号按钮指向用户主页，才算已登录；
+  /// 白头像、空占位节点、维护页和 404 页都不算。
+  Future<Map<String, String>?> _readHanimeDomAccount() async {
+    try {
+      final raw = await _controller.runJavaScriptReturningResult(
+        "(function(){try{"
+        "var node=document.getElementById('user-modal-name');"
+        "var name=node?String(node.innerText||node.textContent||node.value||node.getAttribute('data-name')||'').trim():'';"
+        "var trigger=document.getElementById('user-modal-trigger');"
+        "var triggerHref=trigger?(trigger.getAttribute('href')||''):'';"
+        "var userId='';var match=/\\/user\\/(\\d+)/.exec(triggerHref);"
+        "if(match)userId=match[1];"
+        "if(!userId){var links=document.querySelectorAll('a[href]');"
+        "for(var i=0;i<links.length;i++){var m=/\\/user\\/(\\d+)(?:[\\/?#]|\$)/.exec(links[i].getAttribute('href')||'');if(m){userId=m[1];break;}}}"
+        "var loggedIn=name!==''||(!!trigger&&/\\/user\\/\\d+/.test(triggerHref));"
+        "return JSON.stringify({loggedIn:loggedIn,name:name,userId:userId,origin:location.origin,"
+        "userAgent:navigator.userAgent});"
+        "}catch(e){return JSON.stringify({loggedIn:false});}})()",
+      );
+      var text = '$raw'.trim();
+      if (text.length >= 2 && text.startsWith('"') && text.endsWith('"')) {
+        try {
+          text = (jsonDecode(text) as String).trim();
+        } catch (_) {}
+      }
+      final data = jsonDecode(text);
+      if (data is! Map || data['loggedIn'] != true) return null;
+      final name = '${data['name'] ?? ''}'.trim();
+      final userId = '${data['userId'] ?? ''}'.trim();
+      if (name.isEmpty && userId.isEmpty) return null;
+      return {
+        'name': name,
+        'userId': userId,
+        'origin': '${data['origin'] ?? ''}'.trim(),
+        'userAgent': '${data['userAgent'] ?? ''}'.trim(),
+      };
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<void> _handleFinishedPage(String url) async {
@@ -620,15 +689,23 @@ class _SourceWebLoginPageState extends State<SourceWebLoginPage> {
           if (!mounted || _url != url) return;
           if (loggedIn) return;
           if (isHanime && _hanimeLoginFormSeen) {
-            // 已经从登录表单提交过：此时维护/404 可能是站点登录后的坏跳转，
-            // 不要主动换域名丢掉刚建立的原域名会话；短暂等待后自动重试一次，
-            // 仍失败则留给用户点「完成登录」或手动换线路。
-            _autoVerify?.cancel();
-            _autoVerify = Timer(const Duration(milliseconds: 1400), () {
-              if (mounted && _url == url) {
-                unawaited(_verify(manual: true));
+            // 已经从登录表单提交过：维护/404 可能是站点登录后的坏跳转。
+            // 不切走原域名；在同一域名重新打开首页，用 WebView 的真实
+            // DOM 与 Cookie 判断是否登录成功（不在坏页面上猜状态）。
+            final origin = Uri.tryParse(url)?.origin ?? '';
+            if (!_hanimeRecoveryTried && origin.isNotEmpty) {
+              _hanimeRecoveryTried = true;
+              _autoVerify?.cancel();
+              if (mounted) {
+                setState(() => _message = tr('登录已提交，正在确认账号状态…'));
               }
-            });
+              unawaited(_controller.loadRequest(Uri.parse('$origin/')));
+              return;
+            }
+            _autoVerify?.cancel();
+            if (mounted) {
+              setState(() => _message = tr('还不能确认登录，请点「完成登录」重试，或点右上角换线路'));
+            }
             return;
           }
           final host = (Uri.tryParse(url)?.host ?? '').toLowerCase();
@@ -665,6 +742,7 @@ class _SourceWebLoginPageState extends State<SourceWebLoginPage> {
       // 真正登录成功离开 /login、/register 后才自动校验；也可手动点完成登录。
       if (_isHanimeLoginForm(url)) {
         _hanimeLoginFormSeen = true;
+        _hanimeRecoveryTried = false;
         return;
       }
     }
@@ -883,6 +961,26 @@ class _SourceWebLoginPageState extends State<SourceWebLoginPage> {
         } catch (_) {}
         if (!mounted) return false;
       }
+      final isHanime = widget.source.toLowerCase().startsWith('hanime');
+      Map<String, String>? hanimeDom;
+      if (isHanime) {
+        // Hanime 的登录态以 WebView 当前真实页面为准；不再让模块凭独立
+        // 网络请求猜状态。白头像/维护页/404 页都拿不到账号标记。
+        hanimeDom = await _readHanimeDomAccount();
+        if (!mounted) return false;
+        if (hanimeDom == null) {
+          _lastVerifiedCookie = '';
+          if (manual) {
+            setState(() => _message = tr('还没有检测到已登录账号，请先在站点页面完成登录'));
+          }
+          return false;
+        }
+        final domUa = hanimeDom['userAgent'] ?? '';
+        if (domUa.isNotEmpty) {
+          webUserAgent = domUa;
+          _siteUserAgent = domUa;
+        }
+      }
       setState(() {
         _verifying = true;
         _message = tr('正在核对登录状态…');
@@ -907,6 +1005,29 @@ class _SourceWebLoginPageState extends State<SourceWebLoginPage> {
         if (webOrigin.isNotEmpty) payload['origin'] = webOrigin;
         if (webUserAgent.isNotEmpty) {
           payload['userAgent'] = webUserAgent;
+        }
+        if (hanimeDom != null) {
+          final domOrigin = hanimeDom['origin'] ?? '';
+          final domName = hanimeDom['name'] ?? '';
+          final domUserId = hanimeDom['userId'] ?? '';
+          if (domOrigin.isNotEmpty) payload['origin'] = domOrigin;
+          payload['verified'] = true;
+          if (domName.isNotEmpty) payload['userName'] = domName;
+          if (domUserId.isNotEmpty) payload['userId'] = domUserId;
+          // 收藏页在 WebView 中继续使用同一份站点 Cookie；这里记住实际
+          // 登录来源和用户 ID，供网页收藏页直接打开。
+          try {
+            final prefs = await SharedPreferences.getInstance();
+            if (domOrigin.isNotEmpty) {
+              await prefs.setString('hanime.web.origin', domOrigin);
+            }
+            if (domName.isNotEmpty) {
+              await prefs.setString('hanime.web.name', domName);
+            }
+            if (domUserId.isNotEmpty) {
+              await prefs.setString('hanime.web.userId', domUserId);
+            }
+          } catch (_) {}
         }
         if (siteConfirmed) {
           payload['verified'] = true;

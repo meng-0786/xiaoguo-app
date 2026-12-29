@@ -83,7 +83,11 @@ Future<SourceAccount?> showSourceAccountManager(
     return null;
   if (result.logout) {
     try {
-      return await repository.sourceAccountLogout(source);
+      final account = await repository.sourceAccountLogout(source);
+      if (source.toLowerCase().startsWith('hanime')) {
+        await clearHanimeWebSession();
+      }
+      return account;
     } catch (failure) {
       if (context.mounted) {
         ScaffoldMessenger.maybeOf(

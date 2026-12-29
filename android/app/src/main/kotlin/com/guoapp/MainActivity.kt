@@ -561,6 +561,37 @@ class MainActivity : FlutterActivity() {
                                 }
                             }
                         }
+                        "clearWebViewCookies" -> {
+                            val urls = call.argument<List<String>>("urls") ?: emptyList()
+                            try {
+                                val manager = CookieManager.getInstance()
+                                manager.setAcceptCookie(true)
+                                for (url in urls) {
+                                    val host = Uri.parse(url).host?.lowercase() ?: continue
+                                    val base = when {
+                                        host == "hanime1.me" || host.endsWith(".hanime1.me") -> "hanime1.me"
+                                        host == "hanime123.one" || host.endsWith(".hanime123.one") -> "hanime123.one"
+                                        else -> continue
+                                    }
+                                    val raw = manager.getCookie(url) ?: ""
+                                    val domains = setOf(host, ".$host", base, ".$base")
+                                    for (part in raw.split(";")) {
+                                        val name = part.substringBefore("=").trim()
+                                        if (name.isEmpty()) continue
+                                        for (domain in domains) {
+                                            manager.setCookie(
+                                                url,
+                                                "$name=; Max-Age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/; domain=$domain",
+                                            )
+                                        }
+                                    }
+                                }
+                                manager.flush()
+                                result.success(true)
+                            } catch (e: Exception) {
+                                result.error("cookie_clear_failed", e.message, null)
+                            }
+                        }
                         "compatibleRendering" -> result.success(compatibleRendering())
                         "setCompatibleRendering" -> {
                             val enabled = call.argument<Boolean>("enabled")

@@ -19,6 +19,7 @@ import '../shell/page_transition.dart';
 import '../../page_animation.dart';
 import '../detail/detail_page.dart';
 import '../sections/section_switcher.dart';
+import '../settings/hanime_web_favorites.dart';
 import '../widgets/bar_button.dart';
 import '../widgets/category_tabs.dart';
 import '../widgets/choice_panel.dart';
@@ -33,6 +34,10 @@ import 'explore_hero.dart';
 import 'category_detail_page.dart';
 import 'source_actions.dart';
 import 'source_welcome.dart';
+
+bool _isHanimeWebFavorites(String? sourceId, String tabId) =>
+    (sourceId ?? '').toLowerCase().startsWith('hanime') &&
+    tabId == 'watch-later';
 
 class ExplorePage extends StatefulWidget {
   const ExplorePage({super.key, required this.store});
@@ -104,6 +109,15 @@ class ExplorePageState extends State<ExplorePage> {
   void _selectTab(String id) {
     final explore = _explore!;
     final tab = explore.tabs.where((item) => item.id == id).firstOrNull;
+    if (tab != null && _isHanimeWebFavorites(explore.source?.id, tab.id)) {
+      unawaited(
+        openPage<void>(
+          context,
+          (_) => HanimeWebFavoritesPage(store: widget.store),
+        ),
+      );
+      return;
+    }
     if (tab != null && tab.sorts.isNotEmpty) {
       unawaited(_openCategoryDetail(tab));
       return;
@@ -204,6 +218,7 @@ class ExplorePageState extends State<ExplorePage> {
       // 标签带排序时由二级页负责取数；手机 / 平板不再横滑这些标签，
       // 避免绕过二级页看到未按排序取的一级列表。旧模块没有 sorts 仍可横滑。
       _paged =
+          !_isHanimeWebFavorites(source?.id, 'watch-later') &&
           !television &&
           (form == FormFactor.window ||
               explore.tabs.every((tab) => tab.sorts.isEmpty));
