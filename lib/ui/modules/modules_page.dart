@@ -13,7 +13,6 @@ import '../../core_bridge.dart';
 import '../../lan_module_server.dart';
 import '../../local_store.dart';
 import '../../module_browser.dart';
-import '../../module_export_bundle.dart';
 import '../../module_subscriptions.dart';
 import '../../models.dart';
 import '../../restricted_mode.dart';
@@ -873,108 +872,6 @@ class _ModulesPageState extends State<ModulesPage>
     });
   }
 
-  /// 导出单个模块或全部已装模块：核心打包成与导入格式一致的 zip，
-  /// 走系统保存对话框存到用户选的位置；取消保存不报错。
-  Future<void> _export([SourceModule? module]) => _run(() async {
-    final exported = await _repository.exportModule(module?.id ?? '');
-    try {
-      final bytes = await File(exported.file).readAsBytes();
-      final saved = await FilePicker.saveFile(
-        fileName: exported.fileName,
-        bytes: bytes,
-        mimeType: 'application/zip',
-        dialogTitle: tr('导出模块'),
-      );
-      if (saved == null) return;
-      _show(
-        [
-          module == null
-              ? tr('已导出 {0} 个模块：{1}', [exported.count, exported.fileName])
-              : tr('已导出 {0}：{1}', [module.name, exported.fileName]),
-          if (exported.skipped.isNotEmpty)
-            tr('{0} 个模块文件不完整已跳过：{1}', [
-              exported.skipped.length,
-              exported.skipped.join(tr('、')),
-            ]),
-        ].join(tr('，')),
-        kind: exported.skipped.isEmpty ? NoticeKind.success : NoticeKind.info,
-      );
-    } finally {
-      try {
-        await File(exported.file).delete();
-      } catch (_) {}
-    }
-  });
-
-  Future<void> _batchExportModules(
-    String scopeLabel,
-    List<SourceModule> modules,
-  ) async {
-    if (_busy || !_store.profile.admin || _store.locked) return;
-    final candidates = [
-      for (final module in modules)
-        if (SourceSite.isAvailable(module.id) && module.error.isEmpty) module,
-    ];
-    if (candidates.isEmpty) {
-      _show(tr('没有可导出的模块'));
-      return;
-    }
-    final selected = await showDialog<Set<String>>(
-      context: context,
-      builder: (_) => _BatchModuleExportDialog(modules: candidates),
-    );
-    if (selected == null || selected.isEmpty || !mounted) return;
-    final chosen = [
-      for (final module in candidates)
-        if (selected.contains(module.id)) module,
-    ];
-    await _run(() async {
-      final files = <({String fileName, List<int> bytes})>[];
-      final failures = <String>[];
-      for (final module in chosen) {
-        String? temporary;
-        try {
-          final exported = await _repository.exportModule(module.id);
-          temporary = exported.file;
-          final bytes = await File(temporary).readAsBytes();
-          files.add((fileName: exported.fileName, bytes: bytes));
-        } catch (_) {
-          failures.add(module.name);
-        } finally {
-          if (temporary != null) {
-            try {
-              await File(temporary).delete();
-            } catch (_) {}
-          }
-        }
-      }
-      if (files.isEmpty) {
-        throw AppFailure(tr('所选模块都导出失败：{0}', [failures.join(tr('、'))]));
-      }
-      final now = DateTime.now();
-      String two(int value) => value.toString().padLeft(2, '0');
-      final stamp =
-          '${now.year}${two(now.month)}${two(now.day)}-${two(now.hour)}${two(now.minute)}';
-      final fileName = '小果影视模块导出-$scopeLabel-$stamp.zip';
-      final bytes = buildModuleExportBundle(files);
-      final saved = await FilePicker.saveFile(
-        fileName: fileName,
-        bytes: bytes,
-        mimeType: 'application/zip',
-        dialogTitle: tr('批量导出模块'),
-      );
-      if (saved == null) return;
-      _show(
-        [
-          tr('已导出 {0} 个模块：{1}', [files.length, fileName]),
-          if (failures.isNotEmpty)
-            tr('{0} 个模块导出失败：{1}', [failures.length, failures.join(tr('、'))]),
-        ].join(tr('，')),
-        kind: failures.isEmpty ? NoticeKind.success : NoticeKind.info,
-      );
-    });
-  }
-
   Future<void> _uninstall(SourceModule module) async {
     if (await _confirmUninstall(module)) await _remove(module);
   }
@@ -1036,16 +933,7 @@ class _ModulesPageState extends State<ModulesPage>
 
   Future<void> _details(SourceModule module) => showDialog<void>(
     context: context,
-    builder: (_) => _ModuleDialog(
-      module: module,
-      install: false,
-      onExport: _canInstall
-          ? () {
-              Navigator.pop(context);
-              _export(module);
-            }
-          : null,
-    ),
+    builder: (_) => _ModuleDialog(module: module, install: false),
   );
 
   Future<void> _menu(SourceModule module, ModuleIndexEntry? update) =>
@@ -1061,12 +949,6 @@ class _ModulesPageState extends State<ModulesPage>
               enabled: _store.sourceEnabled(module.id),
               onToggle: _toggleFor(module),
               admin: _store.profile.admin,
-              onExport: enabled
-                  ? () {
-                      Navigator.pop(menu);
-                      _export(module);
-                    }
-                  : null,
               onUninstall: enabled
                   ? () async {
                       if (!await _confirmUninstall(module) || !menu.mounted) {
@@ -1379,24 +1261,6 @@ class _ModulesPageState extends State<ModulesPage>
                   });
                 },
               ),
-            if (_store.profile.admin && !_store.locked)
-              ListTile(
-                key: const ValueKey('module-group-batch-export'),
-                leading: const Icon(Icons.folder_zip_outlined),
-                title: Text(tr('批量导出模块')),
-                subtitle: Text(tr('勾选全部已安装站源，一次导出多个模块')),
-                onTap: () {
-                  Navigator.pop(sheet);
-                  _batchExportModules(
-                    tr('全部站源'),
-                    _arranged(
-                      _modules ?? const <SourceModule>[],
-                      _moving ??
-                          [for (final site in SourceSite.allValues) site.id],
-                    ),
-                  );
-                },
-              ),
           ],
         ),
       ),
@@ -1496,19 +1360,6 @@ class _ModulesPageState extends State<ModulesPage>
                       setState(() => _revision++);
                     }
                   },
-                ),
-              if (admin && available)
-                ListTile(
-                  key: const ValueKey('module-action-export'),
-                  enabled: _canInstall,
-                  leading: const Icon(Icons.ios_share_rounded),
-                  title: Text(tr('导出模块')),
-                  onTap: _canInstall
-                      ? () {
-                          Navigator.pop(sheet);
-                          _export(module);
-                        }
-                      : null,
                 ),
               if (admin)
                 ListTile(
@@ -2145,13 +1996,6 @@ class _ModulesPageState extends State<ModulesPage>
                         },
                   icon: const Icon(Icons.checklist_rounded),
                 ),
-              FocusRing(
-                radius: 20,
-                child: FilledButton.tonal(
-                  onPressed: enabled ? () => _export() : null,
-                  child: Text(tr('导出')),
-                ),
-              ),
             ],
           ),
       ],
@@ -4247,14 +4091,9 @@ class _LocalModulesDialogState extends State<_LocalModulesDialog> {
 }
 
 class _ModuleDialog extends StatelessWidget {
-  const _ModuleDialog({
-    required this.module,
-    required this.install,
-    this.onExport,
-  });
+  const _ModuleDialog({required this.module, required this.install});
   final SourceModule module;
   final bool install;
-  final VoidCallback? onExport;
 
   @override
   Widget build(BuildContext context) => AlertDialog(
@@ -4284,15 +4123,6 @@ class _ModuleDialog extends StatelessWidget {
           ),
         ),
       ] else ...[
-        if (onExport != null)
-          FocusRing(
-            radius: 20,
-            child: FilledButton.tonalIcon(
-              onPressed: onExport,
-              icon: const Icon(Icons.ios_share_rounded),
-              label: Text(tr('导出')),
-            ),
-          ),
         FocusRing(
           radius: 20,
           child: TextButton(
@@ -4313,7 +4143,6 @@ class _ModuleMenu extends StatelessWidget {
     required this.enabled,
     required this.onToggle,
     required this.admin,
-    required this.onExport,
     required this.onUninstall,
   });
   final SourceModule module;
@@ -4321,7 +4150,6 @@ class _ModuleMenu extends StatelessWidget {
   final bool enabled;
   final ValueChanged<bool>? onToggle;
   final bool admin;
-  final VoidCallback? onExport;
   final VoidCallback? onUninstall;
 
   @override
@@ -4353,14 +4181,6 @@ class _ModuleMenu extends StatelessWidget {
         FocusRing(
           radius: 20,
           child: FilledButton.tonalIcon(
-            onPressed: onExport,
-            icon: const Icon(Icons.ios_share_rounded),
-            label: Text(tr('导出')),
-          ),
-        ),
-        FocusRing(
-          radius: 20,
-          child: FilledButton.tonalIcon(
             autofocus: toggle == null,
             onPressed: onUninstall,
             icon: const Icon(Icons.delete_outline_rounded),
@@ -4378,112 +4198,6 @@ class _ModuleMenu extends StatelessWidget {
                   : Icons.check_circle_outline_rounded,
             ),
             label: Text(enabled ? tr('禁用') : tr('启用')),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _BatchModuleExportDialog extends StatefulWidget {
-  const _BatchModuleExportDialog({required this.modules});
-  final List<SourceModule> modules;
-
-  @override
-  State<_BatchModuleExportDialog> createState() =>
-      _BatchModuleExportDialogState();
-}
-
-class _BatchModuleExportDialogState extends State<_BatchModuleExportDialog> {
-  // 默认全选，不想导出的再取消勾选。
-  late final Set<String> _selected = {
-    for (final module in widget.modules) module.id,
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final modules = widget.modules;
-    return AlertDialog(
-      title: Text(tr('批量导出模块')),
-      content: SizedBox(
-        width: double.maxFinite,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 6,
-            children: [
-              Text(tr('勾选要导出的模块，会打包成一个 ZIP，可以一次导出多个模块。')),
-              Row(
-                spacing: 4,
-                children: [
-                  Text(tr('已选 {0}/{1}', [_selected.length, modules.length])),
-                  const Spacer(),
-                  TextButton(
-                    onPressed: () => setState(
-                      () =>
-                          _selected.addAll(modules.map((module) => module.id)),
-                    ),
-                    child: Text(tr('全选')),
-                  ),
-                  TextButton(
-                    onPressed: () => setState(_selected.clear),
-                    child: Text(tr('全不选')),
-                  ),
-                ],
-              ),
-              for (final module in modules)
-                CheckboxListTile(
-                  key: ValueKey('module-batch-export-${module.id}'),
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  controlAffinity: ListTileControlAffinity.leading,
-                  value: _selected.contains(module.id),
-                  title: Text(
-                    module.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: _selected.contains(module.id)
-                          ? null
-                          : colors.onSurfaceVariant,
-                    ),
-                  ),
-                  subtitle: Text(
-                    'v${module.version} · ${module.id}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  onChanged: (selected) => setState(() {
-                    if (selected == true) {
-                      _selected.add(module.id);
-                    } else {
-                      _selected.remove(module.id);
-                    }
-                  }),
-                ),
-            ],
-          ),
-        ),
-      ),
-      actions: [
-        FocusRing(
-          radius: 20,
-          child: TextButton(
-            autofocus: true,
-            onPressed: () => Navigator.pop(context),
-            child: Text(tr('取消')),
-          ),
-        ),
-        FocusRing(
-          radius: 20,
-          child: FilledButton(
-            key: const ValueKey('modules-batch-export-confirm'),
-            onPressed: _selected.isEmpty
-                ? null
-                : () => Navigator.pop(context, Set<String>.of(_selected)),
-            child: Text(tr('导出所选 ({0})', [_selected.length])),
           ),
         ),
       ],

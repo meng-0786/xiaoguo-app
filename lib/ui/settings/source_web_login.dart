@@ -316,13 +316,19 @@ class _SourceWebLoginPageState extends State<SourceWebLoginPage> {
       var html = document.documentElement ? (document.documentElement.innerHTML || '') : '';
       var user = loggedInUser(html);
       var text = '';
-      try { text = document.body ? (document.body.innerText || document.body.textContent || '') : ''; } catch (ignored) {}
-      var hasLogout = /(?:^|\s)(?:登出|登出帳號|退出登录|退出登錄|Logout|Log out)(?:\s|$)/i.test(text);
-      var hasAccount = /我的影片收藏|我的收藏|我的帳戶|我的账户|My Favorites/i.test(text);
-      var userName = user && user.name ? String(user.name).trim() : '';
-      if (!userName && !(hasLogout && hasAccount)) return;
+      var rawText = '';
+      try {
+        text = document.body ? (document.body.innerText || '') : '';
+        rawText = document.body ? (document.body.textContent || '') : '';
+      } catch (ignored) {}
+      var hasSaved = /我的影片收藏|我的收藏|My Favorites/i.test(text);
+      var hasLogout = /登出|登出帳號|退出登录|退出登錄|Logout|Log out/i.test(rawText) ||
+        /logout/i.test(html);
+      // 收藏页的账号菜单收起时“登出”不在 innerText 里，但“我的帐户”仍可见。
+      var hasAccountLabel = /我的帳戶|我的账户|我的帐户|登入[为為]|登录为|登錄為|Logged in as|My Account/i.test(text);
+      if (!user && !(hasSaved && (hasLogout || hasAccountLabel))) return;
       window.__guoMissavExistingNotified = true;
-      var name = userName;
+      var name = user && user.name ? String(user.name).trim() : '';
       if (!name) {
         var m = text.match(/(?:登入[为為]|登录为|登錄為|Logged in as)\s*([^\n\r]{1,120})/i);
         if (m) name = String(m[1]).trim();
@@ -432,17 +438,6 @@ class _SourceWebLoginPageState extends State<SourceWebLoginPage> {
         return loginError('站点登录请求失败，请检查网络或 VPN 节点后重试。');
       });
     });
-    try { notifyLoginEnv(null); } catch (e) {}
-    var existingTries = 0;
-    var existingTimer = setInterval(function () {
-      existingTries++;
-      if (window.__guoMissavHookSignaled || window.__guoMissavExistingNotified) {
-        clearInterval(existingTimer);
-        return;
-      }
-      if (window.__guoMissavLoginGuardInstalled) detectExistingLogin();
-      if (existingTries > 300) clearInterval(existingTimer);
-    }, 700);
     return true;
   }
 
@@ -452,6 +447,19 @@ class _SourceWebLoginPageState extends State<SourceWebLoginPage> {
     if (install() || tries > 200) clearInterval(timer);
   }, 120);
   install();
+  // 已有登录态的页面可能没有全局 axios / 没有新的登录请求；环境上报和
+  // 页面账号检测必须独立启动，不能等 install() 成功后才开始。
+  try { notifyLoginEnv(null); } catch (e) {}
+  var existingTries = 0;
+  var existingTimer = setInterval(function () {
+    existingTries++;
+    if (window.__guoMissavHookSignaled || window.__guoMissavExistingNotified) {
+      clearInterval(existingTimer);
+      return;
+    }
+    detectExistingLogin();
+    if (existingTries > 300) clearInterval(existingTimer);
+  }, 700);
 })();
 ''';
 

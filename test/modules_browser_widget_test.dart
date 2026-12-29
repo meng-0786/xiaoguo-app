@@ -292,40 +292,14 @@ void main() {
     expect(find.text('展开本组'), findsOneWidget);
     expect(find.text('测速全部站源'), findsOneWidget);
     expect(find.text('多选整理全部模块'), findsOneWidget);
-    expect(find.text('批量导出模块'), findsOneWidget);
+    expect(find.text('批量导出模块'), findsNothing);
+    expect(
+      find.byKey(const ValueKey('module-group-batch-export')),
+      findsNothing,
+    );
     expect(find.text('测速本组站源'), findsNothing);
     expect(find.text('整理本组站源'), findsNothing);
     expect(find.byKey(const ValueKey('module-group-organize')), findsNothing);
-    await tester.tap(find.text('批量导出模块'));
-    await tester.pumpAndSettle();
-    expect(
-      find.byKey(const ValueKey('module-batch-export-gamma')),
-      findsOneWidget,
-    );
-    // 批量导出范围是全部已安装站源，普通站源也在里面，不只是限制级。
-    expect(
-      find.byKey(const ValueKey('module-batch-export-beta')),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const ValueKey('module-batch-export-hongguo')),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const ValueKey('module-batch-export-broken')),
-      findsNothing,
-    );
-    expect(
-      find.byKey(const ValueKey('modules-batch-export-confirm')),
-      findsOneWidget,
-    );
-    expect(find.text('已选 4/4'), findsOneWidget);
-    await tester.tap(find.text('取消'));
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find.byKey(const ValueKey('module-group-more-__restricted__')),
-    );
-    await tester.pumpAndSettle();
     await tester.tap(find.text('展开本组'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('module-card-gamma')), findsOneWidget);
@@ -398,10 +372,12 @@ void main() {
     // 搜索右侧仍有排序按钮。
     expect(find.byKey(const ValueKey('modules-sort-button')), findsOneWidget);
 
-    // 三横点菜单：可置顶、导出或卸载；“模块详情”已移除。
+    // 三横点菜单：可置顶、账号管理或卸载；导出和“模块详情”已移除。
     await tester.tap(find.byKey(const ValueKey('module-more-beta')));
     await tester.pumpAndSettle();
     expect(find.text('置顶站源'), findsOneWidget);
+    expect(find.text('导出模块'), findsNothing);
+    expect(find.byKey(const ValueKey('module-action-export')), findsNothing);
     expect(find.text('模块详情'), findsNothing);
     expect(find.byKey(const ValueKey('module-action-details')), findsNothing);
     expect(find.byKey(const ValueKey('module-action-update')), findsNothing);
