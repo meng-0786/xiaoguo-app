@@ -381,7 +381,15 @@ void main() {
     expect(find.text('模块详情'), findsNothing);
     expect(find.byKey(const ValueKey('module-action-details')), findsNothing);
     expect(find.byKey(const ValueKey('module-action-update')), findsNothing);
+    expect(find.text('清理本站缓存'), findsOneWidget);
     expect(find.text('卸载模块'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('module-action-clear-cache')));
+    await tester.pumpAndSettle();
+    expect(repository.clearedSources, contains('beta'));
+    expect(repository.moduleUpdates.latestSource, 'beta');
+    await tester.tap(find.byKey(const ValueKey('module-more-beta')));
+    await tester.pumpAndSettle();
+    expect(find.text('置顶站源'), findsOneWidget);
     await tester.tap(find.text('置顶站源'));
     await tester.pumpAndSettle();
     expect(store.sourceOrder.first, 'beta');

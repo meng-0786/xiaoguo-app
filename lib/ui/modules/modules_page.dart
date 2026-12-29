@@ -936,6 +936,16 @@ class _ModulesPageState extends State<ModulesPage>
     builder: (_) => _ModuleDialog(module: module, install: false),
   );
 
+  Future<void> _clearModuleCache(SourceModule module) => _run(() async {
+    await _repository.clearSourceCache(module.id);
+    // 让发现页丢掉旧的分类/剧库并重新向模块读取。
+    _repository.moduleUpdates.publish(module.id);
+    _show(
+      tr('{0} 的分类与目录缓存已清理；登录、追剧和下载记录保留', [module.name]),
+      kind: NoticeKind.success,
+    );
+  });
+
   Future<void> _menu(SourceModule module, ModuleIndexEntry? update) =>
       showDialog<void>(
         context: context,
@@ -949,6 +959,12 @@ class _ModulesPageState extends State<ModulesPage>
               enabled: _store.sourceEnabled(module.id),
               onToggle: _toggleFor(module),
               admin: _store.profile.admin,
+              onClearCache: enabled
+                  ? () {
+                      Navigator.pop(menu);
+                      _clearModuleCache(module);
+                    }
+                  : null,
               onUninstall: enabled
                   ? () async {
                       if (!await _confirmUninstall(module) || !menu.mounted) {
@@ -1360,6 +1376,20 @@ class _ModulesPageState extends State<ModulesPage>
                       setState(() => _revision++);
                     }
                   },
+                ),
+              if (admin)
+                ListTile(
+                  key: const ValueKey('module-action-clear-cache'),
+                  enabled: !_busy,
+                  leading: const Icon(Icons.cleaning_services_outlined),
+                  title: Text(tr('清理本站缓存')),
+                  subtitle: Text(tr('重新读取分类和目录；保留登录、追剧和下载')),
+                  onTap: !_busy
+                      ? () {
+                          Navigator.pop(sheet);
+                          _clearModuleCache(module);
+                        }
+                      : null,
                 ),
               if (admin)
                 ListTile(
@@ -4143,6 +4173,7 @@ class _ModuleMenu extends StatelessWidget {
     required this.enabled,
     required this.onToggle,
     required this.admin,
+    required this.onClearCache,
     required this.onUninstall,
   });
   final SourceModule module;
@@ -4150,6 +4181,7 @@ class _ModuleMenu extends StatelessWidget {
   final bool enabled;
   final ValueChanged<bool>? onToggle;
   final bool admin;
+  final VoidCallback? onClearCache;
   final VoidCallback? onUninstall;
 
   @override
@@ -4177,6 +4209,15 @@ class _ModuleMenu extends StatelessWidget {
             source: module.id,
             sourceName: module.name,
             admin: admin,
+          ),
+        if (onClearCache case final clear?)
+          FocusRing(
+            radius: 20,
+            child: FilledButton.tonalIcon(
+              onPressed: clear,
+              icon: const Icon(Icons.cleaning_services_outlined),
+              label: Text(tr('清理缓存')),
+            ),
           ),
         FocusRing(
           radius: 20,

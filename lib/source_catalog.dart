@@ -45,8 +45,12 @@ class SourceCatalog {
             sorts: category.sorts,
           ),
     ];
+    // 服务端已经给出标签分类时，不再用本地剧库反推分类。
+    // MissAV 的标签 id 是旧的 `tag-0002` 形式（其它源也有 `tag:...`）；
+    // 漏识别会让历史记录里的 categoryName（例如已删除的“日本AV”）又长回来。
     final topics = remote.any(
-      (category) => category.id.startsWith(topicPrefix),
+      (category) =>
+          category.id.startsWith(topicPrefix) || category.id.startsWith('tag-'),
     );
     final local = topics
         ? const <String>[]
@@ -65,16 +69,19 @@ class SourceCatalog {
     final cached = repository
         .cached(source.id)
         .then<CatalogPage?>((page) => page, onError: (_) => null);
-    final boards = repository
-        .rankingBoards()
-        .then<List<RankingBoard>?>((list) => list, onError: (_) => null);
-    final remote = repository.categories(source.id, force: force).then<
-      ({List<CatalogCategory>? value, Object? error, StackTrace? stack})
-    >(
-      (value) => (value: value, error: null, stack: null),
-      onError: (Object error, StackTrace stack) =>
-          (value: null, error: error, stack: stack),
+    final boards = repository.rankingBoards().then<List<RankingBoard>?>(
+      (list) => list,
+      onError: (_) => null,
     );
+    final remote = repository
+        .categories(source.id, force: force)
+        .then<
+          ({List<CatalogCategory>? value, Object? error, StackTrace? stack})
+        >(
+          (value) => (value: value, error: null, stack: null),
+          onError: (Object error, StackTrace stack) =>
+              (value: null, error: error, stack: stack),
+        );
     final cachedPage = await cached;
     if (cachedPage != null) remember(cachedPage.items);
     final boardList = await boards;
@@ -118,7 +125,11 @@ class SourceCatalog {
     String sort = '',
   }) async => _within(
     category,
-    await repository.cached(source.id, category: _request(category), sort: sort),
+    await repository.cached(
+      source.id,
+      category: _request(category),
+      sort: sort,
+    ),
   );
 
   Future<CatalogPage> fetch(

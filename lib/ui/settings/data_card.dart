@@ -44,7 +44,22 @@ class _DataCardState extends State<DataCard> {
     setState(() => _clearing = true);
     final messenger = ScaffoldMessenger.of(context);
     await saveSetting(context, () async {
-      await AppScope.of(context).repository.clearCache();
+      final repository = AppScope.of(context).repository;
+      // 一并清掉各站源的分类/目录/推荐内存缓存，不能只删封面文件：
+      // 旧分类留在内存时，下次刷新还会把已删除的板块带回来。
+      try {
+        for (final module in await repository.modules()) {
+          try {
+            await repository.clearSourceCache(module.id);
+            repository.moduleUpdates.publish(module.id);
+          } catch (_) {
+            // 单个站源清理失败不应阻止清理其它缓存。
+          }
+        }
+      } catch (_) {
+        // 站源列表暂时读不到时仍继续清封面等缓存。
+      }
+      await repository.clearCache();
       messenger.showSnackBar(SnackBar(content: Text(tr('缓存已清理'))));
     });
     if (!mounted) return;
