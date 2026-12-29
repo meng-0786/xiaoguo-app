@@ -171,7 +171,7 @@ class _SourceWebLoginPageState extends State<SourceWebLoginPage> {
   Timer? _mirrorTimer;
   int _mirrorIndex = 0;
   int _mirrorFailures = 0;
-  final Set<String> _maintenanceHosts = {};
+  final Set<String> _unavailableHosts = {};
   String _lastVerifiedCookie = '';
   String _siteLoginSignal = '';
   String _siteJsonKeys = '';
@@ -534,7 +534,7 @@ class _SourceWebLoginPageState extends State<SourceWebLoginPage> {
     if (mirrors.length < 2) return;
     _mirrorTimer?.cancel();
     _mirrorFailures = 0;
-    _maintenanceHosts.clear();
+    _unavailableHosts.clear();
     _mirrorIndex = (_mirrorIndex + 1) % mirrors.length;
     if (mounted) {
       setState(() {
@@ -574,11 +574,12 @@ class _SourceWebLoginPageState extends State<SourceWebLoginPage> {
     );
   }
 
-  Future<bool> _hanimeMaintenanceVisible() async {
+  Future<bool> _hanimeUnavailableVisible() async {
     try {
       final raw = await _controller.runJavaScriptReturningResult(
         "(function(){try{var t=document.body?document.body.innerText:'';"
-        "return t.indexOf('站点维护中')>=0||t.indexOf('站點維護中')>=0;}"
+        "return t.indexOf('站点维护中')>=0||t.indexOf('站點維護中')>=0||"
+        "t.indexOf('找不到網頁')>=0||t.indexOf('找不到网页')>=0;}"
         'catch(e){return false;}})()',
       );
       final text = '$raw';
@@ -588,8 +589,8 @@ class _SourceWebLoginPageState extends State<SourceWebLoginPage> {
     }
   }
 
-  /// Hanime1 的镜像可能 HTTP 200 却返回“站点维护中”的 JS 页面。
-  /// 这种情况不是网络错误，需读页面文案后自动换另一条登录线路。
+  /// Hanime1 的镜像可能 HTTP 200 却返回“站点维护中”或站点自己的 404
+  /// 页面。这种情况不是网络错误，需读页面文案后自动换另一条登录线路。
   Future<void> _handleFinishedPage(String url) async {
     if (!mounted || _url != url) return;
     if (widget.source.toLowerCase().startsWith('hanime')) {
@@ -597,10 +598,10 @@ class _SourceWebLoginPageState extends State<SourceWebLoginPage> {
       for (var attempt = 0; attempt < 3; attempt++) {
         await Future<void>.delayed(const Duration(milliseconds: 350));
         if (!mounted || _url != url) return;
-        if (await _hanimeMaintenanceVisible()) {
+        if (await _hanimeUnavailableVisible()) {
           final host = (Uri.tryParse(url)?.host ?? '').toLowerCase();
           final mirrors = _site?.mirrors ?? const <String>[];
-          final tried = {..._maintenanceHosts, host};
+          final tried = {..._unavailableHosts, host};
           String? next;
           for (final candidate in mirrors) {
             final candidateHost = (Uri.tryParse(candidate)?.host ?? '')
@@ -610,24 +611,24 @@ class _SourceWebLoginPageState extends State<SourceWebLoginPage> {
               break;
             }
           }
-          _maintenanceHosts.add(host);
+          _unavailableHosts.add(host);
           if (next == null) {
             if (mounted) {
-              setState(() => _message = tr('站点登录线路正在维护，请点击右上角换线路或稍后刷新'));
+              setState(() => _message = tr('当前登录线路打不开登录页，请点击右上角换线路或稍后刷新'));
             }
             return;
           }
           _mirrorTimer?.cancel();
           _mirrorIndex = mirrors.indexOf(next);
           if (mounted) {
-            setState(() => _message = tr('当前登录线路正在维护，正在切换线路…'));
+            setState(() => _message = tr('当前登录线路不可用，正在切换线路…'));
           }
           unawaited(_controller.loadRequest(Uri.parse(next)));
           return;
         }
       }
       if (!mounted || _url != url) return;
-      _maintenanceHosts.clear();
+      _unavailableHosts.clear();
     }
     _scheduleAutoVerify();
   }
@@ -914,7 +915,7 @@ class _SourceWebLoginPageState extends State<SourceWebLoginPage> {
           onPressed: () {
             _mirrorTimer?.cancel();
             _mirrorFailures = 0;
-            _maintenanceHosts.clear();
+            _unavailableHosts.clear();
             _controller.reload();
           },
           icon: const Icon(Icons.refresh_rounded),
