@@ -172,6 +172,7 @@ class _SourceWebLoginPageState extends State<SourceWebLoginPage> {
   int _mirrorIndex = 0;
   int _mirrorFailures = 0;
   final Set<String> _unavailableHosts = {};
+  bool _hanimeLoginFormSeen = false;
   String _lastVerifiedCookie = '';
   String _siteLoginSignal = '';
   String _siteJsonKeys = '';
@@ -535,6 +536,7 @@ class _SourceWebLoginPageState extends State<SourceWebLoginPage> {
     _mirrorTimer?.cancel();
     _mirrorFailures = 0;
     _unavailableHosts.clear();
+    _hanimeLoginFormSeen = false;
     _mirrorIndex = (_mirrorIndex + 1) % mirrors.length;
     if (mounted) {
       setState(() {
@@ -591,14 +593,44 @@ class _SourceWebLoginPageState extends State<SourceWebLoginPage> {
 
   /// Hanime1 的镜像可能 HTTP 200 却返回“站点维护中”或站点自己的 404
   /// 页面。这种情况不是网络错误，需读页面文案后自动换另一条登录线路。
+  bool _isHanimeLoginForm(String url) {
+    final uri = Uri.tryParse(url);
+    if (uri == null) return false;
+    final path = uri.path.toLowerCase();
+    return path.endsWith('/login') || path.endsWith('/register');
+  }
+
   Future<void> _handleFinishedPage(String url) async {
     if (!mounted || _url != url) return;
-    if (widget.source.toLowerCase().startsWith('hanime')) {
+    final isHanime = widget.source.toLowerCase().startsWith('hanime');
+    if (isHanime) {
       // 有些维护页是脚本稍后才写入文案，分几次读，避免刚加载完就误判。
       for (var attempt = 0; attempt < 3; attempt++) {
         await Future<void>.delayed(const Duration(milliseconds: 350));
         if (!mounted || _url != url) return;
         if (await _hanimeUnavailableVisible()) {
+          // 登录提交后站点可能把成功页重定向到维护/404，或者会话仍有效但
+          // 登录表单本身不可用。先向模块核对当前 Cookie，不能直接切走；
+          // 刚登录的会话只在原来源域名有效，贸然切线路会丢掉刚写入的登录态。
+          while (_verifyInFlight && mounted) {
+            await Future<void>.delayed(const Duration(milliseconds: 200));
+          }
+          if (!mounted || _url != url) return;
+          final loggedIn = await _verify(manual: true);
+          if (!mounted || _url != url) return;
+          if (loggedIn) return;
+          if (isHanime && _hanimeLoginFormSeen) {
+            // 已经从登录表单提交过：此时维护/404 可能是站点登录后的坏跳转，
+            // 不要主动换域名丢掉刚建立的原域名会话；短暂等待后自动重试一次，
+            // 仍失败则留给用户点「完成登录」或手动换线路。
+            _autoVerify?.cancel();
+            _autoVerify = Timer(const Duration(milliseconds: 1400), () {
+              if (mounted && _url == url) {
+                unawaited(_verify(manual: true));
+              }
+            });
+            return;
+          }
           final host = (Uri.tryParse(url)?.host ?? '').toLowerCase();
           final mirrors = _site?.mirrors ?? const <String>[];
           final tried = {..._unavailableHosts, host};
@@ -629,6 +661,12 @@ class _SourceWebLoginPageState extends State<SourceWebLoginPage> {
       }
       if (!mounted || _url != url) return;
       _unavailableHosts.clear();
+      // 访客还在填账号密码/点人机验证时不要定时触发“正在核对登录状态”。
+      // 真正登录成功离开 /login、/register 后才自动校验；也可手动点完成登录。
+      if (_isHanimeLoginForm(url)) {
+        _hanimeLoginFormSeen = true;
+        return;
+      }
     }
     _scheduleAutoVerify();
   }
@@ -803,15 +841,15 @@ class _SourceWebLoginPageState extends State<SourceWebLoginPage> {
     return parts.join('，');
   }
 
-  Future<void> _verify({
+  Future<bool> _verify({
     required bool manual,
     bool siteConfirmed = false,
   }) async {
-    if (_verifyInFlight || !mounted) return;
+    if (_verifyInFlight || !mounted) return false;
     _verifyInFlight = true;
     try {
       final cookie = await _cookies();
-      if (!mounted) return;
+      if (!mounted) return false;
       if (cookie.isEmpty) {
         if (manual) {
           setState(() => _message = tr('还没有检测到站点登录 Cookie，请先在页面里完成登录'));
@@ -819,10 +857,32 @@ class _SourceWebLoginPageState extends State<SourceWebLoginPage> {
         if (siteConfirmed) {
           await _releaseHeldSiteLogin('没有读到站点登录 Cookie，请重新登录');
         }
-        return;
+        return false;
       }
-      if (!manual && cookie == _lastVerifiedCookie) return;
+      if (!manual && cookie == _lastVerifiedCookie) return false;
       _lastVerifiedCookie = cookie;
+      var webUserAgent = _siteUserAgent;
+      if (webUserAgent.isEmpty) {
+        try {
+          final raw = await _controller.runJavaScriptReturningResult(
+            'navigator.userAgent',
+          );
+          var text = '$raw'.trim();
+          if (text.length >= 2 && text.startsWith('"') && text.endsWith('"')) {
+            try {
+              text = (jsonDecode(text) as String).trim();
+            } catch (_) {}
+          }
+          if (text.isNotEmpty &&
+              text.length <= 1000 &&
+              !text.contains('\n') &&
+              !text.contains('\r')) {
+            webUserAgent = text;
+            if (mounted) _siteUserAgent = text;
+          }
+        } catch (_) {}
+        if (!mounted) return false;
+      }
       setState(() {
         _verifying = true;
         _message = tr('正在核对登录状态…');
@@ -836,7 +896,7 @@ class _SourceWebLoginPageState extends State<SourceWebLoginPage> {
           try {
             await widget.repository.sourceAccountLogout(widget.source);
           } catch (_) {}
-          if (!mounted) return;
+          if (!mounted) return false;
         }
         final payload = <String, Object?>{'cookie': cookie};
         final webOrigin = _siteOrigin.isNotEmpty
@@ -845,8 +905,8 @@ class _SourceWebLoginPageState extends State<SourceWebLoginPage> {
         // 即使不是新提交的登录请求，手动「完成登录」也带上网页真实
         // origin 和 UA，模块才能按当前镜像校验 WebView 的 Cookie。
         if (webOrigin.isNotEmpty) payload['origin'] = webOrigin;
-        if (_siteUserAgent.isNotEmpty) {
-          payload['userAgent'] = _siteUserAgent;
+        if (webUserAgent.isNotEmpty) {
+          payload['userAgent'] = webUserAgent;
         }
         if (siteConfirmed) {
           payload['verified'] = true;
@@ -856,10 +916,10 @@ class _SourceWebLoginPageState extends State<SourceWebLoginPage> {
           widget.source,
           payload,
         );
-        if (!mounted) return;
+        if (!mounted) return false;
         if (account.loggedIn) {
           Navigator.pop(context, account);
-          return;
+          return true;
         }
         if (siteConfirmed) {
           final reason = tr('站点已确认登录，但模块没有识别到登录态（{0}）', [
@@ -871,7 +931,7 @@ class _SourceWebLoginPageState extends State<SourceWebLoginPage> {
           setState(() => _message = tr('尚未检测到登录，完成站点登录后会自动进入'));
         }
       } catch (error) {
-        if (!mounted) return;
+        if (!mounted) return false;
         final detail = '$error'.replaceFirst('Exception: ', '');
         if (siteConfirmed) {
           final reason = tr('站点已确认登录，但 App 校验失败：{0}（{1}）', [
@@ -880,7 +940,7 @@ class _SourceWebLoginPageState extends State<SourceWebLoginPage> {
           ]);
           setState(() => _message = reason);
           await _releaseHeldSiteLogin(reason);
-          return;
+          return false;
         }
         setState(() {
           _message = manual
@@ -888,6 +948,7 @@ class _SourceWebLoginPageState extends State<SourceWebLoginPage> {
               : tr('尚未完成登录，完成站点验证后会自动检测');
         });
       }
+      return false;
     } finally {
       _verifyInFlight = false;
       if (mounted && _verifying) setState(() => _verifying = false);
