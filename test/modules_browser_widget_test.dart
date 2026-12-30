@@ -675,16 +675,6 @@ void main() {
     expect(find.text('登录态：已登录（测试用户）'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('module-verify-close')));
     await tester.pumpAndSettle();
-
-    // 2026-12-31：源卡片上新增盾牌「站点验证」按钮，点开有 Cookie 导入区。
-    await tester.tap(find.byKey(const ValueKey('module-verify-acc')));
-    await tester.pumpAndSettle();
-    expect(find.text('阿尔法站源 · 站点验证'), findsNothing);
-    expect(find.text('账号站源 · 站点验证'), findsOneWidget);
-    expect(find.byKey(const ValueKey('module-verify-cookie-field')), findsOneWidget);
-    expect(find.byKey(const ValueKey('module-verify-import')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('module-verify-close')));
-    await tester.pumpAndSettle();
   });
   testWidgets('管理分组可重命名 / 删除；批量管理可给所选站源批量分组', (tester) async {
     tester.view.physicalSize = const Size(500, 1800);

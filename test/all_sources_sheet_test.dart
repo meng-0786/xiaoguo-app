@@ -74,6 +74,10 @@ void main() {
     expect(find.text('整理'), findsNothing);
     expect(find.text('整理站源'), findsNothing);
     expect(find.byKey(const ValueKey('all-source-fast')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('all-source-verify-fast')),
+      findsOneWidget,
+    );
     expect(find.byKey(const ValueKey('all-source-adult')), findsOneWidget);
     expect(find.byKey(const ValueKey('all-sources-organize')), findsNothing);
     expect(find.byKey(const ValueKey('all-sources-speed')), findsNothing);

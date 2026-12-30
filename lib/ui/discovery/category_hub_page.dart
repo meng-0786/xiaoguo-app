@@ -494,6 +494,16 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
     });
   }
 
+  int _heroPosition(int index) {
+    final n = _hero.length;
+    var diff = index - _heroIndex;
+    if (n >= 3) {
+      if (diff > n / 2) diff -= n;
+      if (diff < -n / 2) diff += n;
+    }
+    return diff.clamp(-2, 2);
+  }
+
   Widget _heroCarousel(BuildContext context) {
     final p = HubPalette.of(context);
     final slide = _hero[_heroIndex.clamp(0, _hero.length - 1)];
@@ -555,7 +565,15 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
                         ),
                       ),
                     ),
-                    for (var i = 0; i < _hero.length; i++)
+                    for (final i
+                        in ([...List<int>.generate(_hero.length, (i) => i)]
+                          ..sort((a, b) {
+                            // X 的 z-index：中心 z4 最高、两侧 z2、外圈 z1。
+                            // Flutter 的 Stack 后画的在上，所以按离中心从远到近排。
+                            return _heroPosition(
+                              b,
+                            ).abs().compareTo(_heroPosition(a).abs());
+                          })))
                       _heroCard(context, i, constraints.maxWidth),
                   ],
                 ),
@@ -655,13 +673,7 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
 
   Widget _heroCard(BuildContext context, int index, double stageWidth) {
     final p = HubPalette.of(context);
-    final n = _hero.length;
-    var diff = index - _heroIndex;
-    if (n >= 3) {
-      if (diff > n / 2) diff -= n;
-      if (diff < -n / 2) diff += n;
-    }
-    final target = diff.clamp(-2, 2).toDouble();
+    final target = _heroPosition(index).toDouble();
     final drama = _hero[index].drama;
     const width = 250.0;
     const height = 146.0;

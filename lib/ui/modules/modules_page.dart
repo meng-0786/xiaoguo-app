@@ -1225,7 +1225,7 @@ class _ModulesPageState extends State<ModulesPage>
     final site = SourceSite.byId(module.id);
     await showDialog<void>(
       context: context,
-      builder: (_) => _SourceVerifyDialog(
+      builder: (_) => SourceVerifyDialog(
         repository: _repository,
         store: _store,
         site: site,
@@ -2655,9 +2655,6 @@ class _ModulesPageState extends State<ModulesPage>
           onClearCache: _store.profile.admin && !_store.locked
               ? () => _clearModuleCache(module)
               : null,
-          onVerify: SourceSite.isAvailable(module.id)
-              ? () => _verifyModule(module)
-              : null,
           onTap: () => _details(module),
           onMore: () => _moduleActions(module),
         );
@@ -4061,7 +4058,6 @@ class _InstalledListCard extends StatelessWidget {
     this.active = false,
     this.onTest,
     this.onClearCache,
-    this.onVerify,
   });
   final SourceModule module;
   final String remark;
@@ -4072,7 +4068,6 @@ class _InstalledListCard extends StatelessWidget {
   final ValueChanged<bool>? onToggle;
   final VoidCallback? onTest;
   final VoidCallback? onClearCache;
-  final VoidCallback? onVerify;
   final VoidCallback onTap;
   final VoidCallback onMore;
 
@@ -4270,18 +4265,6 @@ class _InstalledListCard extends StatelessWidget {
                       onTap: onClearCache,
                     ),
                   ],
-                  const SizedBox(width: 6),
-                  SizedBox(
-                    width: 36,
-                    height: 34,
-                    child: IconButton.outlined(
-                      key: ValueKey('module-verify-${module.id}'),
-                      tooltip: tr('站点验证'),
-                      padding: EdgeInsets.zero,
-                      onPressed: onVerify,
-                      icon: const Icon(Icons.verified_user_outlined, size: 18),
-                    ),
-                  ),
                   const SizedBox(width: 6),
                   SizedBox(
                     width: 36,
@@ -5332,9 +5315,27 @@ class _Note extends StatelessWidget {
   );
 }
 
+/// 打开「站点验证」窗口（已安装源菜单、切换视频源弹窗的盾牌按钮共用）。
+Future<void> showSourceVerifyDialog(
+  BuildContext context, {
+  required AppRepository repository,
+  required LocalStore store,
+  required SourceSite site,
+  required String title,
+}) => showDialog<void>(
+  context: context,
+  builder: (_) => SourceVerifyDialog(
+    repository: repository,
+    store: store,
+    site: site,
+    title: title,
+  ),
+);
+
 /// 站点验证：检查站点连通（目录探测）与账号 / 登录态；不自动删源、不改设置。
-class _SourceVerifyDialog extends StatefulWidget {
-  const _SourceVerifyDialog({
+class SourceVerifyDialog extends StatefulWidget {
+  const SourceVerifyDialog({
+    super.key,
     required this.repository,
     required this.store,
     required this.site,
@@ -5346,10 +5347,10 @@ class _SourceVerifyDialog extends StatefulWidget {
   final String title;
 
   @override
-  State<_SourceVerifyDialog> createState() => _SourceVerifyDialogState();
+  State<SourceVerifyDialog> createState() => SourceVerifyDialogState();
 }
 
-class _SourceVerifyDialogState extends State<_SourceVerifyDialog> {
+class SourceVerifyDialogState extends State<SourceVerifyDialog> {
   bool _running = true;
   SourceCheckResult? _probe;
   SourceAccount? _account;

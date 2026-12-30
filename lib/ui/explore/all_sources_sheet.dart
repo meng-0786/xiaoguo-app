@@ -242,6 +242,16 @@ class _AllSourcesSheetState extends State<_AllSourcesSheet> {
     );
   }
 
+  Future<void> _verifySource(SourceSite source) async {
+    await showSourceVerifyDialog(
+      context,
+      repository: widget.repository,
+      store: widget.store,
+      site: source,
+      title: widget.store.sourceLabel(source.id),
+    );
+  }
+
   Widget _sourceTile(SourceSite source) {
     final p = HubPalette.of(context);
     final active = widget.store.source == source.id;
@@ -323,8 +333,24 @@ class _AllSourcesSheetState extends State<_AllSourcesSheet> {
                     ],
                   ),
                 ),
+                IconButton(
+                  key: ValueKey('all-source-verify-${source.id}'),
+                  tooltip: tr('站点验证'),
+                  onPressed: () => _verifySource(source),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(
+                    minWidth: 32,
+                    minHeight: 32,
+                  ),
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(
+                    Icons.verified_user_outlined,
+                    size: 17,
+                    color: p.on,
+                  ),
+                ),
                 if (active) ...[
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 2),
                   Icon(Icons.check_rounded, size: 15, color: p.accent),
                   const SizedBox(width: 2),
                   Text(
