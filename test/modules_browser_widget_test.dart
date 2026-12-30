@@ -4,12 +4,14 @@ import 'package:duanju_app/models.dart';
 import 'package:duanju_app/module_browser.dart';
 import 'package:duanju_app/module_subscriptions.dart';
 import 'package:duanju_app/restricted_mode.dart';
+import 'package:duanju_app/source_account.dart';
 import 'package:duanju_app/source_modules.dart';
 import 'package:duanju_app/ui/app_scope.dart';
 import 'package:duanju_app/ui/modules/module_install.dart';
 import 'package:duanju_app/ui/modules/modules_page.dart';
 import 'package:duanju_app/ui/widgets/pull_refresh.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fakes.dart';
@@ -33,6 +35,11 @@ class _ModulesRepository extends FakeRepository {
     indexCalls++;
     return const ModuleStore([]);
   }
+
+  @override
+  Future<SourceAccount> sourceAccount(String source) async => source == 'acc'
+      ? const SourceAccount(loggedIn: true, name: '测试用户')
+      : const SourceAccount();
 
   @override
   Future<List<ModuleIndexEntry>> bundledIndex() async => const [];
@@ -515,5 +522,142 @@ void main() {
     await tester.pumpAndSettle();
     expect(syncCalls, 3);
     expect(find.text('伽马站源'), findsOneWidget);
+  });
+  testWidgets('站源备注名 / 归档恢复 / 站点验证 / 分享链接', (tester) async {
+    tester.view.physicalSize = const Size(500, 1800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SourceSite.install(const [
+      SourceSite('alpha', '阿尔法站源', ''),
+      SourceSite('beta', '贝塔站源', ''),
+      SourceSite('acc', '账号站源', '', account: true),
+    ]);
+    restrictedEnabled.value = true;
+    addTearDown(() => restrictedEnabled.value = false);
+    final repository = _ModulesRepository(const [
+      SourceModule(id: 'alpha', name: '阿尔法站源', version: '1.0.0'),
+      SourceModule(id: 'beta', name: '贝塔站源', version: '1.0.0'),
+      SourceModule(id: 'acc', name: '账号站源', version: '1.0.0'),
+    ]);
+    final store = await openStore();
+    await store.setSource('alpha');
+    final clipboard = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          clipboard.add(((call.arguments as Map)['text'] ?? '').toString());
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    await tester.pumpWidget(
+      AppScope(
+        repository: repository,
+        formFactor: FormFactor.phone,
+        child: MaterialApp(home: ModulesPage(store: store)),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    // 普通分组默认收起，展开后看到站源卡。
+    await tester.tap(
+      find.byKey(const ValueKey('module-group-header-__normal__')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('module-card-beta')), findsOneWidget);
+
+    // 编辑备注名：不改模块名，仅本机显示；搜索也认备注名。
+    await tester.tap(find.byKey(const ValueKey('module-more-beta')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('module-action-share')), findsOneWidget);
+    expect(find.byKey(const ValueKey('module-action-verify')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('module-action-remark')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('module-remark-field')),
+      '小贝',
+    );
+    await tester.tap(find.byKey(const ValueKey('module-remark-save')));
+    await tester.pumpAndSettle();
+    expect(store.sourceRemark('beta'), '小贝');
+    expect(find.text('小贝'), findsWidgets);
+    expect(find.text('贝塔站源'), findsNothing);
+
+    // 用备注名搜索也能命中。
+    await tester.enterText(find.byType(TextField).first, '小贝');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('module-card-beta')), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, '');
+    await tester.pumpAndSettle();
+
+    // 归档 → 从安装主列表隐藏 → 归档里能查看并恢复。
+    await tester.tap(find.byKey(const ValueKey('module-more-beta')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('module-action-archive')));
+    await tester.pumpAndSettle();
+    expect(store.isSourceArchived('beta'), isTrue);
+    expect(find.byKey(const ValueKey('module-card-beta')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('module-filter-archived')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('module-filter-archived')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('module-card-beta')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('module-more-beta')));
+    await tester.pumpAndSettle();
+    expect(find.text('恢复到已安装'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('module-action-archive')));
+    await tester.pumpAndSettle();
+    expect(store.isSourceArchived('beta'), isFalse);
+    expect(find.byKey(const ValueKey('module-card-beta')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('module-filter-archived')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('module-card-beta')), findsOneWidget);
+
+    // 当前使用的站源不能归档；顺手测「分享链接」复制。
+    await tester.tap(find.byKey(const ValueKey('module-more-alpha')));
+    await tester.pumpAndSettle();
+    final alphaArchive = tester.widget<ListTile>(
+      find.byKey(const ValueKey('module-action-archive')),
+    );
+    expect(alphaArchive.enabled, isFalse);
+    await tester.tap(find.byKey(const ValueKey('module-action-share')));
+    await tester.pumpAndSettle();
+    expect(clipboard, isNotEmpty);
+    expect(clipboard.last, contains('小果影视站源分享'));
+    expect(clipboard.last, contains('标识：alpha'));
+    expect(clipboard.last, contains('名称：阿尔法站源'));
+    expect(clipboard.last, contains('ZIP'));
+
+    // 站点验证：显示站点连通与登录态，不会改动任何设置。
+    await tester.tap(find.byKey(const ValueKey('module-more-alpha')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('module-action-verify')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('站点：可访问'), findsOneWidget);
+    expect(find.text('登录态：该站源不支持账号登录'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('module-verify-close')));
+    await tester.pumpAndSettle();
+
+    // 账号源能显示登录态（这里替身返回已登录：测试用户）。
+    await tester.tap(find.byKey(const ValueKey('module-more-acc')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('module-action-verify')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('站点：可访问'), findsOneWidget);
+    expect(find.text('登录态：已登录（测试用户）'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('module-verify-close')));
+    await tester.pumpAndSettle();
   });
 }

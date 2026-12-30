@@ -86,13 +86,20 @@ class _AllSourcesSheetState extends State<_AllSourcesSheet> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final p = HubPalette.of(context);
-    final all = widget.store.sources;
+    final all = [
+      for (final source in widget.store.sources)
+        if (!widget.store.isSourceArchived(source.id)) source,
+    ];
     final query = _query.trim().toLowerCase();
     final sources = query.isEmpty
         ? all
         : [
             for (final source in all)
-              if (source.name.toLowerCase().contains(query) ||
+              if (widget.store
+                      .sourceLabel(source.id)
+                      .toLowerCase()
+                      .contains(query) ||
+                  source.name.toLowerCase().contains(query) ||
                   source.id.toLowerCase().contains(query))
                 source,
           ];
@@ -200,6 +207,7 @@ class _AllSourcesSheetState extends State<_AllSourcesSheet> {
     final p = HubPalette.of(context);
     final active = widget.store.source == source.id;
     final version = _versions[source.id] ?? '';
+    final label = widget.store.sourceLabel(source.id);
     return FocusRing(
       radius: 16,
       child: Material(
@@ -228,7 +236,7 @@ class _AllSourcesSheetState extends State<_AllSourcesSheet> {
                   ),
                   alignment: Alignment.center,
                   child: Text(
-                    source.name.characters.first,
+                    label.characters.first,
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
@@ -242,7 +250,7 @@ class _AllSourcesSheetState extends State<_AllSourcesSheet> {
                     children: [
                       Flexible(
                         child: Text(
-                          source.name,
+                          label,
                           key: ValueKey('all-source-name-${source.id}'),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,

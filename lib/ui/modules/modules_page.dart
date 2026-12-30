@@ -9,6 +9,7 @@ import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
 
 import '../../app_language.dart';
+import '../../catalog_sort.dart';
 import '../../core_bridge.dart';
 import '../../lan_module_server.dart';
 import '../../local_store.dart';
@@ -19,6 +20,7 @@ import '../../restricted_mode.dart';
 import '../../source_account.dart';
 import '../../source_modules.dart';
 import '../../source_health.dart';
+import '../../source_share.dart';
 import '../app_scope.dart';
 import '../settings/settings_rows.dart';
 import 'lan_transfer_dialog.dart';
@@ -134,6 +136,7 @@ class _ModulesPageState extends State<ModulesPage>
   var _detailFocused = false;
   final _moduleSearch = TextEditingController();
   ModuleFilter _moduleFilter = ModuleFilter.all;
+  bool _showArchived = false;
   bool _sorting = false;
   bool _organizing = false;
   List<SourceModule>? _organizePool;
@@ -1072,13 +1075,111 @@ class _ModulesPageState extends State<ModulesPage>
         context,
         sources: sources,
         repository: _repository,
+        store: _store,
         onChanged: (checks) {
           if (mounted) setState(() => _checks.addAll(checks));
         },
       );
+      // 检测面板里可能「清理未通过」卸掉了站源，回来后刷新已安装列表。
+      if (mounted) unawaited(_refresh(force: true));
     } finally {
       if (mounted) setState(() => _speedChecking = false);
     }
+  }
+
+  Future<void> _editRemark(SourceModule module) async {
+    if (!_store.profile.admin || _store.locked) return;
+    final value = await showDialog<String>(
+      context: context,
+      builder: (_) => _RemarkDialog(
+        initial: _store.sourceRemark(module.id),
+        hint: module.name,
+      ),
+    );
+    if (value == null || !mounted) return;
+    try {
+      await _store.setSourceRemark(module.id, value);
+      if (mounted) {
+        setState(() {});
+        _show(tr('已保存备注名'), kind: NoticeKind.success);
+      }
+    } catch (failure) {
+      if (mounted) _show('$failure', kind: NoticeKind.error);
+    }
+  }
+
+  Future<void> _toggleArchive(SourceModule module) async {
+    final archived = _store.isSourceArchived(module.id);
+    if (!archived && _store.source == module.id) {
+      _show(tr('当前使用中的站源不能归档，请先切换到其他站源'), kind: NoticeKind.error);
+      return;
+    }
+    try {
+      await _store.setSourceArchived(module.id, !archived);
+      if (!mounted) return;
+      setState(() {});
+      _show(
+        archived
+            ? tr('已恢复站源「{0}」', [module.name])
+            : tr('已归档「{0}」，可在「归档」里恢复', [module.name]),
+        kind: NoticeKind.success,
+      );
+    } catch (failure) {
+      if (mounted) _show('$failure', kind: NoticeKind.error);
+    }
+  }
+
+  ModuleIndexEntry? _shareEntryFor(SourceModule module) {
+    final want = canonicalModuleId(module.id);
+    ModuleIndexEntry? best;
+    for (final entry in [...?_index?.entries, ..._directUpdates.values]) {
+      if (canonicalModuleId(entry.id) != want) continue;
+      if (entry.downloadUrl.trim().isEmpty) continue;
+      if (best == null || isNewerModuleVersion(entry.version, best.version)) {
+        best = entry;
+      }
+    }
+    return best;
+  }
+
+  Future<void> _shareModule(SourceModule module) async {
+    final entry = _shareEntryFor(module);
+    var url = entry?.downloadUrl.trim() ?? '';
+    if (url.isNotEmpty && entry!.owner.startsWith('subscription:')) {
+      // 带 token 的私有订阅地址不拿来分享（不把 token 或私有链接写进文本）。
+      final subId = entry.owner.substring('subscription:'.length);
+      final token = await loadModuleSubscriptionToken(subId);
+      if (token.isNotEmpty) url = '';
+    }
+    if (!mounted) return;
+    final remark = _store.sourceRemark(module.id);
+    final text = buildSourceShareText(
+      name: remark.isEmpty ? module.name : '$remark（${module.name}）',
+      version: module.version,
+      id: module.id,
+      downloadUrl: url,
+    );
+    await Clipboard.setData(ClipboardData(text: text));
+    if (!mounted) return;
+    _show(tr('分享信息已复制'), kind: NoticeKind.success);
+  }
+
+  Future<void> _verifyModule(SourceModule module) async {
+    if (!SourceSite.isAvailable(module.id)) {
+      _show(tr('站源不可用，无法验证'), kind: NoticeKind.error);
+      return;
+    }
+    final site = SourceSite.byId(module.id);
+    await showDialog<void>(
+      context: context,
+      builder: (_) => _SourceVerifyDialog(
+        repository: _repository,
+        site: site,
+        title: _store.sourceRemark(module.id).isEmpty
+            ? module.name
+            : _store.sourceRemark(module.id),
+      ),
+    );
   }
 
   Future<void> _pinModule(SourceModule module) async {
@@ -1293,6 +1394,9 @@ class _ModulesPageState extends State<ModulesPage>
       showDragHandle: true,
       builder: (sheet) {
         final colors = Theme.of(sheet).colorScheme;
+        final remark = _store.sourceRemark(module.id);
+        final shownName = remark.isEmpty ? module.name : remark;
+        final archived = _store.isSourceArchived(module.id);
         return SafeArea(
           top: false,
           child: ListView(
@@ -1302,15 +1406,19 @@ class _ModulesPageState extends State<ModulesPage>
               ListTile(
                 leading: CircleAvatar(
                   child: Text(
-                    module.name.characters.firstOrNull ?? '?',
+                    shownName.characters.firstOrNull ?? '?',
                     style: const TextStyle(fontWeight: FontWeight.w800),
                   ),
                 ),
                 title: Text(
-                  module.name,
+                  shownName,
                   style: const TextStyle(fontWeight: FontWeight.w800),
                 ),
-                subtitle: Text('v${module.version} · ${module.id}'),
+                subtitle: Text(
+                  remark.isEmpty
+                      ? 'v${module.version} · ${module.id}'
+                      : '${module.name} · v${module.version} · ${module.id}',
+                ),
               ),
               const Divider(height: 1),
               if (admin)
@@ -1360,6 +1468,41 @@ class _ModulesPageState extends State<ModulesPage>
                         }
                       : null,
                 ),
+              if (admin)
+                ListTile(
+                  key: const ValueKey('module-action-remark'),
+                  leading: const Icon(Icons.edit_note_rounded),
+                  title: Text(tr('编辑备注名')),
+                  subtitle: Text(remark.isEmpty ? tr('给这个站源起个本机显示名') : remark),
+                  onTap: () {
+                    Navigator.pop(sheet);
+                    _editRemark(module);
+                  },
+                ),
+              if (admin)
+                ListTile(
+                  key: const ValueKey('module-action-archive'),
+                  enabled: !_busy && (archived || _store.source != module.id),
+                  leading: Icon(
+                    archived
+                        ? Icons.unarchive_outlined
+                        : Icons.archive_outlined,
+                  ),
+                  title: Text(archived ? tr('恢复到已安装') : tr('归档站源')),
+                  subtitle: Text(
+                    archived
+                        ? tr('重新显示在已安装列表，不丢数据')
+                        : _store.source == module.id
+                        ? tr('当前使用中的站源不能归档，请先切换')
+                        : tr('从已安装列表隐藏，不卸载、不删追剧 / 历史 / 下载'),
+                  ),
+                  onTap: !_busy && (archived || _store.source != module.id)
+                      ? () {
+                          Navigator.pop(sheet);
+                          _toggleArchive(module);
+                        }
+                      : null,
+                ),
               if (admin && available && sourceAccountAvailable(module.id))
                 ListTile(
                   key: const ValueKey('module-action-account'),
@@ -1377,6 +1520,27 @@ class _ModulesPageState extends State<ModulesPage>
                     }
                   },
                 ),
+              if (available)
+                ListTile(
+                  key: const ValueKey('module-action-verify'),
+                  leading: const Icon(Icons.verified_user_outlined),
+                  title: Text(tr('站点验证')),
+                  subtitle: Text(tr('检查站点连接与登录状态，不改设置')),
+                  onTap: () {
+                    Navigator.pop(sheet);
+                    _verifyModule(module);
+                  },
+                ),
+              ListTile(
+                key: const ValueKey('module-action-share'),
+                leading: const Icon(Icons.share_outlined),
+                title: Text(tr('分享链接')),
+                subtitle: Text(tr('复制模块名、版本、标识；在线源带下载链接')),
+                onTap: () {
+                  Navigator.pop(sheet);
+                  _shareModule(module);
+                },
+              ),
               if (admin)
                 ListTile(
                   key: const ValueKey('module-action-clear-cache'),
@@ -1789,7 +1953,7 @@ class _ModulesPageState extends State<ModulesPage>
   }
 
   Widget _installedTab() {
-    final modules = switch (_modules) {
+    final allModules = switch (_modules) {
       final loaded? => _arranged(
         // 限制级没开：模块页只显示红果。
         restrictedEnabled.value
@@ -1799,6 +1963,16 @@ class _ModulesPageState extends State<ModulesPage>
       ),
       null => null,
     };
+    final archivedIds = _store.archivedSources;
+    final archivedCount = allModules == null
+        ? 0
+        : allModules.where((module) => archivedIds.contains(module.id)).length;
+    final modules = allModules == null
+        ? null
+        : [
+            for (final module in allModules)
+              if (archivedIds.contains(module.id) == _showArchived) module,
+          ];
     final enabled = _canInstall;
     final latest = <String, ModuleIndexEntry>{};
     for (final entry in [...?_index?.entries, ..._directUpdates.values]) {
@@ -1826,6 +2000,7 @@ class _ModulesPageState extends State<ModulesPage>
           update: update,
           enabled: _store.sourceEnabled(module.id),
           check: _checks[module.id],
+          remark: _store.sourceRemark(module.id),
           onToggle: _toggleFor(module),
           onTap: () => _details(module),
           onMore: () => _moduleActions(module),
@@ -1836,6 +2011,7 @@ class _ModulesPageState extends State<ModulesPage>
         module: module,
         update: update,
         enabled: _store.sourceEnabled(module.id),
+        remark: _store.sourceRemark(module.id),
         onToggle: _toggleFor(module),
         admin: _store.profile.admin,
         revision: _revision,
@@ -1863,7 +2039,12 @@ class _ModulesPageState extends State<ModulesPage>
         ? const <SourceModule>[]
         : [
             for (final module in modules)
-              if (moduleMatchesSearch(module, _moduleSearch.text) &&
+              if ((moduleMatchesSearch(module, _moduleSearch.text) ||
+                      (_store.sourceRemark(module.id).isNotEmpty &&
+                          matchesTitle(
+                            _store.sourceRemark(module.id),
+                            _moduleSearch.text,
+                          ))) &&
                   moduleMatchesFilter(
                     module,
                     _moduleFilter,
@@ -1875,7 +2056,7 @@ class _ModulesPageState extends State<ModulesPage>
     final header = [
       if (_error case final error?) _Note(error),
       if (_directUpdateWarning.isNotEmpty) _Note(_directUpdateWarning),
-      if (modules != null && modules.isNotEmpty) ...[
+      if (allModules != null && allModules.isNotEmpty) ...[
         if (listMode)
           Row(
             children: [
@@ -1887,9 +2068,27 @@ class _ModulesPageState extends State<ModulesPage>
                   onChanged: (_) => setState(() {}),
                 ),
               ),
-              if (_store.profile.admin &&
+              const SizedBox(width: 8),
+              SizedBox.square(
+                dimension: 44,
+                child: IconButton.outlined(
+                  key: const ValueKey('modules-speed-button'),
+                  tooltip: tr('一键检测'),
+                  onPressed: _speedChecking
+                      ? null
+                      : () => _probeModules(allModules),
+                  icon: _speedChecking
+                      ? const SizedBox.square(
+                          dimension: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.speed_rounded),
+                ),
+              ),
+              if (!_showArchived &&
+                  _store.profile.admin &&
                   !_store.locked &&
-                  modules.length >= 2) ...[
+                  allModules.length >= 2) ...[
                 const SizedBox(width: 8),
                 SizedBox.square(
                   dimension: 44,
@@ -1927,6 +2126,28 @@ class _ModulesPageState extends State<ModulesPage>
           child: ListView(
             scrollDirection: Axis.horizontal,
             children: [
+              if (archivedCount > 0 || _showArchived) ...[
+                Center(
+                  child: SoftTag(
+                    key: const ValueKey('module-filter-archived'),
+                    padding: 8,
+                    fontSize: 13,
+                    label: tr('归档 ({0})', [archivedCount]),
+                    selected: _showArchived,
+                    onTap: () => setState(() {
+                      _showArchived = !_showArchived;
+                      _moduleFilter = ModuleFilter.all;
+                      _sorting = false;
+                      _organizing = false;
+                      _selectedForRemoval.clear();
+                      if (_showArchived) {
+                        _collapsedGroups.clear();
+                      }
+                    }),
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
               for (final filter in ModuleFilter.values) ...[
                 Center(
                   child: SoftTag(
@@ -1950,7 +2171,7 @@ class _ModulesPageState extends State<ModulesPage>
             ],
           ),
         ),
-        if (_moduleFilter == ModuleFilter.updates)
+        if (!_showArchived && _moduleFilter == ModuleFilter.updates)
           Align(
             alignment: Alignment.centerRight,
             child: FocusRing(
@@ -1976,18 +2197,24 @@ class _ModulesPageState extends State<ModulesPage>
                   ),
                 ),
               ),
-              IconButton(
-                key: const ValueKey('modules-speed-button'),
-                tooltip: tr('测速体检'),
-                onPressed: _speedChecking ? null : () => _probeModules(modules),
-                icon: _speedChecking
-                    ? const SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.speed_rounded),
-              ),
-              if (_store.profile.admin && !_store.locked && modules.length >= 2)
+              if (!_showArchived)
+                IconButton(
+                  key: const ValueKey('modules-speed-button'),
+                  tooltip: tr('测速体检'),
+                  onPressed: _speedChecking
+                      ? null
+                      : () => _probeModules(allModules),
+                  icon: _speedChecking
+                      ? const SizedBox.square(
+                          dimension: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.speed_rounded),
+                ),
+              if (!_showArchived &&
+                  _store.profile.admin &&
+                  !_store.locked &&
+                  allModules.length >= 2)
                 IconButton(
                   key: const ValueKey('modules-sort-button'),
                   tooltip: tr('排序'),
@@ -2006,7 +2233,7 @@ class _ModulesPageState extends State<ModulesPage>
                         },
                   icon: const Icon(Icons.swap_vert_rounded),
                 ),
-              if (_store.profile.admin && !_store.locked)
+              if (!_showArchived && _store.profile.admin && !_store.locked)
                 IconButton(
                   key: const ValueKey('modules-organize-button'),
                   tooltip: tr('整理站源'),
@@ -2030,20 +2257,31 @@ class _ModulesPageState extends State<ModulesPage>
           ),
       ],
     ];
-    if (modules == null && _error == null) {
+    if (allModules == null && _error == null) {
       return _list([...header, const _Loading()]);
     }
-    if (modules != null && modules.isEmpty) {
+    if (allModules == null) return _list([...header, const _Loading()]);
+    if (allModules.isEmpty) {
       return _list([
         ...header,
         _Note(tr('还没有安装模块。站源以模块的形式提供，可以从在线仓库、内置或手动安装。')),
       ]);
     }
-    if (modules == null) return _list([...header, const _Loading()]);
-    if (_sorting && _store.profile.admin && !_store.locked) {
+    if (modules!.isEmpty) {
+      return _list([
+        ...header,
+        _Note(
+          _showArchived ? tr('还没有归档的站源') : tr('已安装的站源都在归档里了，点「归档」可以查看或恢复。'),
+        ),
+      ]);
+    }
+    if (_sorting && !_showArchived && _store.profile.admin && !_store.locked) {
       return _sortingView(modules);
     }
-    if (_organizing && _store.profile.admin && !_store.locked) {
+    if (_organizing &&
+        !_showArchived &&
+        _store.profile.admin &&
+        !_store.locked) {
       return _organizingView(_organizePool ?? modules);
     }
     if (visible.isEmpty) {
@@ -3216,6 +3454,7 @@ class _InstalledListCard extends StatelessWidget {
   const _InstalledListCard({
     super.key,
     required this.module,
+    this.remark = '',
     required this.update,
     required this.enabled,
     required this.check,
@@ -3224,6 +3463,7 @@ class _InstalledListCard extends StatelessWidget {
     required this.onMore,
   });
   final SourceModule module;
+  final String remark;
   final ModuleIndexEntry? update;
   final bool enabled;
   final SourceCheckResult? check;
@@ -3254,7 +3494,7 @@ class _InstalledListCard extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      module.name,
+                      remark.isEmpty ? module.name : remark,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.titleMedium?.copyWith(
@@ -3398,6 +3638,7 @@ class _InstalledCard extends StatelessWidget {
   const _InstalledCard({
     super.key,
     required this.module,
+    this.remark = '',
     required this.update,
     required this.enabled,
     required this.onToggle,
@@ -3409,6 +3650,7 @@ class _InstalledCard extends StatelessWidget {
     this.onMore,
   });
   final SourceModule module;
+  final String remark;
   final ModuleIndexEntry? update;
   final bool enabled;
   final ValueChanged<bool>? onToggle;
@@ -3424,7 +3666,7 @@ class _InstalledCard extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     final television = AppScope.of(context).television;
     final card = _ModuleCard(
-      name: module.name,
+      name: remark.isEmpty ? module.name : remark,
       adult: module.adult,
       version: module.version,
       id: module.id,
@@ -4366,5 +4608,260 @@ class _Note extends StatelessWidget {
         height: 1.6,
       ),
     ),
+  );
+}
+
+/// 站点验证：检查站点连通（目录探测）与账号 / 登录态；不自动删源、不改设置。
+class _SourceVerifyDialog extends StatefulWidget {
+  const _SourceVerifyDialog({
+    required this.repository,
+    required this.site,
+    required this.title,
+  });
+  final AppRepository repository;
+  final SourceSite site;
+  final String title;
+
+  @override
+  State<_SourceVerifyDialog> createState() => _SourceVerifyDialogState();
+}
+
+class _SourceVerifyDialogState extends State<_SourceVerifyDialog> {
+  bool _running = true;
+  SourceCheckResult? _probe;
+  SourceAccount? _account;
+  String _accountError = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _run();
+  }
+
+  Future<void> _run() async {
+    setState(() {
+      _running = true;
+      _probe = null;
+      _account = null;
+      _accountError = '';
+    });
+    final probe = await probeSource(widget.repository, widget.site);
+    if (!mounted) return;
+    setState(() => _probe = probe);
+    if (widget.site.account) {
+      try {
+        final account = await widget.repository.sourceAccount(widget.site.id);
+        if (!mounted) return;
+        setState(() => _account = account);
+      } catch (error) {
+        if (!mounted) return;
+        setState(() => _accountError = '$error');
+      }
+    }
+    if (mounted) setState(() => _running = false);
+  }
+
+  Widget _row(
+    BuildContext context, {
+    required IconData icon,
+    required Color color,
+    required String text,
+    String detail = '',
+  }) {
+    final colors = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 20, color: color),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  text,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                if (detail.trim().isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      detail.trim(),
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        height: 1.4,
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final probe = _probe;
+    final account = _account;
+    final name = account?.name.trim() ?? '';
+    final rows = <Widget>[];
+    if (probe == null) {
+      rows.add(
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Row(
+            children: [
+              const SizedBox.square(
+                dimension: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+              const SizedBox(width: 10),
+              Text(tr('正在验证站点…')),
+            ],
+          ),
+        ),
+      );
+    } else {
+      rows.add(
+        _row(
+          context,
+          icon: probe.ok
+              ? Icons.check_circle_rounded
+              : Icons.error_outline_rounded,
+          color: probe.ok ? colors.primary : colors.error,
+          text: probe.ok
+              ? tr('站点：可访问（{0} ms）', [probe.elapsed])
+              : tr('站点：无法访问'),
+          detail: probe.ok ? '' : probe.error,
+        ),
+      );
+    }
+    if (!widget.site.account) {
+      rows.add(
+        _row(
+          context,
+          icon: Icons.info_outline_rounded,
+          color: colors.onSurfaceVariant,
+          text: tr('登录态：该站源不支持账号登录'),
+        ),
+      );
+    } else if (account != null) {
+      rows.add(
+        _row(
+          context,
+          icon: account.loggedIn
+              ? Icons.verified_user_rounded
+              : Icons.person_off_outlined,
+          color: account.loggedIn ? colors.primary : colors.onSurfaceVariant,
+          text: account.loggedIn
+              ? (name.isEmpty ? tr('登录态：已登录') : tr('登录态：已登录（{0}）', [name]))
+              : tr('登录态：未登录'),
+          detail: account.loggedIn ? account.hint : '',
+        ),
+      );
+    } else if (_accountError.isNotEmpty) {
+      rows.add(
+        _row(
+          context,
+          icon: Icons.error_outline_rounded,
+          color: colors.error,
+          text: tr('登录态：检查失败'),
+          detail: _accountError,
+        ),
+      );
+    } else if (!_running) {
+      rows.add(
+        _row(
+          context,
+          icon: Icons.info_outline_rounded,
+          color: colors.onSurfaceVariant,
+          text: tr('登录态：未能读取'),
+        ),
+      );
+    }
+    return AlertDialog(
+      title: Text(tr('站点验证 · {0}', [widget.title])),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ...rows,
+            Text(
+              tr('只做检查，不会自动删源或改动任何设置。'),
+              style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          key: const ValueKey('module-verify-close'),
+          onPressed: () => Navigator.pop(context),
+          child: Text(tr('关闭')),
+        ),
+        FilledButton(
+          key: const ValueKey('module-verify-rerun'),
+          onPressed: _running ? null : _run,
+          child: Text(tr('重新验证')),
+        ),
+      ],
+    );
+  }
+}
+
+class _RemarkDialog extends StatefulWidget {
+  const _RemarkDialog({required this.initial, required this.hint});
+  final String initial;
+  final String hint;
+
+  @override
+  State<_RemarkDialog> createState() => _RemarkDialogState();
+}
+
+class _RemarkDialogState extends State<_RemarkDialog> {
+  late final _controller = TextEditingController(text: widget.initial);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(tr('编辑备注名')),
+    content: TextField(
+      key: const ValueKey('module-remark-field'),
+      controller: _controller,
+      autofocus: true,
+      maxLength: 24,
+      decoration: InputDecoration(
+        hintText: widget.hint,
+        helperText: tr('只是本机显示名，不改模块名；留空保存即清除'),
+      ),
+      onSubmitted: (value) => Navigator.pop(context, value.trim()),
+    ),
+    actions: [
+      TextButton(
+        autofocus: true,
+        onPressed: () => Navigator.pop(context),
+        child: Text(tr('取消')),
+      ),
+      FilledButton(
+        key: const ValueKey('module-remark-save'),
+        onPressed: () => Navigator.pop(context, _controller.text.trim()),
+        child: Text(tr('保存')),
+      ),
+    ],
   );
 }

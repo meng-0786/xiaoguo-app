@@ -699,6 +699,74 @@ class LocalStore extends ChangeNotifier {
     });
   }
 
+  /// 本机给站源起的备注名（不影响模块名、不改模块文件）。空 = 用原名。
+  Map<String, String> get sourceRemarks => {
+    for (final MapEntry(:key, :value) in _map(
+      _settings['sourceRemarks'],
+    ).entries)
+      if (value is String && value.trim().isNotEmpty) key: value.trim(),
+  };
+
+  String sourceRemark(String source) => sourceRemarks[source] ?? '';
+
+  /// 站源在本机显示的名字：有备注用备注，否则用站源模块的显示名。
+  String sourceLabel(String source) {
+    final remark = sourceRemark(source);
+    if (remark.isNotEmpty) return remark;
+    return SourceSite.isKnown(source) ? SourceSite.byId(source).name : source;
+  }
+
+  Future<void> setSourceRemark(String source, String remark) {
+    if (!validSourceId(source)) {
+      return Future.error(StateError(tr('站源无效')));
+    }
+    final name = remark.trim();
+    if (name.length > 24) {
+      return Future.error(StateError(tr('备注名最多 24 个字')));
+    }
+    final epoch = _epoch;
+    return _queue(() async {
+      _requireAdmin();
+      if (epoch != _epoch) throw StateError(tr('当前用户已变更，请重试'));
+      final next = {...sourceRemarks};
+      if (name.isEmpty) {
+        next.remove(source);
+      } else {
+        next[source] = name;
+      }
+      await _saveSettings({..._settings, 'sourceRemarks': next});
+    });
+  }
+
+  /// 归档：只从站源管理主列表（以及切换站源列表）里隐藏，不卸载、不动数据。
+  Set<String> get archivedSources => {
+    for (final id in _list(_settings['archivedSources']))
+      if (id is String && id.trim().isNotEmpty) id,
+  };
+
+  bool isSourceArchived(String source) => archivedSources.contains(source);
+
+  Future<void> setSourceArchived(String source, bool archived) {
+    if (!validSourceId(source)) {
+      return Future.error(StateError(tr('站源无效')));
+    }
+    final epoch = _epoch;
+    return _queue(() async {
+      _requireAdmin();
+      if (epoch != _epoch) throw StateError(tr('当前用户已变更，请重试'));
+      final next = {...archivedSources};
+      if (archived) {
+        next.add(source);
+      } else {
+        next.remove(source);
+      }
+      await _saveSettings({
+        ..._settings,
+        'archivedSources': next.toList()..sort(),
+      });
+    });
+  }
+
   List<String> _restoredModules = const [];
   Map<String, String> _restoredModuleArchives = const {};
 

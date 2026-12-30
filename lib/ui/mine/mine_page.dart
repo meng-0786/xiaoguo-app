@@ -227,7 +227,7 @@ class MinePage extends StatelessWidget {
           child: Align(
             alignment: Alignment.centerLeft,
             child: HubPill(
-              label: source.name,
+              label: store.sourceLabel(source.id),
               icon: Icons.layers_outlined,
               trailing: Icon(Icons.expand_more_rounded, size: 18, color: p.mut),
               onTap: () => pickSource(context, store),

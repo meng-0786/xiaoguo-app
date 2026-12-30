@@ -817,7 +817,7 @@ class AppShellState extends State<AppShell>
     }
     final source = SourceSite.byId(store.source);
     return SourceBar(
-      source: source.name,
+      source: store.sourceLabel(source.id),
       televisionLeading: tabs,
       onSwitchSource: (anchor) => pickSource(anchor, store),
       onOpenSearch: () => openSearch(context, store, source),
