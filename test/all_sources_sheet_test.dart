@@ -1,6 +1,6 @@
-import 'package:duanju_app/core_bridge.dart';
 import 'package:duanju_app/models.dart';
 import 'package:duanju_app/source_health.dart';
+import 'package:duanju_app/source_modules.dart';
 import 'package:duanju_app/ui/app_scope.dart';
 import 'package:duanju_app/ui/explore/source_actions.dart';
 import 'package:flutter/material.dart';
@@ -9,34 +9,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/fakes.dart';
 
 class _SourcesRepository extends FakeRepository {
-  final removed = <String>[];
-  final probes = <String>[];
-
   @override
-  Future<CatalogPage> catalog(
-    String source, {
-    int page = 1,
-    String query = '',
-    String category = '',
-    String sort = '',
-    String lane = '',
-    bool force = false,
-  }) async {
-    if (force) probes.add(source);
-    if (source == 'slow') {
-      await Future<void>.delayed(const Duration(milliseconds: 70));
-    }
-    if (source == 'bad') throw AppFailure('连接被拒绝');
-    return CatalogPage([drama('probe', source: source)]);
-  }
-
-  @override
-  Future<void> uninstallModule(String id) async {
-    removed.add(id);
-  }
-
-  @override
-  Future<void> controlDownloads(String command, {String id = ''}) async {}
+  Future<List<SourceModule>> modules() async => const [
+    SourceModule(id: 'fast', name: '快站源', version: '1.2.3'),
+    SourceModule(id: 'slow', name: '慢站源', version: '2.0.0'),
+    SourceModule(id: 'bad', name: '坏站源'),
+    SourceModule(id: 'adult', name: '限制级示例', version: '0.9'),
+  ];
 }
 
 void main() {
@@ -52,7 +31,7 @@ void main() {
     expect(sourceHealthLabel(checks['bad']!), '连接失败');
   });
 
-  testWidgets('全部站源面板：限制级分组、真实测速排行、保留延迟与整理卸载', (tester) async {
+  testWidgets('切换视频源：图7 紧凑样式、版本/使用中，去掉整理与测速入口', (tester) async {
     SourceSite.install(const [
       SourceSite('fast', '快站源', ''),
       SourceSite('slow', '慢站源', ''),
@@ -83,75 +62,82 @@ void main() {
     );
     await tester.tap(find.text('打开站源'));
     await tester.pumpAndSettle();
-    expect(find.text('全部站源'), findsOneWidget);
-    expect(find.textContaining('限制级站源'), findsOneWidget);
-    expect(find.textContaining('普通站源'), findsOneWidget);
+    expect(find.text('切换视频源'), findsOneWidget);
+    expect(find.text('使用中'), findsOneWidget);
+    expect(find.text('v1.2.3'), findsOneWidget);
+    expect(find.text('v2.0.0'), findsOneWidget);
+    expect(find.text('v0.9'), findsOneWidget);
+    expect(find.text('全部站源'), findsNothing);
+    expect(find.textContaining('限制级站源'), findsNothing);
+    expect(find.textContaining('普通站源'), findsNothing);
+    expect(find.textContaining('个已启用站源'), findsNothing);
+    expect(find.text('整理'), findsNothing);
+    expect(find.text('整理站源'), findsNothing);
     expect(find.byKey(const ValueKey('all-source-fast')), findsOneWidget);
     expect(find.byKey(const ValueKey('all-source-adult')), findsOneWidget);
-    expect(find.byKey(const ValueKey('all-sources-organize')), findsOneWidget);
+    expect(find.byKey(const ValueKey('all-sources-organize')), findsNothing);
+    expect(find.byKey(const ValueKey('all-sources-speed')), findsNothing);
+    expect(find.byKey(const ValueKey('all-sources-edit')), findsNothing);
     expect(find.byKey(const ValueKey('all-sources-manage')), findsOneWidget);
+    expect(find.byKey(const ValueKey('all-source-latency-fast')), findsNothing);
+    expect(find.byKey(const ValueKey('all-sources-uninstall')), findsNothing);
 
-    // 顶部测速 → 真实探测传入的站源；排行中成功升序、失败殿后。
-    await tester.tap(find.byKey(const ValueKey('all-sources-speed')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('站源测速排行'), findsOneWidget);
-    final fastY = tester
-        .getTopLeft(find.byKey(const ValueKey('speed-row-fast')))
-        .dy;
-    final slowY = tester
-        .getTopLeft(find.byKey(const ValueKey('speed-row-slow')))
-        .dy;
-    final badY = tester
-        .getTopLeft(find.byKey(const ValueKey('speed-row-bad')))
-        .dy;
-    expect(fastY, lessThan(slowY));
-    expect(slowY, lessThan(badY));
-    expect(find.byKey(const ValueKey('speed-latency-fast')), findsOneWidget);
-    expect(find.byKey(const ValueKey('speed-latency-bad')), findsOneWidget);
-    expect(find.text('连接失败'), findsWidgets);
-    final nameRect = tester.getRect(
-      find.byKey(const ValueKey('speed-name-fast')),
-    );
-    final latencyRect = tester.getRect(
-      find.byKey(const ValueKey('speed-latency-fast')),
-    );
-    expect(nameRect.right, lessThanOrEqualTo(latencyRect.left));
-    await tester.tap(find.byKey(const ValueKey('speed-rank-close')));
+    // 点非当前源直接切换并关闭弹窗。
+    await tester.tap(find.byKey(const ValueKey('all-source-slow')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('speed-rank-close')), findsNothing);
-    expect(
-      tester
-          .widget<Text>(find.byKey(const ValueKey('all-source-latency-fast')))
-          .data,
-      contains('ms'),
-    );
+    expect(store.source, 'slow');
+    expect(find.text('切换视频源'), findsNothing);
+  });
 
-    // 整理：选择限制级示例并卸载，确认后退出整理模式。
-    final repository =
-        tester.widget<AppScope>(find.byType(AppScope)).repository
-            as _SourcesRepository;
-    await tester.tap(find.byKey(const ValueKey('all-sources-organize')));
+  testWidgets('站源多时出现站源搜索，弹窗限高且列表可滚动', (tester) async {
+    tester.view.physicalSize = const Size(390, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SourceSite.install([
+      for (var i = 0; i < 25; i++) SourceSite('s$i', '源站$i', ''),
+    ]);
+    final store = await openStore();
+    await store.setSource('s0');
+    await tester.pumpWidget(
+      AppScope(
+        repository: _SourcesRepository(),
+        formFactor: FormFactor.phone,
+        child: MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => Center(
+                child: FilledButton(
+                  onPressed: () => pickSource(context, store),
+                  child: const Text('打开站源'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('打开站源'));
     await tester.pumpAndSettle();
-    expect(find.text('整理站源'), findsOneWidget);
-    expect(find.text('选择要卸载的站源'), findsOneWidget);
+    expect(find.byKey(const ValueKey('all-sources-search')), findsOneWidget);
+    expect(tester.getTopLeft(find.text('切换视频源')).dy, greaterThan(80));
+    expect(tester.takeException(), isNull);
     await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('all-source-adult')),
-      150,
+      find.byKey(const ValueKey('all-source-s24')),
+      200,
+      scrollable: find.descendant(
+        of: find.byKey(const ValueKey('all-sources-list')),
+        matching: find.byType(Scrollable),
+      ),
     );
-    await tester.tap(find.byKey(const ValueKey('all-source-adult')));
-    await tester.pump();
-    expect(find.text('卸载所选 (1)'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('all-sources-uninstall')));
-    await tester.pumpAndSettle();
-    expect(find.text('卸载所选的 1 个站源？'), findsOneWidget);
-    await tester.tap(
-      find.byKey(const ValueKey('all-sources-uninstall-confirm')),
+    expect(find.byKey(const ValueKey('all-source-s24')), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const ValueKey('all-sources-search')),
+      '源站24',
     );
     await tester.pumpAndSettle();
-    expect(repository.removed, ['adult']);
-    expect(find.text('选择要卸载的站源'), findsNothing);
-    expect(find.text('全部站源'), findsOneWidget);
+    expect(find.byKey(const ValueKey('all-source-s24')), findsOneWidget);
+    expect(find.byKey(const ValueKey('all-source-s0')), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 }

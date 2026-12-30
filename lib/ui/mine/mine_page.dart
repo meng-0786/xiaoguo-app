@@ -1,9 +1,11 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../app_language.dart';
+import '../../catalog_sort.dart';
 import '../../download_converter.dart';
 import '../../merge_queue.dart';
 import '../../download_overview.dart';
@@ -185,7 +187,7 @@ class MinePage extends StatelessWidget {
   }
 
   /// 2026-12-30：按 HGhubX 的「我的」页改版：顶栏右侧齿轮设置、站源胶囊、
-  /// 按源登录卡、继续观看、我的收藏/观看历史分段页。原四宫格中
+  /// 按源登录卡、我的收藏/观看历史分段页。原四宫格中
   /// 「下载中心 / 观看记录 / 站源模块」三张卡按用户要求删除；
   /// 「应用设置」收到顶栏齿轮里（仍然可以进去）。
   Widget _phoneHome(BuildContext context) {
@@ -236,9 +238,8 @@ class MinePage extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: _SourceLoginCard(store: store),
         ),
-        _recentSection(context),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
           child: _MineTabs(store: store),
         ),
       ],
@@ -443,201 +444,6 @@ class MinePage extends StatelessWidget {
       ),
     ),
   );
-
-  String _watchDuration(double seconds) {
-    final total = seconds.round();
-    final m = total ~/ 60;
-    final s = total % 60;
-    return '$m:${s.toString().padLeft(2, '0')}';
-  }
-
-  /// 2026-12-30 按 HGhubX 第 4 张截图改的「继续观看」：横向滑动的宽卡片，
-  /// 左侧封面 + 标题 + 「继续观看 · 第 N 集 · 时长」+ 底部进度条。只显示当前站源。
-  Widget _recentSection(BuildContext context) {
-    final p = HubPalette.of(context);
-    final source = store.source;
-    final all = [
-      for (final entry in store.history)
-        if (entry.drama.source == source) entry,
-    ];
-    final history = all.take(20).toList();
-    final total = all.length;
-    final theme = Theme.of(context);
-    final header = Padding(
-      padding: const EdgeInsets.fromLTRB(18, 16, 12, 8),
-      child: Row(
-        children: [
-          Text(
-            tr('继续观看'),
-            style: theme.textTheme.titleSmall?.copyWith(
-              fontSize: 14.5,
-              height: 1.25,
-              fontWeight: FontWeight.w700,
-              color: p.on,
-            ),
-          ),
-          const SizedBox(width: 10),
-          Text('$total', style: TextStyle(fontSize: 12, color: p.dim)),
-          const Spacer(),
-          if (total > 0)
-            TextButton(
-              onPressed: () => _openHistory(context),
-              style: TextButton.styleFrom(
-                foregroundColor: p.on,
-                minimumSize: const Size(44, 36),
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-              ),
-              child: Text(tr('全部')),
-            ),
-        ],
-      ),
-    );
-    if (history.isEmpty) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          header,
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16),
-            child: _EmptyHistory(height: 150),
-          ),
-        ],
-      );
-    }
-    final screenWidth = MediaQuery.sizeOf(context).width;
-    final cardWidth = (screenWidth * 0.62).clamp(210.0, 300.0);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        header,
-        SizedBox(
-          height: 96,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            itemCount: history.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 10),
-            itemBuilder: (context, index) =>
-                _continueCard(context, history[index], cardWidth),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _continueCard(BuildContext context, WatchEntry entry, double width) {
-    final p = HubPalette.of(context);
-    final duration = entry.duration > 0 ? _watchDuration(entry.duration) : '';
-    final progress = entry.duration > 0
-        ? (entry.position / entry.duration).clamp(0.0, 1.0).toDouble()
-        : 0.0;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => openDramaDetail(context, store, entry.drama),
-      child: Container(
-        width: width,
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: p.s1,
-          borderRadius: BorderRadius.circular(20),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: p.dark ? 0.28 : 0.05),
-              blurRadius: p.dark ? 10 : 3,
-              offset: const Offset(0, 1),
-            ),
-          ],
-        ),
-        child: Row(
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(14),
-              child: SizedBox(
-                width: 64,
-                height: 64,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    DramaCover(
-                      drama: entry.drama,
-                      radius: 14,
-                      details: false,
-                      decodeWidth: 200,
-                    ),
-                    Center(
-                      child: Container(
-                        width: 24,
-                        height: 24,
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.45),
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.play_arrow_rounded,
-                          color: Colors.white,
-                          size: 18,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Text(
-                        tr('继续观看'),
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                          color: p.accent,
-                        ),
-                      ),
-                      Flexible(
-                        child: Text(
-                          ' · ${tr('第 {0} 集', [entry.episode])}${duration.isEmpty ? '' : ' · $duration'}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 11.5, color: p.mut),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    entry.drama.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w700,
-                      color: p.on,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(999),
-                    child: LinearProgressIndicator(
-                      value: progress,
-                      minHeight: 4,
-                      backgroundColor: p.s3,
-                      color: p.accent,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 
   Widget _wide(BuildContext context) {
     final desktop = AppScope.formFactorOf(context) == FormFactor.window;
@@ -1466,8 +1272,13 @@ class _SourceLoginCardState extends State<_SourceLoginCard>
   }
 }
 
-/// 2026-12-30：我的页「我的收藏 / 观看历史」分段页，按 HGhubX 我的页做。
-/// 只显示当前站源的收藏与观看记录；全部观看记录仍可从底部「历史」或继续观看的「全部」进入。
+/// 2026-12-30 晚：我的页「我的收藏 / 观看历史」按 HGhubX 的收藏 / 历史页改成小海报网格。
+/// 手机一排 4 个（宽屏更多），并带「筛选已加载条目 / 收藏筛选 / 管理多选 / 清空」。
+/// 只显示当前站源的收藏与观看记录；全部观看记录仍可从底部「历史」进入。
+enum _MineWatchFilter { any, unfinished, finished }
+
+enum _MineRunFilter { any, ongoing, finished }
+
 class _MineTabs extends StatefulWidget {
   const _MineTabs({required this.store});
   final LocalStore store;
@@ -1478,10 +1289,79 @@ class _MineTabs extends StatefulWidget {
 
 class _MineTabsState extends State<_MineTabs> {
   bool _historyTab = false;
+  final TextEditingController _search = TextEditingController();
+  String _query = '';
+  bool _managing = false;
+  final Set<String> _selected = {};
+  _MineWatchFilter _watchFilter = _MineWatchFilter.any;
+  _MineRunFilter _runFilter = _MineRunFilter.any;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  bool _isFinished(WatchEntry? entry) {
+    if (entry == null) return false;
+    final total = entry.drama.episodes;
+    return entry.finished && (total <= 0 || entry.episode >= total);
+  }
+
+  String? _runState(Drama drama) {
+    final raw = drama.releaseStatus.trim().toLowerCase();
+    if (raw == 'finished' || raw == 'completed') return 'finished';
+    if (raw == 'ongoing') return 'ongoing';
+    return null;
+  }
+
+  String get _watchFilterLabel => switch (_watchFilter) {
+    _MineWatchFilter.any => tr('不限'),
+    _MineWatchFilter.unfinished => tr('未看完'),
+    _MineWatchFilter.finished => tr('已看完'),
+  };
+
+  String get _runFilterLabel => switch (_runFilter) {
+    _MineRunFilter.any => tr('不限'),
+    _MineRunFilter.ongoing => tr('连载中'),
+    _MineRunFilter.finished => tr('已完结'),
+  };
+
+  void _switchTab(bool history) {
+    if (_historyTab == history) return;
+    setState(() {
+      _historyTab = history;
+      _managing = false;
+      _selected.clear();
+      _query = '';
+      _search.clear();
+      _watchFilter = _MineWatchFilter.any;
+      _runFilter = _MineRunFilter.any;
+    });
+  }
+
+  void _setQuery(String value) {
+    setState(() {
+      _query = value;
+      _selected.clear();
+    });
+  }
+
+  void _toggleManaging() {
+    setState(() {
+      _managing = !_managing;
+      _selected.clear();
+    });
+  }
+
+  void _toggleSelected(String id) {
+    setState(() {
+      if (!_selected.remove(id)) _selected.add(id);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
-    final p = HubPalette.of(context);
     return ListenableBuilder(
       listenable: widget.store,
       builder: (context, _) {
@@ -1494,6 +1374,9 @@ class _MineTabsState extends State<_MineTabs> {
           for (final entry in widget.store.history)
             if (entry.drama.source == source) entry,
         ];
+        final historyById = <String, WatchEntry>{
+          for (final entry in widget.store.history) entry.drama.id: entry,
+        };
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -1501,29 +1384,29 @@ class _MineTabsState extends State<_MineTabs> {
               height: 48,
               padding: const EdgeInsets.all(4),
               decoration: BoxDecoration(
-                color: p.s3,
+                color: HubPalette.of(context).s3,
                 borderRadius: BorderRadius.circular(999),
               ),
               child: Row(
                 children: [
                   Expanded(
                     child: _tab(context, tr('我的收藏'), !_historyTab, () {
-                      if (_historyTab) setState(() => _historyTab = false);
+                      _switchTab(false);
                     }),
                   ),
                   Expanded(
                     child: _tab(context, tr('观看历史'), _historyTab, () {
-                      if (!_historyTab) setState(() => _historyTab = true);
+                      _switchTab(true);
                     }),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 10),
             if (_historyTab)
-              ..._historyContent(context, history)
+              ..._historyView(context, history)
             else
-              ..._favoriteContent(context, favorites),
+              ..._favoriteView(context, favorites, historyById),
           ],
         );
       },
@@ -1559,124 +1442,709 @@ class _MineTabsState extends State<_MineTabs> {
     );
   }
 
-  List<Widget> _favoriteContent(BuildContext context, List<Drama> items) {
+  Widget _searchField(BuildContext context) => HubFilterField(
+    key: const ValueKey('mine-filter-field'),
+    hint: tr('筛选已加载条目…'),
+    controller: _search,
+    onChanged: _setQuery,
+  );
+
+  Widget _managePill(BuildContext context) => HubPill(
+    key: const ValueKey('mine-manage-toggle'),
+    label: _managing ? tr('完成') : tr('管理'),
+    selected: _managing,
+    onTap: _toggleManaging,
+  );
+
+  Widget _filterIconButton(BuildContext context, VoidCallback onTap) {
     final p = HubPalette.of(context);
-    if (items.isEmpty) {
-      return [
+    return IconButton(
+      key: const ValueKey('mine-favorite-filter'),
+      tooltip: tr('收藏筛选'),
+      onPressed: onTap,
+      iconSize: 18,
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+      style: IconButton.styleFrom(
+        backgroundColor: p.s3,
+        foregroundColor: p.mut,
+        shape: const StadiumBorder(),
+      ),
+      icon: const Icon(Icons.tune_rounded),
+    );
+  }
+
+  List<Widget> _favoriteView(
+    BuildContext context,
+    List<Drama> favorites,
+    Map<String, WatchEntry> historyById,
+  ) {
+    final filtered = [
+      for (final drama in favorites)
+        if (_favoriteVisible(drama, historyById[drama.id])) drama,
+    ];
+    final selected = filtered.where((d) => _selected.contains(d.id)).length;
+    return [
+      Row(
+        children: [
+          Expanded(child: _searchField(context)),
+          const SizedBox(width: 8),
+          if (!_managing) ...[
+            _filterIconButton(
+              context,
+              () => _openFavoriteFilter(context, favorites, historyById),
+            ),
+            const SizedBox(width: 6),
+          ],
+          _managePill(context),
+        ],
+      ),
+      if (_managing)
+        _selectionBar(
+          context,
+          selected: selected,
+          total: filtered.length,
+          onSelectAll: () => setState(
+            () => _selected.addAll(filtered.map((drama) => drama.id)),
+          ),
+          onRemove: () => _removeSelected(history: false),
+        ),
+      const SizedBox(height: 12),
+      if (favorites.isEmpty)
         _MineEmpty(
           icon: Icons.star_border_rounded,
           title: tr('还没有收藏'),
           message: tr('在视频页面点收藏，之后就能在这里找到'),
-        ),
-      ];
-    }
-    final shown = items.take(30).toList();
-    return [
-      HubCard(
-        padding: const EdgeInsets.fromLTRB(6, 4, 6, 4),
-        child: Column(
-          children: [
-            for (final (index, drama) in shown.indexed) ...[
-              InkWell(
-                borderRadius: BorderRadius.circular(14),
-                onTap: () => openDramaDetail(context, widget.store, drama),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 12,
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          drama.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: p.on,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Icon(Icons.chevron_right_rounded, size: 20, color: p.dim),
-                    ],
-                  ),
-                ),
-              ),
-              if (index != shown.length - 1) Divider(height: 1, color: p.edge),
-            ],
-          ],
-        ),
-      ),
+        )
+      else if (filtered.isEmpty)
+        _MineEmpty(
+          icon: Icons.search_off_rounded,
+          title: tr('没有匹配的收藏'),
+          message: tr('换一个关键词或筛选条件试试'),
+        )
+      else
+        _posterGrid(context, [
+          for (final drama in filtered)
+            _MinePosterCard(
+              key: ValueKey('mine-card-${drama.id}'),
+              drama: drama,
+              entry: historyById[drama.id],
+              selected: _managing ? _selected.contains(drama.id) : null,
+              onTap: _managing
+                  ? () => _toggleSelected(drama.id)
+                  : () => openDramaDetail(context, widget.store, drama),
+            ),
+        ]),
     ];
   }
 
-  List<Widget> _historyContent(BuildContext context, List<WatchEntry> items) {
-    final p = HubPalette.of(context);
-    if (items.isEmpty) {
-      return [
+  List<Widget> _historyView(BuildContext context, List<WatchEntry> history) {
+    final filtered = [
+      for (final entry in history)
+        if (matchesTitle(entry.drama.title, _query)) entry,
+    ];
+    final selected = filtered
+        .where((entry) => _selected.contains(entry.drama.id))
+        .length;
+    return [
+      Row(
+        children: [
+          Expanded(child: _searchField(context)),
+          const SizedBox(width: 8),
+          _managePill(context),
+          const SizedBox(width: 6),
+          HubPill(
+            key: const ValueKey('mine-clear-history'),
+            label: tr('清空'),
+            onTap: history.isEmpty ? null : () => _clearHistory(history),
+          ),
+        ],
+      ),
+      if (_managing)
+        _selectionBar(
+          context,
+          selected: selected,
+          total: filtered.length,
+          onSelectAll: () => setState(
+            () => _selected.addAll(filtered.map((entry) => entry.drama.id)),
+          ),
+          onRemove: () => _removeSelected(history: true),
+        ),
+      const SizedBox(height: 12),
+      if (history.isEmpty)
         _MineEmpty(
           icon: Icons.history_rounded,
           title: tr('还没有观看记录'),
           message: tr('看过的剧会出现在这里，接着上次继续看'),
-        ),
-      ];
+        )
+      else if (filtered.isEmpty)
+        _MineEmpty(
+          icon: Icons.search_off_rounded,
+          title: tr('没有匹配的观看记录'),
+          message: tr('换一个关键词试试'),
+        )
+      else
+        _posterGrid(context, [
+          for (final entry in filtered)
+            _MinePosterCard(
+              key: ValueKey('mine-card-${entry.drama.id}'),
+              drama: entry.drama,
+              entry: entry,
+              selected: _managing ? _selected.contains(entry.drama.id) : null,
+              onTap: _managing
+                  ? () => _toggleSelected(entry.drama.id)
+                  : () => openDramaDetail(context, widget.store, entry.drama),
+            ),
+        ]),
+    ];
+  }
+
+  Widget _selectionBar(
+    BuildContext context, {
+    required int selected,
+    required int total,
+    required VoidCallback onSelectAll,
+    required VoidCallback onRemove,
+  }) {
+    final p = HubPalette.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Row(
+        children: [
+          Text(
+            tr('已选 {0} 项', [selected]),
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: p.mut,
+            ),
+          ),
+          const Spacer(),
+          TextButton(
+            key: const ValueKey('mine-select-all'),
+            onPressed: total == 0 || selected >= total ? null : onSelectAll,
+            style: TextButton.styleFrom(
+              foregroundColor: p.accent,
+              minimumSize: const Size(44, 34),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              textStyle: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            child: Text(tr('全选')),
+          ),
+          TextButton(
+            key: const ValueKey('mine-cancel-selection'),
+            onPressed: _selected.isEmpty
+                ? null
+                : () => setState(_selected.clear),
+            style: TextButton.styleFrom(
+              foregroundColor: p.accent,
+              minimumSize: const Size(44, 34),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              textStyle: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            child: Text(tr('取消')),
+          ),
+          const SizedBox(width: 2),
+          FilledButton(
+            key: const ValueKey('mine-remove-selected'),
+            onPressed: _selected.isEmpty ? null : onRemove,
+            style: FilledButton.styleFrom(
+              backgroundColor: p.accent,
+              foregroundColor: Colors.white,
+              disabledBackgroundColor: p.pc,
+              disabledForegroundColor: p.onPc,
+              minimumSize: const Size(52, 34),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              textStyle: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            child: Text(tr('移除')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  bool _favoriteVisible(Drama drama, WatchEntry? entry) {
+    if (!matchesTitle(drama.title, _query)) return false;
+    final finished = _isFinished(entry);
+    if (_watchFilter == _MineWatchFilter.finished && !finished) return false;
+    if (_watchFilter == _MineWatchFilter.unfinished && finished) return false;
+    final run = _runState(drama);
+    if (_runFilter == _MineRunFilter.ongoing && run != 'ongoing') return false;
+    if (_runFilter == _MineRunFilter.finished && run != 'finished') {
+      return false;
     }
-    final shown = items.take(30).toList();
-    return [
-      HubCard(
-        padding: const EdgeInsets.fromLTRB(6, 4, 6, 4),
-        child: Column(
+    return true;
+  }
+
+  /// 小海报网格：手机竖屏一排 4 个（宽度更大时自适应更多列），不是原来的大列表卡。
+  Widget _posterGrid(BuildContext context, List<Widget> children) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const gap = 8.0;
+        final columns = math.max(4, (constraints.maxWidth / 90).floor());
+        final tile = (constraints.maxWidth - gap * (columns - 1)) / columns;
+        return Wrap(
+          spacing: gap,
+          runSpacing: 12,
           children: [
-            for (final (index, entry) in shown.indexed) ...[
-              InkWell(
-                borderRadius: BorderRadius.circular(14),
-                onTap: () =>
-                    openDramaDetail(context, widget.store, entry.drama),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              entry.drama.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                                color: p.on,
-                              ),
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              tr('看到第 {0} 集', [entry.episode]),
-                              style: TextStyle(fontSize: 12, color: p.mut),
-                            ),
-                          ],
-                        ),
+            for (final child in children) SizedBox(width: tile, child: child),
+          ],
+        );
+      },
+    );
+  }
+
+  Future<void> _openFavoriteFilter(
+    BuildContext context,
+    List<Drama> favorites,
+    Map<String, WatchEntry> historyById,
+  ) async {
+    final base = HubPalette.of(context);
+    final watched = favorites
+        .where((d) => _isFinished(historyById[d.id]))
+        .length;
+    final ongoing = favorites.where((d) => _runState(d) == 'ongoing').length;
+    final finished = favorites.where((d) => _runState(d) == 'finished').length;
+    await showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: base.s1,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheetState) {
+          final p = HubPalette.of(context);
+          void pick(VoidCallback change) {
+            setState(change);
+            setSheetState(() {});
+          }
+
+          Widget option(
+            String label,
+            int count,
+            bool selected,
+            VoidCallback onTap,
+          ) {
+            return InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  vertical: 13,
+                  horizontal: 4,
+                ),
+                child: Row(
+                  children: [
+                    Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: selected
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                        color: p.on,
                       ),
-                      const SizedBox(width: 8),
-                      Icon(Icons.chevron_right_rounded, size: 20, color: p.dim),
-                    ],
-                  ),
+                    ),
+                    const Spacer(),
+                    Text(
+                      '$count',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: p.mut,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              if (index != shown.length - 1) Divider(height: 1, color: p.edge),
-            ],
+            );
+          }
+
+          Widget sectionHeader(String label, String value, int count) {
+            return Row(
+              children: [
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    color: p.mut,
+                  ),
+                ),
+                const Spacer(),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: p.pc,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    '$value $count',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: p.onPc,
+                    ),
+                  ),
+                ),
+              ],
+            );
+          }
+
+          return SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(left: 4),
+                    child: Text(
+                      tr('收藏筛选'),
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        color: p.on,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Divider(height: 1, color: p.edge),
+                  const SizedBox(height: 14),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: sectionHeader(
+                      tr('观看状态'),
+                      _watchFilterLabel,
+                      switch (_watchFilter) {
+                        _MineWatchFilter.finished => watched,
+                        _MineWatchFilter.unfinished =>
+                          favorites.length - watched,
+                        _MineWatchFilter.any => favorites.length,
+                      },
+                    ),
+                  ),
+                  option(
+                    tr('不限'),
+                    favorites.length,
+                    _watchFilter == _MineWatchFilter.any,
+                    () => pick(() => _watchFilter = _MineWatchFilter.any),
+                  ),
+                  option(
+                    tr('未看完'),
+                    favorites.length - watched,
+                    _watchFilter == _MineWatchFilter.unfinished,
+                    () =>
+                        pick(() => _watchFilter = _MineWatchFilter.unfinished),
+                  ),
+                  option(
+                    tr('已看完'),
+                    watched,
+                    _watchFilter == _MineWatchFilter.finished,
+                    () => pick(() => _watchFilter = _MineWatchFilter.finished),
+                  ),
+                  const SizedBox(height: 8),
+                  Divider(height: 1, color: p.edge),
+                  const SizedBox(height: 14),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: sectionHeader(
+                      tr('连载状态'),
+                      _runFilterLabel,
+                      switch (_runFilter) {
+                        _MineRunFilter.ongoing => ongoing,
+                        _MineRunFilter.finished => finished,
+                        _MineRunFilter.any => favorites.length,
+                      },
+                    ),
+                  ),
+                  option(
+                    tr('不限'),
+                    favorites.length,
+                    _runFilter == _MineRunFilter.any,
+                    () => pick(() => _runFilter = _MineRunFilter.any),
+                  ),
+                  option(
+                    tr('连载中'),
+                    ongoing,
+                    _runFilter == _MineRunFilter.ongoing,
+                    () => pick(() => _runFilter = _MineRunFilter.ongoing),
+                  ),
+                  option(
+                    tr('已完结'),
+                    finished,
+                    _runFilter == _MineRunFilter.finished,
+                    () => pick(() => _runFilter = _MineRunFilter.finished),
+                  ),
+                  const SizedBox(height: 16),
+                  FilledButton(
+                    key: const ValueKey('mine-filter-done'),
+                    onPressed: () => Navigator.pop(sheetContext),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: p.primary,
+                      foregroundColor: p.onPrimary,
+                      minimumSize: const Size.fromHeight(46),
+                      shape: const StadiumBorder(),
+                      textStyle: const TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    child: Text(tr('完成')),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Future<bool> _confirm(String title, String message) async {
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          TextButton(
+            autofocus: true,
+            onPressed: () => Navigator.pop(dialog, false),
+            child: Text(tr('取消')),
+          ),
+          FilledButton(
+            key: const ValueKey('mine-confirm-ok'),
+            onPressed: () => Navigator.pop(dialog, true),
+            child: Text(tr('确定')),
+          ),
+        ],
+      ),
+    );
+    return accepted == true;
+  }
+
+  Future<void> _removeSelected({required bool history}) async {
+    final ids = Set<String>.of(_selected);
+    if (ids.isEmpty) return;
+    final accepted = await _confirm(
+      history
+          ? tr('移除所选的 {0} 条观看记录？', [ids.length])
+          : tr('移除所选的 {0} 项收藏？', [ids.length]),
+      tr('只移除本机记录，不影响已下载的内容。'),
+    );
+    if (!accepted || !mounted) return;
+    if (history) {
+      await widget.store.removeHistory(ids);
+    } else {
+      await widget.store.removeFavorites(ids);
+    }
+    if (!mounted) return;
+    setState(() => _selected.removeAll(ids));
+  }
+
+  Future<void> _clearHistory(List<WatchEntry> history) async {
+    if (history.isEmpty) return;
+    final name = SourceSite.byId(widget.store.source).name;
+    final accepted = await _confirm(
+      tr('清空全部观看记录？'),
+      tr('只清除「{0}」的观看记录，收藏和其他站源不受影响。', [name]),
+    );
+    if (!accepted || !mounted) return;
+    await widget.store.removeHistory({
+      for (final entry in history) entry.drama.id,
+    });
+    if (!mounted) return;
+    setState(_selected.clear);
+  }
+}
+
+/// 我的页收藏 / 历史的小海报卡：2:3 封面 + 集数 / 评分 / 观看进度角标，下面标题 + 一行说明。
+class _MinePosterCard extends StatelessWidget {
+  const _MinePosterCard({
+    super.key,
+    required this.drama,
+    required this.entry,
+    required this.onTap,
+    this.selected,
+  });
+  final Drama drama;
+  final WatchEntry? entry;
+  final VoidCallback onTap;
+
+  /// null = 普通模式；非 null = 管理模式（显示选择圈）。
+  final bool? selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = HubPalette.of(context);
+    final total = drama.episodes;
+    final w = entry;
+    final finished =
+        w != null && w.finished && (total <= 0 || w.episode >= total);
+    final category = drama.category.trim();
+    final caption = w == null
+        ? (category.isNotEmpty
+              ? category
+              : (total > 0 ? tr('共 {0} 集', [total]) : tr('收藏')))
+        : finished
+        ? tr('已看完')
+        : tr('看到第 {0} 集', [w.episode]);
+    final progress = w == null || total <= 0
+        ? 0.0
+        : (w.episode / total).clamp(0.0, 1.0).toDouble();
+    final selecting = selected != null;
+    final isSelected = selected == true;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AspectRatio(
+              aspectRatio: 2 / 3,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    DramaCover(
+                      drama: drama,
+                      radius: 12,
+                      details: false,
+                      decodeWidth: 220,
+                    ),
+                    if (total > 0)
+                      Positioned(
+                        left: 4,
+                        top: 4,
+                        child: _overlayBadge(tr('全 {0} 集', [total])),
+                      ),
+                    if (!selecting && drama.score.trim().isNotEmpty)
+                      Positioned(
+                        right: 4,
+                        top: 4,
+                        child: _overlayBadge('★ ${drama.score.trim()}'),
+                      ),
+                    if (w != null)
+                      Positioned(
+                        left: 4,
+                        bottom: progress > 0 ? 6 : 4,
+                        child: _overlayBadge('▶ ${tr('第 {0} 集', [w.episode])}'),
+                      ),
+                    if (progress > 0)
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        child: LinearProgressIndicator(
+                          value: progress,
+                          minHeight: 3,
+                          backgroundColor: Colors.black.withValues(alpha: 0.3),
+                          color: p.accent,
+                        ),
+                      ),
+                    if (isSelected)
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          child: ColoredBox(
+                            color: p.accent.withValues(alpha: 0.18),
+                          ),
+                        ),
+                      ),
+                    if (selecting)
+                      Positioned(
+                        right: 4,
+                        top: 4,
+                        child: Container(
+                          width: 22,
+                          height: 22,
+                          decoration: BoxDecoration(
+                            color: isSelected
+                                ? p.accent
+                                : Colors.black.withValues(alpha: 0.35),
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Colors.white, width: 1.6),
+                          ),
+                          child: isSelected
+                              ? const Icon(
+                                  Icons.check_rounded,
+                                  size: 14,
+                                  color: Colors.white,
+                                )
+                              : null,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              drama.title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12.5,
+                height: 1.25,
+                fontWeight: FontWeight.w600,
+                color: p.on,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              caption,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 10.5,
+                height: 1.2,
+                fontWeight: FontWeight.w500,
+                color: p.mut,
+              ),
+            ),
           ],
         ),
       ),
-    ];
+    );
   }
+
+  Widget _overlayBadge(String text) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+    decoration: BoxDecoration(
+      color: Colors.black.withValues(alpha: 0.58),
+      borderRadius: BorderRadius.circular(5),
+    ),
+    child: Text(
+      text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(
+        fontSize: 9.5,
+        height: 1.15,
+        color: Colors.white,
+        fontWeight: FontWeight.w600,
+      ),
+    ),
+  );
 }
 
 class _MineEmpty extends StatelessWidget {
