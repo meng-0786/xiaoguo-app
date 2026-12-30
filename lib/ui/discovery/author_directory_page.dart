@@ -180,20 +180,22 @@ class _AuthorDirectoryPageState extends State<AuthorDirectoryPage> {
     final subtitle = _total > 0
         ? tr('{0} 位作者', [_total])
         : (_loading ? '' : tr('已加载 {0} 位作者', [_items.length]));
+    final p = HubPalette.of(context);
     return Scaffold(
+      backgroundColor: p.bg,
       body: SafeArea(
-        top: false,
         bottom: false,
         child: Column(
           children: [
             HubHeader(
               title: tr('作者'),
+              icon: Icons.person_outline_rounded,
               subtitle: subtitle,
               actions: [
-                IconButton(
+                HubNavButton(
                   tooltip: tr('刷新'),
                   onPressed: _loading ? null : () => _loadFirst(force: true),
-                  icon: const Icon(Icons.refresh_rounded),
+                  icon: Icons.refresh_rounded,
                 ),
               ],
             ),
@@ -204,9 +206,9 @@ class _AuthorDirectoryPageState extends State<AuthorDirectoryPage> {
                   controller: _scroll,
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: EdgeInsets.fromLTRB(
-                    16,
-                    4,
-                    16,
+                    18,
+                    12,
+                    18,
                     24 + MediaQuery.paddingOf(context).bottom,
                   ),
                   children: [
@@ -221,7 +223,7 @@ class _AuthorDirectoryPageState extends State<AuthorDirectoryPage> {
                             icon: Icons.favorite_border_rounded,
                             trailing: Text(
                               tr('{0} 位', [followed.length]),
-                              style: Theme.of(context).textTheme.bodySmall,
+                              style: TextStyle(fontSize: 12, color: p.dim),
                             ),
                           ),
                           const SizedBox(height: 10),
@@ -230,12 +232,11 @@ class _AuthorDirectoryPageState extends State<AuthorDirectoryPage> {
                               padding: const EdgeInsets.symmetric(vertical: 4),
                               child: Text(
                                 tr('长按下方作者可关注'),
-                                style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(
-                                      color: Theme.of(
-                                        context,
-                                      ).colorScheme.onSurfaceVariant,
-                                    ),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  height: 1.5,
+                                  color: p.mut,
+                                ),
                               ),
                             )
                           else
@@ -267,7 +268,7 @@ class _AuthorDirectoryPageState extends State<AuthorDirectoryPage> {
                               _total > 0
                                   ? tr('{0} 位', [_total])
                                   : tr('{0} 位', [_items.length]),
-                              style: Theme.of(context).textTheme.bodySmall,
+                              style: TextStyle(fontSize: 12, color: p.dim),
                             ),
                           ),
                           const SizedBox(height: 12),
@@ -326,6 +327,9 @@ class _AuthorDirectoryPageState extends State<AuthorDirectoryPage> {
                               child: Center(
                                 child: TextButton(
                                   onPressed: _loadMore,
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: p.primary,
+                                  ),
                                   child: Text(tr('加载更多作者')),
                                 ),
                               ),
@@ -335,9 +339,7 @@ class _AuthorDirectoryPageState extends State<AuthorDirectoryPage> {
                               padding: const EdgeInsets.only(top: 10),
                               child: Text(
                                 _error,
-                                style: TextStyle(
-                                  color: Theme.of(context).colorScheme.error,
-                                ),
+                                style: TextStyle(fontSize: 12, color: p.danger),
                               ),
                             ),
                         ],

@@ -2,8 +2,91 @@ import 'package:flutter/material.dart';
 
 import '../../app_language.dart';
 
-/// 2026-12-30 外观改版用的小部件：圆角卡片、胶囊按钮、筛选输入框。
-/// 只做视觉统一，不含业务逻辑。
+/// 2026-12-30 外观改版：直接采用 HGhubX（zxsos/HGhubX）的 iOS 主题 token 与控件参数。
+/// 取自上游 src/styles/ios.css（浅色/深色变量）、.ios-filter-pill、.ios-surface、
+/// .ios-subpage-header / .ios-subpage-bar。
+class HubPalette {
+  const HubPalette({
+    required this.bg,
+    required this.s1,
+    required this.s2,
+    required this.s3,
+    required this.s4,
+    required this.on,
+    required this.mut,
+    required this.dim,
+    required this.primary,
+    required this.onPrimary,
+    required this.accent,
+    required this.pc,
+    required this.onPc,
+    required this.edge,
+    required this.danger,
+    required this.success,
+    required this.dark,
+  });
+
+  final Color bg;
+  final Color s1;
+  final Color s2;
+  final Color s3;
+  final Color s4;
+  final Color on;
+  final Color mut;
+  final Color dim;
+  final Color primary;
+  final Color onPrimary;
+  final Color accent;
+  final Color pc;
+  final Color onPc;
+  final Color edge;
+  final Color danger;
+  final Color success;
+  final bool dark;
+
+  static const light = HubPalette(
+    bg: Color(0xFFF3F5F8),
+    s1: Color(0xFFFFFFFF),
+    s2: Color(0xFFF6F8FB),
+    s3: Color(0xFFE7EBF1),
+    s4: Color(0xFFD0D7E2),
+    on: Color(0xFF141821),
+    mut: Color(0xFF505868),
+    dim: Color(0xFF616A7C),
+    primary: Color(0xFF141821),
+    onPrimary: Color(0xFFFFFFFF),
+    accent: Color(0xFFC9332B),
+    pc: Color(0xFFFDEBE9),
+    onPc: Color(0xFF8E231C),
+    edge: Color(0x17121826),
+    danger: Color(0xFFA82A24),
+    success: Color(0xFF1B5E36),
+    dark: false,
+  );
+
+  static const darkPalette = HubPalette(
+    bg: Color(0xFF0C0E12),
+    s1: Color(0xFF14171F),
+    s2: Color(0xFF1B1F29),
+    s3: Color(0xFF242936),
+    s4: Color(0xFF353C4D),
+    on: Color(0xFFF4F6FA),
+    mut: Color(0xFFA9B2C3),
+    dim: Color(0xFF8A94A8),
+    primary: Color(0xFFF4F6FA),
+    onPrimary: Color(0xFF0C0E12),
+    accent: Color(0xFFFF6E66),
+    pc: Color(0xFF2B1A1D),
+    onPc: Color(0xFFFFD8D4),
+    edge: Color(0x17E0EAFC),
+    danger: Color(0xFFFF8680),
+    success: Color(0xFF7FD49C),
+    dark: true,
+  );
+
+  static HubPalette of(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark ? darkPalette : light;
+}
 
 class HubHeader extends StatelessWidget {
   const HubHeader({
@@ -12,28 +95,51 @@ class HubHeader extends StatelessWidget {
     this.subtitle,
     this.actions = const [],
     this.showBack = true,
+    this.icon,
   });
   final String title;
   final String? subtitle;
   final List<Widget> actions;
   final bool showBack;
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 4, 8, 6),
+    final p = HubPalette.of(context);
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: p.s1,
+        border: Border(bottom: BorderSide(color: p.edge)),
+      ),
+      padding: const EdgeInsets.fromLTRB(6, 6, 10, 8),
       child: Row(
         children: [
           if (showBack)
             IconButton(
               tooltip: tr('返回'),
-              icon: const Icon(Icons.arrow_back_ios_new_rounded),
+              iconSize: 20,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+              icon: Icon(Icons.arrow_back_ios_new_rounded, color: p.on),
               onPressed: () => Navigator.of(context).maybePop(),
             )
           else
             const SizedBox(width: 12),
+          if (icon != null) ...[
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: p.pc,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              alignment: Alignment.center,
+              child: Icon(icon, size: 18, color: p.onPc),
+            ),
+            const SizedBox(width: 10),
+          ] else
+            const SizedBox(width: 4),
           Expanded(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -43,19 +149,25 @@ class HubHeader extends StatelessWidget {
                   title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.w800,
+                  style: TextStyle(
+                    fontSize: 17,
+                    height: 1.15,
+                    fontWeight: FontWeight.w700,
+                    color: p.on,
                   ),
                 ),
                 if (subtitle != null && subtitle!.trim().isNotEmpty)
                   Padding(
-                    padding: const EdgeInsets.only(top: 2),
+                    padding: const EdgeInsets.only(top: 3),
                     child: Text(
                       subtitle!,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
+                      style: TextStyle(
+                        fontSize: 12,
+                        height: 1.2,
+                        color: p.mut,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ),
@@ -69,6 +181,7 @@ class HubHeader extends StatelessWidget {
   }
 }
 
+/// 对应 X 的 .ios-surface：bg-s1 + 22 圆角 + p-4 + 极轻阴影，无硬描边。
 class HubCard extends StatelessWidget {
   const HubCard({
     super.key,
@@ -80,19 +193,16 @@ class HubCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final p = HubPalette.of(context);
     return Container(
       decoration: BoxDecoration(
-        color: colors.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(
-          color: colors.outlineVariant.withValues(alpha: 0.35),
-        ),
+        color: p.s1,
+        borderRadius: BorderRadius.circular(22),
         boxShadow: [
           BoxShadow(
-            color: colors.shadow.withValues(alpha: 0.04),
-            blurRadius: 18,
-            offset: const Offset(0, 6),
+            color: Colors.black.withValues(alpha: p.dark ? 0.28 : 0.05),
+            blurRadius: p.dark ? 10 : 3,
+            offset: const Offset(0, 1),
           ),
         ],
       ),
@@ -101,6 +211,8 @@ class HubCard extends StatelessWidget {
   }
 }
 
+/// 对应 X 的 .ios-filter-pill：min-height 36、padding 7x14、圆角 999、
+/// 背景 p-s3、文字 p-mut、字号 13 / 600。选中态按 X 的 .is-active 用 p-primary。
 class HubPill extends StatelessWidget {
   const HubPill({
     super.key,
@@ -110,7 +222,7 @@ class HubPill extends StatelessWidget {
     this.selected = false,
     this.icon,
     this.trailing,
-    this.fontSize = 14,
+    this.fontSize = 13,
   });
   final String label;
   final VoidCallback? onTap;
@@ -122,37 +234,26 @@ class HubPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final p = HubPalette.of(context);
+    final fg = selected ? p.onPrimary : p.mut;
     return Material(
-      color: selected
-          ? colors.secondaryContainer
-          : colors.surfaceContainerLowest,
+      color: selected ? p.primary : p.s3,
       shape: StadiumBorder(
-        side: BorderSide(
-          color: selected
-              ? Colors.transparent
-              : colors.outlineVariant.withValues(alpha: 0.6),
-        ),
+        side: BorderSide(color: selected ? p.primary : p.edge),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         onLongPress: onLongPress,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 40),
+          constraints: const BoxConstraints(minHeight: 36),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (icon != null) ...[
-                  Icon(
-                    icon,
-                    size: 17,
-                    color: selected
-                        ? colors.onSecondaryContainer
-                        : colors.onSurfaceVariant,
-                  ),
+                  Icon(icon, size: 15, color: selected ? p.onPrimary : p.mut),
                   const SizedBox(width: 6),
                 ],
                 Flexible(
@@ -162,10 +263,10 @@ class HubPill extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: fontSize,
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                      color: selected
-                          ? colors.onSecondaryContainer
-                          : colors.onSurfaceVariant,
+                      height: 1.35,
+                      fontWeight: FontWeight.w600,
+                      color: fg,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
                 ),
@@ -179,6 +280,7 @@ class HubPill extends StatelessWidget {
   }
 }
 
+/// 筛选输入框：采用 X 的 p-s1 表面 + 999 圆角 + ios-edge 细边，字号 14。
 class HubFilterField extends StatelessWidget {
   const HubFilterField({
     super.key,
@@ -186,52 +288,51 @@ class HubFilterField extends StatelessWidget {
     this.controller,
     this.onChanged,
     this.autofocus = false,
+    this.onSubmitted,
   });
   final String hint;
   final TextEditingController? controller;
   final ValueChanged<String>? onChanged;
   final bool autofocus;
+  final ValueChanged<String>? onSubmitted;
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final p = HubPalette.of(context);
     return TextField(
       controller: controller,
       onChanged: onChanged,
+      onSubmitted: onSubmitted,
       autofocus: autofocus,
-      style: const TextStyle(fontSize: 14),
+      textInputAction: TextInputAction.search,
+      style: TextStyle(fontSize: 14, color: p.on),
+      cursorColor: p.accent,
       decoration: InputDecoration(
         hintText: hint,
+        hintStyle: TextStyle(fontSize: 14, color: p.mut),
         isDense: true,
         filled: true,
-        fillColor: colors.surfaceContainerLowest,
-        prefixIcon: Icon(
-          Icons.search_rounded,
-          size: 20,
-          color: colors.onSurfaceVariant,
-        ),
+        fillColor: p.s1,
+        prefixIcon: Icon(Icons.search_rounded, size: 19, color: p.dim),
         contentPadding: const EdgeInsets.symmetric(vertical: 13),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(999),
-          borderSide: BorderSide(
-            color: colors.outlineVariant.withValues(alpha: 0.45),
-          ),
+          borderSide: BorderSide(color: p.edge),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(999),
-          borderSide: BorderSide(
-            color: colors.outlineVariant.withValues(alpha: 0.45),
-          ),
+          borderSide: BorderSide(color: p.edge),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(999),
-          borderSide: BorderSide(color: colors.primary, width: 1.5),
+          borderSide: BorderSide(color: p.accent, width: 1.5),
         ),
       ),
     );
   }
 }
 
+/// 卡片区标题：对应 X 的 text-[14.5px] font-bold text-on；右侧计数 text-[12px] text-dim。
 class HubSectionTitle extends StatelessWidget {
   const HubSectionTitle({
     super.key,
@@ -245,24 +346,52 @@ class HubSectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final p = HubPalette.of(context);
     return Row(
       children: [
         if (icon != null) ...[
-          Icon(icon, size: 18, color: colors.primary),
+          Icon(icon, size: 15, color: p.primary),
           const SizedBox(width: 6),
         ],
         Expanded(
           child: Text(
             title,
-            style: theme.textTheme.titleSmall?.copyWith(
-              fontWeight: FontWeight.w800,
+            style: TextStyle(
+              fontSize: 14.5,
+              height: 1.2,
+              fontWeight: FontWeight.w700,
+              color: p.on,
             ),
           ),
         ),
         if (trailing != null) trailing!,
       ],
+    );
+  }
+}
+
+/// X 的 40x40 圆形导航按钮（返回/刷新等）。
+class HubNavButton extends StatelessWidget {
+  const HubNavButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    this.onPressed,
+  });
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = HubPalette.of(context);
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      iconSize: 20,
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+      icon: Icon(icon, color: p.on),
     );
   }
 }

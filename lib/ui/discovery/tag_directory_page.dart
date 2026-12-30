@@ -122,21 +122,23 @@ class _TagDirectoryPageState extends State<TagDirectoryPage> {
       for (final id in pinned) ...tags.where((tag) => tag.id == id).take(1),
     ];
     final byId = {for (final tag in tags) tag.id: tag};
+    final p = HubPalette.of(context);
 
     return Scaffold(
+      backgroundColor: p.bg,
       body: SafeArea(
-        top: false,
         bottom: false,
         child: Column(
           children: [
             HubHeader(
               title: tr('标签'),
+              icon: Icons.sell_outlined,
               subtitle: _tags == null ? '' : tr('{0} 个标签', [tags.length]),
               actions: [
-                IconButton(
+                HubNavButton(
                   tooltip: tr('刷新'),
                   onPressed: _loading ? null : () => _load(force: true),
-                  icon: const Icon(Icons.refresh_rounded),
+                  icon: Icons.refresh_rounded,
                 ),
               ],
             ),
@@ -153,6 +155,7 @@ class _TagDirectoryPageState extends State<TagDirectoryPage> {
     List<CatalogTag> pinnedTags,
     Map<String, CatalogTag> byId,
   ) {
+    final p = HubPalette.of(context);
     if (_loading && _tags == null) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -170,9 +173,9 @@ class _TagDirectoryPageState extends State<TagDirectoryPage> {
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.fromLTRB(
-          16,
-          4,
-          16,
+          18,
+          12,
+          18,
           24 + MediaQuery.paddingOf(context).bottom,
         ),
         children: [
@@ -191,7 +194,7 @@ class _TagDirectoryPageState extends State<TagDirectoryPage> {
                   icon: Icons.push_pin_outlined,
                   trailing: Text(
                     tr('{0} 个', [pinnedTags.length]),
-                    style: Theme.of(context).textTheme.bodySmall,
+                    style: TextStyle(fontSize: 12, color: p.dim),
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -200,9 +203,7 @@ class _TagDirectoryPageState extends State<TagDirectoryPage> {
                     padding: const EdgeInsets.symmetric(vertical: 4),
                     child: Text(
                       tr('长按下方标签可置顶'),
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
+                      style: TextStyle(fontSize: 12, height: 1.5, color: p.mut),
                     ),
                   )
                 else
@@ -232,7 +233,7 @@ class _TagDirectoryPageState extends State<TagDirectoryPage> {
                   title: tr('全部标签'),
                   trailing: Text(
                     tr('{0} 个', [visible.length]),
-                    style: Theme.of(context).textTheme.bodySmall,
+                    style: TextStyle(fontSize: 12, color: p.dim),
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -241,7 +242,7 @@ class _TagDirectoryPageState extends State<TagDirectoryPage> {
                     padding: const EdgeInsets.symmetric(vertical: 12),
                     child: Text(
                       tr('没有找到「{0}」', [_filter.text.trim()]),
-                      style: Theme.of(context).textTheme.bodyMedium,
+                      style: TextStyle(fontSize: 13, color: p.mut),
                     ),
                   )
                 else

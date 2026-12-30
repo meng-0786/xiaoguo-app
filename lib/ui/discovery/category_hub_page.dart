@@ -152,9 +152,10 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
   Widget build(BuildContext context) {
     final items = _categories ?? const <CatalogCategory>[];
     final subtitle = _categories == null ? '' : tr('{0} 个分类', [items.length]);
+    final p = HubPalette.of(context);
     return Scaffold(
+      backgroundColor: p.bg,
       body: SafeArea(
-        top: false,
         bottom: false,
         child: Column(
           children: [
@@ -182,6 +183,7 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
   }
 
   Widget _body(List<CatalogCategory> items) {
+    final p = HubPalette.of(context);
     if (_loading && _categories == null) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -194,12 +196,12 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
         onAction: () => _load(force: true),
       );
     }
-    final pad = 16 + MediaQuery.paddingOf(context).bottom;
+    final pad = 18 + MediaQuery.paddingOf(context).bottom;
     return RefreshIndicator(
       onRefresh: () => _load(force: true),
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.fromLTRB(16, 4, 16, 24 + pad),
+        padding: EdgeInsets.fromLTRB(18, 14, 18, 24 + pad),
         children: [
           if (_source.tags || _source.authors) ...[
             Row(
@@ -230,7 +232,10 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
           if (items.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 18),
-              child: Text(tr('这个站源还没有分类')),
+              child: Text(
+                tr('这个站源还没有分类'),
+                style: TextStyle(fontSize: 13, color: p.mut),
+              ),
             )
           else
             Wrap(
@@ -262,34 +267,36 @@ class _HubEntryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final p = HubPalette.of(context);
     return Material(
-      color: colors.surfaceContainerLowest,
-      borderRadius: BorderRadius.circular(20),
+      color: p.s1,
+      borderRadius: BorderRadius.circular(22),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: colors.outlineVariant.withValues(alpha: 0.35),
-            ),
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(22)),
           child: Row(
             children: [
               Container(
-                width: 30,
-                height: 30,
+                width: 34,
+                height: 34,
                 decoration: BoxDecoration(
-                  color: colors.primaryContainer.withValues(alpha: 0.5),
-                  borderRadius: BorderRadius.circular(10),
+                  color: p.pc,
+                  borderRadius: BorderRadius.circular(11),
                 ),
-                child: Icon(icon, size: 18, color: colors.primary),
+                child: Icon(icon, size: 18, color: p.onPc),
               ),
-              const SizedBox(width: 10),
-              Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
+              const SizedBox(width: 12),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w700,
+                  color: p.on,
+                ),
+              ),
             ],
           ),
         ),

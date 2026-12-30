@@ -10,6 +10,7 @@ import '../../download_overview.dart';
 import '../../dock_preferences.dart';
 import '../../local_store.dart';
 import '../../models.dart';
+import '../../source_account.dart';
 import '../app_scope.dart';
 import '../theme/app_theme.dart';
 import '../detail/detail_page.dart';
@@ -20,6 +21,8 @@ import '../sections/section_page.dart';
 import '../shell/app_shell.dart';
 import '../settings/settings_page.dart';
 import '../settings/appearance_settings.dart' show themeModes;
+import '../settings/source_account_view.dart';
+import '../discovery/discovery_widgets.dart';
 import '../widgets/drama_tile.dart';
 import '../widgets/focus_ring.dart';
 import '../widgets/page_header.dart';
@@ -156,6 +159,10 @@ class MinePage extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: _phoneUserCard(context),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: _SourceLoginCard(store: store),
         ),
         if (section != 0) ...[
           const SizedBox(height: 12),
@@ -1038,6 +1045,224 @@ class _EmptyHistory extends StatelessWidget {
             style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// 2026-12-30：我的页「按源登录卡」。有 account 能力的源显示登录状态 / 登录入口，
+/// 复用现有账号登录弹窗和账号管理弹窗（和「站源模块 → 账号管理」共用同一套数据）。
+class _SourceLoginCard extends StatefulWidget {
+  const _SourceLoginCard({required this.store});
+  final LocalStore store;
+
+  @override
+  State<_SourceLoginCard> createState() => _SourceLoginCardState();
+}
+
+class _SourceLoginCardState extends State<_SourceLoginCard>
+    with WidgetsBindingObserver {
+  SourceAccount? _account;
+  String _source = '';
+  bool _loading = false;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _source = widget.store.source;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  @override
+  void didUpdateWidget(covariant _SourceLoginCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.store.source != _source) {
+      _source = widget.store.source;
+      _account = null;
+      _load();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _load();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final source = widget.store.source;
+    if (source.isEmpty) return;
+    final site = SourceSite.byId(source);
+    if (!site.account) {
+      if (mounted) {
+        setState(() {
+          _account = null;
+          _loading = false;
+        });
+      }
+      return;
+    }
+    if (mounted) setState(() => _loading = true);
+    try {
+      final repo = AppScope.of(context).repository;
+      final account = await repo.sourceAccount(source);
+      if (!mounted || widget.store.source != source) return;
+      setState(() {
+        _account = account;
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted || widget.store.source != source) return;
+      setState(() {
+        _account = null;
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _openAccount() async {
+    final source = widget.store.source;
+    final site = SourceSite.byId(source);
+    if (!site.account || _busy) return;
+    setState(() => _busy = true);
+    try {
+      final account = _account?.loggedIn == true
+          ? await showSourceAccountManager(
+              context,
+              source: source,
+              sourceName: site.name,
+              initial: _account,
+            )
+          : await showSourceAccountLogin(
+              context,
+              source: source,
+              sourceName: site.name,
+            );
+      if (account != null && mounted && widget.store.source == source) {
+        setState(() => _account = account);
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = HubPalette.of(context);
+    final site = SourceSite.byId(widget.store.source);
+    final avatar = Container(
+      width: 52,
+      height: 52,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: p.s2,
+        border: Border.all(color: p.accent.withValues(alpha: 0.55), width: 2),
+      ),
+      alignment: Alignment.center,
+      child: Icon(Icons.person_outline_rounded, size: 28, color: p.mut),
+    );
+    if (!site.account) {
+      return HubCard(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        child: Row(
+          children: [
+            avatar,
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    tr('本机片库'),
+                    style: TextStyle(
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w700,
+                      color: p.on,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    tr('仅本地收藏与观看记录'),
+                    style: TextStyle(fontSize: 12, color: p.mut),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    final loggedIn = _account?.loggedIn == true;
+    final name = _account?.name.trim() ?? '';
+    final title = loggedIn ? (name.isEmpty ? tr('已登录') : name) : tr('未登录');
+    final subtitle = loggedIn
+        ? tr('已登录 · 点击管理或退出登录')
+        : (_loading && _account == null
+              ? tr('正在读取登录状态…')
+              : tr('登录后查看账号收藏、关注和观看记录'));
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: _openAccount,
+      child: HubCard(
+        padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+        child: Row(
+          children: [
+            avatar,
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w700,
+                      color: p.on,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    subtitle,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, height: 1.35, color: p.mut),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            if (_busy)
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 12),
+                child: SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              )
+            else
+              HubPill(
+                label: loggedIn ? tr('管理') : tr('登录'),
+                selected: true,
+                trailing: Icon(
+                  Icons.chevron_right_rounded,
+                  size: 16,
+                  color: p.onPrimary,
+                ),
+                onTap: _openAccount,
+              ),
+          ],
+        ),
       ),
     );
   }

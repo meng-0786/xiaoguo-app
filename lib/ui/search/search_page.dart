@@ -700,8 +700,8 @@ class _SearchPageState extends State<SearchPage> {
   Future<void> _activateSelectedScope() async {
     if (_globalSearch && _selectedOnly) return;
     if (_selectedSearchIds.isEmpty) {
-      await _chooseSpecifiedSources();
-      return;
+      // 左右滑到「指定源」时不弹站源选择器；没有选过就用当前站源作为默认。
+      _selectedSearchIds = {_source.id};
     }
     _globalFlush?.cancel();
     _globalFlush = null;
@@ -729,7 +729,9 @@ class _SearchPageState extends State<SearchPage> {
           : tr('在 {0} 中搜索', [_source.name]),
       controller: _controller,
       focusNode: _focus,
-      autofocus: widget.query.isEmpty,
+      // 进入搜索页不自动弹键盘：空页先展示最近搜索/热搜/热门题材；
+      // 用户点输入框时再弹键盘。
+      autofocus: false,
       onChanged: _changed,
       onSubmitted: _submit,
       letterKeyboard: widget.store.televisionKeyboard,

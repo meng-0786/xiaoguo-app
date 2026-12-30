@@ -65,14 +65,15 @@ class _DiscoveryFeedPageState extends State<DiscoveryFeedPage> {
   @override
   Widget build(BuildContext context) {
     final form = AppScope.formFactorOf(context);
+    final palette = HubPalette.of(context);
     final inset = switch (form) {
-      FormFactor.phone => 16.0,
+      FormFactor.phone => 18.0,
       FormFactor.pad || FormFactor.window => 32.0,
       FormFactor.television => 58.0,
     };
     return Scaffold(
+      backgroundColor: palette.bg,
       body: SafeArea(
-        top: false,
         bottom: false,
         child: Column(
           children: [
@@ -80,9 +81,9 @@ class _DiscoveryFeedPageState extends State<DiscoveryFeedPage> {
               title: widget.title,
               subtitle: widget.subtitle.isEmpty ? null : widget.subtitle,
               actions: [
-                IconButton(
+                HubNavButton(
+                  icon: Icons.refresh_rounded,
                   tooltip: tr('刷新'),
-                  icon: const Icon(Icons.refresh_rounded),
                   onPressed: () => _feed.reload(force: true),
                 ),
               ],

@@ -22,6 +22,19 @@ String _resolveSourceName(String source, String? sourceName) {
   return siteName.isNotEmpty ? siteName : source;
 }
 
+/// 字段可扫码：模块显式声明 scan:true 优先；没声明但字段标签/提示里带
+/// 「二维码」「账号凭证」「扫码」「QR」等字样时也自动显示扫码按钮。
+/// 这样 91porn 这类旧模块不补 scan 字段也能在 App 里扫码。
+bool _accountFieldSupportsScan(SourceAccountField field) {
+  if (field.scan) return true;
+  final text = '${field.label} ${field.hint}'.toLowerCase();
+  return text.contains('二维码') ||
+      text.contains('账号凭证') ||
+      text.contains('扫码') ||
+      text.contains('扫描') ||
+      text.contains('qr');
+}
+
 Future<SourceAccount?> showSourceAccountLogin(
   BuildContext context, {
   required String source,
@@ -727,7 +740,7 @@ class _SourceLoginDialogState extends State<_SourceLoginDialog> {
                       : _fields[i].hint,
                 ),
               ),
-              if (_fields[i].scan)
+              if (_accountFieldSupportsScan(_fields[i]))
                 Align(
                   alignment: Alignment.centerLeft,
                   child: TextButton.icon(
