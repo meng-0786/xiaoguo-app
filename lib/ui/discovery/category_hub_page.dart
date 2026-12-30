@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
@@ -55,6 +57,8 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
   double _heroDrag = 0;
   List<_HeroSlide> _hero = const [];
   int _heroIndex = 0;
+  bool? _heroLandscape;
+  bool _heroDetectTried = false;
 
   @override
   void initState() {
@@ -176,6 +180,33 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
       _hero = next;
       if (_heroIndex >= next.length) _heroIndex = 0;
     });
+    if (next.isNotEmpty && !_heroDetectTried) {
+      _heroDetectTried = true;
+      unawaited(_detectHeroOrientation(next.first.drama));
+    }
+  }
+
+  /// 自适应：读取第一张轮播封面的真实宽高，宽>高用横版卡，高>宽用竖版卡。
+  /// 读不到时退回该源自己的封面横竖设置（coverLandscapeFor）。
+  Future<void> _detectHeroOrientation(Drama drama) async {
+    try {
+      final asset = await widget.repository.cover(drama);
+      var bytes = asset.bytes;
+      if (bytes == null) {
+        final assetPath = asset.path;
+        if (assetPath == null) return;
+        bytes = await File(assetPath).readAsBytes();
+      }
+      final codec = await ui.instantiateImageCodec(bytes, targetWidth: 96);
+      final frame = await codec.getNextFrame();
+      final landscape = frame.image.width > frame.image.height;
+      frame.image.dispose();
+      codec.dispose();
+      if (!mounted) return;
+      setState(() => _heroLandscape = landscape);
+    } catch (_) {
+      // 没有封面（或测试替身）时保持 fallback。
+    }
   }
 
   Future<void> _switchSource() async {
@@ -188,6 +219,8 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
       _categories = null;
       _hero = const [];
       _heroIndex = 0;
+      _heroLandscape = null;
+      _heroDetectTried = false;
       _previews.clear();
       _previewFailed.clear();
       _previewRetried.clear();
@@ -507,7 +540,8 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
 
   Widget _heroCarousel(BuildContext context) => ValueListenableBuilder<bool>(
     valueListenable: coverLandscapeFor(widget.source.id),
-    builder: (context, landscape, _) => _heroCarouselFor(context, landscape),
+    builder: (context, setting, _) =>
+        _heroCarouselFor(context, _heroLandscape ?? setting),
   );
 
   Widget _heroCarouselFor(BuildContext context, bool landscape) {
