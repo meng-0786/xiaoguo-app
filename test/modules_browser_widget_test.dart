@@ -285,45 +285,36 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('module-filter-all')));
     await tester.pump();
 
-    // 手机端为分组单列卡：限制级默认收起，分组“…”可展开/收起。
+    // 手机端为分组单列卡：限制级默认收起。
+    // 限制级分组默认收起；组头不再有“…”菜单（一键检测 / 多选整理已移到顶部）。
     expect(
-      find.byKey(const ValueKey('module-group-header-__restricted__')),
-      findsOneWidget,
-    );
-    expect(find.byKey(const ValueKey('module-card-gamma')), findsNothing);
-    expect(find.byKey(const ValueKey('module-card-beta')), findsOneWidget);
-    await tester.tap(
       find.byKey(const ValueKey('module-group-more-__restricted__')),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('展开本组'), findsOneWidget);
-    expect(find.text('一键检测'), findsOneWidget);
-    expect(find.widgetWithText(OutlinedButton, '一键检测'), findsOneWidget);
-    expect(find.text('测速全部站源'), findsNothing);
-    expect(find.text('多选整理全部模块'), findsOneWidget);
-    expect(find.text('批量导出模块'), findsNothing);
-    expect(
-      find.byKey(const ValueKey('module-group-batch-export')),
       findsNothing,
     );
-    expect(find.text('测速本组站源'), findsNothing);
-    expect(find.text('整理本组站源'), findsNothing);
-    expect(find.byKey(const ValueKey('module-group-organize')), findsNothing);
-    await tester.tap(find.text('展开本组'));
+    expect(
+      find.byKey(const ValueKey('module-group-more-__normal__')),
+      findsNothing,
+    );
+    expect(find.byKey(const ValueKey('modules-import-button')), findsOneWidget);
+    expect(find.byKey(const ValueKey('modules-batch-button')), findsOneWidget);
+    expect(find.byKey(const ValueKey('modules-groups-button')), findsOneWidget);
+    expect(find.byKey(const ValueKey('modules-organize-top')), findsOneWidget);
+    expect(find.byKey(const ValueKey('modules-check-all')), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, '一键检测'), findsOneWidget);
+    expect(find.text('多选整理全部模块'), findsOneWidget);
+    expect(find.text('测速全部站源'), findsNothing);
+    await tester.tap(
+      find.byKey(const ValueKey('module-group-header-__restricted__')),
+    );
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('module-card-gamma')), findsOneWidget);
 
-    // 限制级“…”是唯一全局控制入口：测速和整理都作用于全部已安装站源。
-    await tester.tap(
-      find.byKey(const ValueKey('module-group-more-__restricted__')),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('一键检测'));
+    // 顶部「一键检测」作用于全部已安装站源（普通 + 限制级）。
+    await tester.tap(find.byKey(const ValueKey('modules-check-all')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
     await tester.pump(const Duration(milliseconds: 250));
     expect(find.text('站源测速排行'), findsOneWidget);
-    // 从限制级菜单触发，但普通站源也一起测速。
     expect(repository.probes, containsAll(['hongguo', 'beta', 'gamma']));
     await tester.tap(find.byKey(const ValueKey('speed-rank-close')));
     await tester.pumpAndSettle();
@@ -335,20 +326,22 @@ void main() {
       startsWith('连接正常'),
     );
 
-    await tester.tap(
-      find.byKey(const ValueKey('module-group-more-__restricted__')),
+    // 顶部「多选整理全部模块」就是批量管理：全选 / 分组 / 卸载。
+    await tester.tap(find.byKey(const ValueKey('modules-organize-top')));
+    await tester.pumpAndSettle();
+    expect(find.text('选择要操作的站源'), findsOneWidget);
+    expect(find.text('批量管理'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('modules-organize-group')),
+      findsOneWidget,
     );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('多选整理全部模块'));
-    await tester.pumpAndSettle();
-    expect(find.text('选择要卸载的站源'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('modules-organize-select-all')));
     await tester.pump();
     expect(find.text('取消全选'), findsOneWidget);
     expect(find.text('卸载所选 (5)'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('modules-organize-done')));
     await tester.pumpAndSettle();
-    expect(find.text('选择要卸载的站源'), findsNothing);
+    expect(find.text('选择要操作的站源'), findsNothing);
     expect(find.byKey(const ValueKey('module-card-gamma')), findsOneWidget);
 
     // 更多菜单的“设置分组”可新建自定义分组并立即重新归组。
@@ -381,7 +374,19 @@ void main() {
     // 搜索右侧仍有排序按钮。
     expect(find.byKey(const ValueKey('modules-sort-button')), findsOneWidget);
 
-    // 三横点菜单：可置顶、账号管理或卸载；导出和“模块详情”已移除。
+    // 「测试 / 清理缓存 / 停用」都在卡片外面；清理缓存不用再进菜单。
+    expect(find.byKey(const ValueKey('module-toggle-beta')), findsOneWidget);
+    expect(find.byKey(const ValueKey('module-test-beta')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('module-clear-cache-beta')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('module-clear-cache-beta')));
+    await tester.pumpAndSettle();
+    expect(repository.clearedSources, contains('beta'));
+    expect(repository.moduleUpdates.latestSource, 'beta');
+
+    // 三横点菜单：账号管理 / 停用 / 清理缓存已挪走，导出和“模块详情”也已移除。
     await tester.tap(find.byKey(const ValueKey('module-more-beta')));
     await tester.pumpAndSettle();
     expect(find.text('置顶站源'), findsOneWidget);
@@ -390,15 +395,15 @@ void main() {
     expect(find.text('模块详情'), findsNothing);
     expect(find.byKey(const ValueKey('module-action-details')), findsNothing);
     expect(find.byKey(const ValueKey('module-action-update')), findsNothing);
-    expect(find.text('清理本站缓存'), findsOneWidget);
+    expect(find.text('清理本站缓存'), findsNothing);
+    expect(
+      find.byKey(const ValueKey('module-action-clear-cache')),
+      findsNothing,
+    );
+    expect(find.byKey(const ValueKey('module-action-toggle')), findsNothing);
+    expect(find.text('账号管理'), findsNothing);
+    expect(find.byKey(const ValueKey('module-action-account')), findsNothing);
     expect(find.text('卸载模块'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('module-action-clear-cache')));
-    await tester.pumpAndSettle();
-    expect(repository.clearedSources, contains('beta'));
-    expect(repository.moduleUpdates.latestSource, 'beta');
-    await tester.tap(find.byKey(const ValueKey('module-more-beta')));
-    await tester.pumpAndSettle();
-    expect(find.text('置顶站源'), findsOneWidget);
     await tester.tap(find.text('置顶站源'));
     await tester.pumpAndSettle();
     expect(store.sourceOrder.first, 'beta');
@@ -426,13 +431,17 @@ void main() {
     await tester.tap(find.text('已安装').first);
     await tester.pumpAndSettle();
 
-    // 手动导入页：本地 ZIP、多源 ZIP、下载地址、局域网四个入口清晰可辨。
+    // 手动页改成 HGhubX 导入视频源面板：四宫格 + 分组 + 文本框 + 导入 / 取消。
     await tester.tap(find.text('手动'));
     await tester.pumpAndSettle();
-    expect(find.text('选择本地文件（.zip）'), findsOneWidget);
-    expect(find.text('导入多源 ZIP'), findsOneWidget);
-    expect(find.text('输入下载地址'), findsOneWidget);
-    expect(find.text('局域网传输安装'), findsOneWidget);
+    expect(find.text('导入视频源'), findsOneWidget);
+    expect(find.text('局域网互传'), findsOneWidget);
+    expect(find.text('扫码'), findsOneWidget);
+    expect(find.text('粘贴'), findsOneWidget);
+    expect(find.text('文件'), findsOneWidget);
+    expect(find.byKey(const ValueKey('import-text-field')), findsOneWidget);
+    expect(find.byKey(const ValueKey('import-group-picker')), findsOneWidget);
+    expect(find.byKey(const ValueKey('import-submit')), findsOneWidget);
   });
 
   testWidgets('在线仓库每次进入自动刷新，下拉也能手动刷新', (tester) async {
@@ -661,5 +670,143 @@ void main() {
     expect(find.text('登录态：已登录（测试用户）'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('module-verify-close')));
     await tester.pumpAndSettle();
+  });
+  testWidgets('管理分组可重命名 / 删除；批量管理可给所选站源批量分组', (tester) async {
+    tester.view.physicalSize = const Size(500, 1800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SourceSite.install(const [
+      SourceSite('alpha', '阿尔法站源', ''),
+      SourceSite('beta', '贝塔站源', ''),
+    ]);
+    restrictedEnabled.value = true;
+    addTearDown(() => restrictedEnabled.value = false);
+    final repository = _ModulesRepository(const [
+      SourceModule(id: 'alpha', name: '阿尔法站源', version: '1.0.0'),
+      SourceModule(id: 'beta', name: '贝塔站源', version: '1.0.0'),
+    ]);
+    final store = await openStore();
+    await store.setModuleGroupOverride('alpha', '影迷');
+    await store.setModuleGroupOverride('beta', '影迷');
+    await tester.pumpWidget(
+      AppScope(
+        repository: repository,
+        formFactor: FormFactor.phone,
+        child: MaterialApp(home: ModulesPage(store: store)),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    await tester.tap(find.byKey(const ValueKey('modules-groups-button')));
+    await tester.pumpAndSettle();
+    expect(find.text('影迷'), findsWidgets);
+    await tester.tap(find.byKey(const ValueKey('group-rename-影迷')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, '电影组');
+    await tester.tap(find.byKey(const ValueKey('module-group-save')));
+    await tester.pumpAndSettle();
+    expect(store.moduleGroupOverrides.values.toSet(), {'电影组'});
+
+    await tester.tap(find.byKey(const ValueKey('group-delete-电影组')));
+    await tester.pumpAndSettle();
+    expect(find.text('删除分组「电影组」？'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('group-delete-confirm')));
+    await tester.pumpAndSettle();
+    expect(store.moduleGroupOverrides, isEmpty);
+    await tester.tap(find.byKey(const ValueKey('group-manager-close')));
+    await tester.pumpAndSettle();
+
+    // 批量管理：全选 → 分组 → 新建分组，应用到所选站源。
+    await tester.tap(find.byKey(const ValueKey('modules-batch-button')));
+    await tester.pumpAndSettle();
+    expect(find.text('选择要操作的站源'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('modules-organize-select-all')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('modules-organize-group')));
+    await tester.pumpAndSettle();
+    expect(find.text('批量设置分组'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('batch-group-new')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, '新收藏组');
+    await tester.tap(find.byKey(const ValueKey('module-group-save')));
+    await tester.pumpAndSettle();
+    expect(store.moduleGroupOverrides, {'alpha': '新收藏组', 'beta': '新收藏组'});
+  });
+
+  testWidgets('已安装页顶部「导入视频源」弹出四宫格导入面板', (tester) async {
+    tester.view.physicalSize = const Size(500, 1800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SourceSite.install(const [SourceSite('alpha', '阿尔法站源', '')]);
+    restrictedEnabled.value = true;
+    addTearDown(() => restrictedEnabled.value = false);
+    final repository = _ModulesRepository(const [
+      SourceModule(id: 'alpha', name: '阿尔法站源', version: '1.0.0'),
+    ]);
+    final store = await openStore();
+    await tester.pumpWidget(
+      AppScope(
+        repository: repository,
+        formFactor: FormFactor.phone,
+        child: MaterialApp(home: ModulesPage(store: store)),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    await tester.tap(find.byKey(const ValueKey('modules-import-button')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('import-text-field')), findsOneWidget);
+    expect(find.text('局域网互传'), findsOneWidget);
+    expect(find.text('扫码'), findsOneWidget);
+    expect(find.text('粘贴'), findsOneWidget);
+    expect(find.text('文件'), findsOneWidget);
+    expect(find.text('不指定'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('import-cancel')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('import-text-field')), findsNothing);
+  });
+  testWidgets('已安装页新顶部与卡片按钮在 390 宽手机不溢出', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SourceSite.install(const [
+      SourceSite('alpha', '阿尔法站源', ''),
+      SourceSite('beta', '贝塔站源', ''),
+      SourceSite('gamma', '伽马站源', ''),
+    ]);
+    restrictedEnabled.value = true;
+    addTearDown(() => restrictedEnabled.value = false);
+    final repository = _ModulesRepository(const [
+      SourceModule(id: 'alpha', name: '阿尔法站源', version: '1.0.0'),
+      SourceModule(id: 'beta', name: '贝塔站源', version: '1.0.0'),
+      SourceModule(id: 'gamma', name: '伽马站源', version: '1.0.0'),
+    ]);
+    final store = await openStore();
+    await tester.pumpWidget(
+      AppScope(
+        repository: repository,
+        formFactor: FormFactor.phone,
+        child: MaterialApp(home: ModulesPage(store: store)),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(tester.takeException(), isNull);
+    await tester.tap(
+      find.byKey(const ValueKey('module-group-header-__normal__')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('module-card-alpha')), findsOneWidget);
+    expect(find.byKey(const ValueKey('module-toggle-alpha')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('module-clear-cache-alpha')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
   });
 }

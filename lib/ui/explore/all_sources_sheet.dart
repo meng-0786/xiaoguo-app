@@ -17,6 +17,8 @@ Future<String?> showAllSourcesSheet(BuildContext anchor, LocalStore store) {
   final repository = AppScope.of(anchor).repository;
   return showModalBottomSheet<String>(
     context: anchor,
+    // 直接用根 Navigator 弹出：盖住底栏一直贴到屏幕底部，不在下方留一截空白。
+    useRootNavigator: true,
     useSafeArea: true,
     isScrollControlled: true,
     showDragHandle: true,
