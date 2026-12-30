@@ -25,6 +25,7 @@ class _ModulesRepository extends FakeRepository {
   final prepared = <String>[];
   final installedTokens = <String>[];
   final clearedSources = <String>[];
+  final failing = <String>{};
   int indexCalls = 0;
 
   @override
@@ -106,6 +107,9 @@ class _ModulesRepository extends FakeRepository {
     bool force = false,
   }) async {
     if (force) probes.add(source);
+    if (failing.contains(source)) {
+      throw StateError('连接被拒绝：$source');
+    }
     return CatalogPage([drama('probe', source: source)]);
   }
 }
@@ -309,21 +313,24 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('module-card-gamma')), findsOneWidget);
 
-    // 顶部「一键检测」作用于全部已安装站源（普通 + 限制级）。
+    // 顶部「一键检测」作用于全部已安装站源（普通 + 限制级），结果直接留在卡片上。
     await tester.tap(find.byKey(const ValueKey('modules-check-all')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 250));
-    await tester.pump(const Duration(milliseconds: 250));
-    expect(find.text('站源测速排行'), findsOneWidget);
-    expect(repository.probes, containsAll(['hongguo', 'beta', 'gamma']));
-    await tester.tap(find.byKey(const ValueKey('speed-rank-close')));
     await tester.pumpAndSettle();
+    expect(repository.probes, containsAll(['hongguo', 'beta', 'gamma']));
+    expect(find.text('站源测速排行'), findsNothing);
+    expect(find.byKey(const ValueKey('modules-check-summary')), findsOneWidget);
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('modules-check-summary')))
+          .data,
+      '已检测 5/5 · 通过 5 · 未通过 0',
+    );
     expect(find.byKey(const ValueKey('module-health-beta')), findsOneWidget);
     expect(
       tester
           .widget<Text>(find.byKey(const ValueKey('module-health-beta')))
           .data,
-      startsWith('连接正常'),
+      startsWith('测试通过 · '),
     );
 
     // 顶部「多选整理全部模块」就是批量管理：全选 / 分组 / 卸载。
@@ -428,20 +435,14 @@ void main() {
     expect(find.text('禁漫天堂'), findsNothing);
     expect(find.text('Hanime1'), findsNothing);
     // 回到已安装继续后面的手动导入断言。
-    await tester.tap(find.text('已安装').first);
+    await tester.tap(
+      find.descendant(of: find.byType(TabBar), matching: find.text('已安装')),
+    );
     await tester.pumpAndSettle();
 
-    // 手动页改成 HGhubX 导入视频源面板：四宫格 + 分组 + 文本框 + 导入 / 取消。
-    await tester.tap(find.text('手动'));
-    await tester.pumpAndSettle();
-    expect(find.text('导入视频源'), findsOneWidget);
-    expect(find.text('局域网互传'), findsOneWidget);
-    expect(find.text('扫码'), findsOneWidget);
-    expect(find.text('粘贴'), findsOneWidget);
-    expect(find.text('文件'), findsOneWidget);
-    expect(find.byKey(const ValueKey('import-text-field')), findsOneWidget);
-    expect(find.byKey(const ValueKey('import-group-picker')), findsOneWidget);
-    expect(find.byKey(const ValueKey('import-submit')), findsOneWidget);
+    // 「手动」页签和它的板块已删；导入入口只剩已安装页顶部的「导入视频源」弹窗。
+    expect(find.text('手动'), findsNothing);
+    expect(find.byKey(const ValueKey('modules-import-button')), findsOneWidget);
   });
 
   testWidgets('在线仓库每次进入自动刷新，下拉也能手动刷新', (tester) async {
@@ -702,6 +703,14 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('modules-groups-button')));
     await tester.pumpAndSettle();
     expect(find.text('影迷'), findsWidgets);
+    // 管理分组可以向 X 那样先建一个空分组。
+    await tester.tap(find.byKey(const ValueKey('group-new-button')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, '空组');
+    await tester.tap(find.byKey(const ValueKey('module-group-save')));
+    await tester.pumpAndSettle();
+    expect(store.moduleGroupNames, contains('空组'));
+    expect(find.text('空组'), findsWidgets);
     await tester.tap(find.byKey(const ValueKey('group-rename-影迷')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, '电影组');
@@ -808,5 +817,143 @@ void main() {
       findsOneWidget,
     );
     expect(tester.takeException(), isNull);
+  });
+  testWidgets('筛选视频源：按自定义分组过滤已安装站源', (tester) async {
+    tester.view.physicalSize = const Size(500, 1800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SourceSite.install(const [
+      SourceSite('alpha', '阿尔法站源', ''),
+      SourceSite('beta', '贝塔站源', ''),
+    ]);
+    restrictedEnabled.value = true;
+    addTearDown(() => restrictedEnabled.value = false);
+    final repository = _ModulesRepository(const [
+      SourceModule(id: 'alpha', name: '阿尔法站源', version: '1.0.0'),
+      SourceModule(id: 'beta', name: '贝塔站源', version: '1.0.0'),
+    ]);
+    final store = await openStore();
+    await store.setModuleGroupNames(['学习组']);
+    await store.setModuleGroupOverride('alpha', '学习组');
+    await tester.pumpWidget(
+      AppScope(
+        repository: repository,
+        formFactor: FormFactor.phone,
+        child: MaterialApp(home: ModulesPage(store: store)),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(
+      find.byKey(const ValueKey('module-group-header-__normal__')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('module-card-beta')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('modules-filter-button')));
+    await tester.pumpAndSettle();
+    expect(find.text('筛选视频源'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('source-filter-check-failed')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('source-filter-group-学习组')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('module-card-alpha')), findsOneWidget);
+    expect(find.byKey(const ValueKey('module-card-beta')), findsNothing);
+
+    // 选回「全部」恢复原来的列表。
+    await tester.tap(find.byKey(const ValueKey('modules-filter-button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('source-filter-all')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('module-card-alpha')), findsOneWidget);
+    expect(find.byKey(const ValueKey('module-card-beta')), findsOneWidget);
+  });
+
+  testWidgets('一键检测结果显示在卡片上：未通过可重试、清理需确认且只卸未通过', (tester) async {
+    tester.view.physicalSize = const Size(500, 1800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SourceSite.install(const [
+      SourceSite('alpha', '阿尔法站源', ''),
+      SourceSite('beta', '贝塔站源', ''),
+    ]);
+    restrictedEnabled.value = true;
+    addTearDown(() => restrictedEnabled.value = false);
+    final repository = _ModulesRepository(const [
+      SourceModule(id: 'alpha', name: '阿尔法站源', version: '1.0.0'),
+      SourceModule(id: 'beta', name: '贝塔站源', version: '1.0.0'),
+    ]);
+    repository.failing.add('beta');
+    final store = await openStore();
+    await tester.pumpWidget(
+      AppScope(
+        repository: repository,
+        formFactor: FormFactor.phone,
+        child: MaterialApp(home: ModulesPage(store: store)),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(
+      find.byKey(const ValueKey('module-group-header-__normal__')),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('modules-check-all')));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('modules-check-summary')))
+          .data,
+      '已检测 2/2 · 通过 1 · 未通过 1',
+    );
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('module-health-beta')))
+          .data,
+      startsWith('测试未通过 · '),
+    );
+    expect(
+      find.byKey(const ValueKey('module-health-error-beta')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('modules-retry-failed')), findsOneWidget);
+    expect(find.byKey(const ValueKey('modules-clean-failed')), findsOneWidget);
+
+    // 重试只重测未通过的，结果回到卡片。
+    repository.failing.clear();
+    await tester.tap(find.byKey(const ValueKey('modules-retry-failed')));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('modules-check-summary')))
+          .data,
+      '已检测 2/2 · 通过 2 · 未通过 0',
+    );
+    expect(find.byKey(const ValueKey('modules-clean-failed')), findsNothing);
+
+    // 再次检测让 beta 未通过，然后清理未通过（要确认，只卸 beta）。
+    repository.failing.add('beta');
+    await tester.tap(find.byKey(const ValueKey('modules-check-all')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('modules-clean-failed')));
+    await tester.pumpAndSettle();
+    expect(find.text('清理未通过的 1 个站源？'), findsOneWidget);
+    expect(repository.removed, isEmpty);
+    await tester.tap(find.byKey(const ValueKey('modules-clean-confirm')));
+    await tester.pumpAndSettle();
+    expect(repository.removed, ['beta']);
+    expect(find.byKey(const ValueKey('module-card-beta')), findsNothing);
+    expect(find.byKey(const ValueKey('module-card-alpha')), findsOneWidget);
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('modules-check-summary')))
+          .data,
+      '已检测 1/1 · 通过 1 · 未通过 0',
+    );
   });
 }

@@ -140,4 +140,44 @@ void main() {
     expect(find.byKey(const ValueKey('all-source-s0')), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('切换视频源支持按自定义分组筛选', (tester) async {
+    SourceSite.install(const [
+      SourceSite('a', '甲源', ''),
+      SourceSite('b', '乙源', ''),
+    ]);
+    final store = await openStore();
+    await store.setSource('a');
+    await store.setModuleGroupOverride('b', '我的组');
+    await tester.pumpWidget(
+      AppScope(
+        repository: _SourcesRepository(),
+        formFactor: FormFactor.phone,
+        child: MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => Center(
+                child: FilledButton(
+                  onPressed: () => pickSource(context, store),
+                  child: const Text('打开站源'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('打开站源'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('all-sources-group-all')), findsOneWidget);
+    expect(find.byKey(const ValueKey('all-sources-group-我的组')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('all-sources-group-我的组')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('all-source-b')), findsOneWidget);
+    expect(find.byKey(const ValueKey('all-source-a')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('all-sources-group-all')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('all-source-a')), findsOneWidget);
+    expect(find.byKey(const ValueKey('all-source-b')), findsOneWidget);
+  });
 }

@@ -8,10 +8,14 @@ class SourceCheckResult {
     required this.ok,
     required this.elapsed,
     this.error = '',
+    this.count = 0,
+    this.checkedAt,
   });
   final bool ok;
   final int elapsed;
   final String error;
+  final int count;
+  final DateTime? checkedAt;
 }
 
 Future<SourceCheckResult> probeSource(
@@ -20,16 +24,22 @@ Future<SourceCheckResult> probeSource(
 ) async {
   final watch = Stopwatch()..start();
   try {
-    // 走测速专用轻量请求；原生实现只刷新分类，不拉整页目录，超时也更宽。
-    await repository.probeSource(source.id);
+    // 拉一页目录：既刷新分类 / 目录缓存，也拿到「N 条」结果（X 卡片上那种统计）。
+    final page = await repository.catalog(source.id, force: true);
     watch.stop();
-    return SourceCheckResult(ok: true, elapsed: watch.elapsedMilliseconds);
+    return SourceCheckResult(
+      ok: true,
+      elapsed: watch.elapsedMilliseconds,
+      count: page.items.length,
+      checkedAt: DateTime.now(),
+    );
   } catch (error) {
     watch.stop();
     return SourceCheckResult(
       ok: false,
       elapsed: watch.elapsedMilliseconds,
       error: '$error',
+      checkedAt: DateTime.now(),
     );
   }
 }

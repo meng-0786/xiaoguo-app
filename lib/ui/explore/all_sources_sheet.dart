@@ -46,6 +46,7 @@ class _AllSourcesSheetState extends State<_AllSourcesSheet> {
   final Map<String, String> _versions = {};
   final TextEditingController _search = TextEditingController();
   String _query = '';
+  String _group = '';
 
   @override
   void initState() {
@@ -92,11 +93,19 @@ class _AllSourcesSheetState extends State<_AllSourcesSheet> {
       for (final source in widget.store.sources)
         if (!widget.store.isSourceArchived(source.id)) source,
     ];
-    final query = _query.trim().toLowerCase();
-    final sources = query.isEmpty
+    final groupNames = widget.store.moduleGroupNames;
+    final grouped = _group.isEmpty
         ? all
         : [
             for (final source in all)
+              if (widget.store.moduleGroupOverrides[source.id] == _group)
+                source,
+          ];
+    final query = _query.trim().toLowerCase();
+    final sources = query.isEmpty
+        ? grouped
+        : [
+            for (final source in grouped)
               if (widget.store
                       .sourceLabel(source.id)
                       .toLowerCase()
@@ -147,6 +156,34 @@ class _AllSourcesSheetState extends State<_AllSourcesSheet> {
                   hint: tr('搜索站源…'),
                   controller: _search,
                   onChanged: (value) => setState(() => _query = value),
+                ),
+              ),
+            if (groupNames.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      HubPill(
+                        key: const ValueKey('all-sources-group-all'),
+                        label: tr('全部'),
+                        selected: _group.isEmpty,
+                        fontSize: 12,
+                        onTap: () => setState(() => _group = ''),
+                      ),
+                      for (final name in groupNames) ...[
+                        const SizedBox(width: 6),
+                        HubPill(
+                          key: ValueKey('all-sources-group-$name'),
+                          label: name,
+                          selected: _group == name,
+                          fontSize: 12,
+                          onTap: () => setState(() => _group = name),
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
               ),
             if (all.isEmpty)

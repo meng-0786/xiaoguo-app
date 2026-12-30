@@ -699,6 +699,37 @@ class LocalStore extends ChangeNotifier {
     });
   }
 
+  /// 自定义分组名（可包含还没有站源的组；也会并入站源 override 里出现的组名）。
+  List<String> get moduleGroupNames {
+    final names = <String>{
+      for (final name in _list(_settings['moduleGroupNames']))
+        if (name is String && name.trim().isNotEmpty) name.trim(),
+      ...moduleGroupOverrides.values,
+    }.toList()..sort();
+    return List.unmodifiable(names);
+  }
+
+  Future<void> setModuleGroupNames(List<String> names) {
+    final cleaned = <String>[];
+    for (final raw in names) {
+      final name = raw.trim();
+      if (name.isEmpty || cleaned.contains(name)) continue;
+      if (name.length > 24) {
+        return Future.error(StateError(tr('分组名最多 24 个字')));
+      }
+      cleaned.add(name);
+    }
+    if (cleaned.length > 50) {
+      return Future.error(StateError(tr('分组最多 50 个')));
+    }
+    final epoch = _epoch;
+    return _queue(() async {
+      _requireAdmin();
+      if (epoch != _epoch) throw StateError(tr('当前用户已变更，请重试'));
+      await _saveSettings({..._settings, 'moduleGroupNames': cleaned});
+    });
+  }
+
   /// 本机给站源起的备注名（不影响模块名、不改模块文件）。空 = 用原名。
   Map<String, String> get sourceRemarks => {
     for (final MapEntry(:key, :value) in _map(

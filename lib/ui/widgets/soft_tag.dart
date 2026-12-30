@@ -12,6 +12,7 @@ class SoftTag extends StatelessWidget {
     this.icon,
     this.padding = 14,
     this.fontSize = 14,
+    this.radius = 12,
   });
   final String label;
   final bool selected;
@@ -19,12 +20,13 @@ class SoftTag extends StatelessWidget {
   final IconData? icon;
   final double padding;
   final double fontSize;
+  final double radius;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(radius),
       side: BorderSide(
         color: selected ? Colors.transparent : colors.outlineVariant,
       ),
@@ -33,7 +35,7 @@ class SoftTag extends StatelessWidget {
       button: true,
       selected: selected,
       child: FocusRing(
-        radius: 12,
+        radius: radius,
         child: Material(
           color: selected
               ? colors.secondaryContainer

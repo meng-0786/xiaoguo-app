@@ -36,7 +36,6 @@ import '../widgets/notice_bar.dart';
 import '../widgets/page_header.dart';
 import '../widgets/pull_refresh.dart';
 import '../widgets/search_field.dart';
-import '../widgets/source_speed_sheet.dart';
 import '../widgets/soft_tag.dart';
 import '../theme/app_theme.dart';
 import '../sections/section_switcher.dart';
@@ -91,7 +90,7 @@ List<SourceModule> _arranged(List<SourceModule> modules, List<String> order) {
   return [for (final id in order) ?byId.remove(id), ...byId.values];
 }
 
-List<String> get _tabLabels => [tr('已安装'), tr('在线仓库'), tr('内置'), tr('手动')];
+List<String> get _tabLabels => [tr('已安装'), tr('在线仓库'), tr('内置')];
 
 class _ModulesPageState extends State<ModulesPage>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
@@ -137,6 +136,7 @@ class _ModulesPageState extends State<ModulesPage>
   final _moduleSearch = TextEditingController();
   ModuleFilter _moduleFilter = ModuleFilter.all;
   bool _showArchived = false;
+  String _sourceFilter = '';
   bool _sorting = false;
   bool _organizing = false;
   List<SourceModule>? _organizePool;
@@ -1060,20 +1060,83 @@ class _ModulesPageState extends State<ModulesPage>
       _checks.clear();
     });
     try {
-      await showSourceSpeedRanking(
-        context,
-        sources: sources,
-        repository: _repository,
-        store: _store,
-        onChanged: (checks) {
-          if (mounted) setState(() => _checks.addAll(checks));
-        },
-      );
-      // 检测面板里可能「清理未通过」卸掉了站源，回来后刷新已安装列表。
-      if (mounted) unawaited(_refresh(force: true));
+      await _runProbeWorkers(sources);
     } finally {
       if (mounted) setState(() => _speedChecking = false);
     }
+  }
+
+  Future<void> _runProbeWorkers(List<SourceSite> sources) async {
+    var next = 0;
+    Future<void> worker() async {
+      while (next < sources.length) {
+        final source = sources[next++];
+        final result = await probeSource(_repository, source);
+        if (!mounted) return;
+        setState(() => _checks[source.id] = result);
+      }
+    }
+
+    await Future.wait([
+      for (var i = 0; i < sources.length && i < 8; i++) worker(),
+    ]);
+  }
+
+  Future<void> _retryFailedChecks(List<SourceModule> allModules) async {
+    if (_speedChecking) return;
+    final sources = [
+      for (final module in allModules)
+        if (_checks[module.id]?.ok == false &&
+            SourceSite.isAvailable(module.id))
+          SourceSite.byId(module.id),
+    ];
+    if (sources.isEmpty) return;
+    setState(() {
+      _speedChecking = true;
+      for (final source in sources) {
+        _checks.remove(source.id);
+      }
+    });
+    try {
+      await _runProbeWorkers(sources);
+    } finally {
+      if (mounted) setState(() => _speedChecking = false);
+    }
+  }
+
+  Future<void> _cleanFailedChecks(List<SourceModule> allModules) async {
+    if (_speedChecking || _busy) return;
+    final failed = [
+      for (final module in allModules)
+        if (_checks[module.id]?.ok == false) module,
+    ];
+    if (failed.isEmpty) return;
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(tr('清理未通过的 {0} 个站源？', [failed.length])),
+        content: Text(tr('只移除未通过的站源；已通过的、其它站源和追剧 / 观看记录 / 已下载内容都会保留。')),
+        actions: [
+          TextButton(
+            autofocus: true,
+            onPressed: () => Navigator.pop(dialog, false),
+            child: Text(tr('取消')),
+          ),
+          FilledButton(
+            key: const ValueKey('modules-clean-confirm'),
+            onPressed: () => Navigator.pop(dialog, true),
+            child: Text(tr('清理未通过')),
+          ),
+        ],
+      ),
+    );
+    if (accepted != true || !mounted) return;
+    await _run(() async {
+      for (final module in failed) {
+        await _repository.uninstallModule(module.id);
+        if (mounted) setState(() => _checks.remove(module.id));
+      }
+    });
   }
 
   Future<void> _editRemark(SourceModule module) async {
@@ -1205,8 +1268,7 @@ class _ModulesPageState extends State<ModulesPage>
   }
 
   List<String> get _customGroupNames {
-    final names = {..._store.moduleGroupOverrides.values}.toList()..sort();
-    return names;
+    return _store.moduleGroupNames;
   }
 
   Future<void> _openGroupManager() async {
@@ -1437,6 +1499,236 @@ class _ModulesPageState extends State<ModulesPage>
 
   /// 已安装页顶部：HGhubX 视频源页的头一行（已安装 / 导入视频源 / 批量管理）、
   /// 第二行工具（管理分组 / 多选整理全部模块）和整条「一键检测」。
+  String get _sourceFilterLabel {
+    final filter = _sourceFilter;
+    if (filter.isEmpty) return tr('全部');
+    if (filter == 'ungrouped') return tr('未分组');
+    if (filter == 'check_failed') return tr('检测未通过');
+    if (filter == 'check_passed') return tr('检测通过');
+    if (filter.startsWith('group:')) return filter.substring(6);
+    return tr('全部');
+  }
+
+  bool _sourceFilterMatches(SourceModule module) {
+    final filter = _sourceFilter;
+    if (filter.isEmpty) return true;
+    if (filter == 'ungrouped') {
+      return _store.moduleGroupOverrides[module.id] == null;
+    }
+    if (filter == 'check_failed') {
+      final check = _checks[module.id];
+      return check != null && !check.ok;
+    }
+    if (filter == 'check_passed') {
+      final check = _checks[module.id];
+      return check != null && check.ok;
+    }
+    if (filter.startsWith('group:')) {
+      return _store.moduleGroupOverrides[module.id] == filter.substring(6);
+    }
+    return true;
+  }
+
+  Future<void> _openSourceFilter(List<SourceModule> allModules) async {
+    final groups = _store.moduleGroupNames;
+    final selected = _sourceFilter;
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      builder: (sheet) {
+        final colors = Theme.of(sheet).colorScheme;
+        Widget section(String label) => Padding(
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 4),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+        );
+        Widget option(String value, String label, {Key? key}) => Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 1),
+          child: Material(
+            color: selected == value
+                ? colors.primaryContainer.withValues(alpha: 0.55)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(999),
+            child: ListTile(
+              key: key,
+              shape: const StadiumBorder(),
+              dense: true,
+              title: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: selected == value
+                      ? FontWeight.w700
+                      : FontWeight.w500,
+                ),
+              ),
+              trailing: selected == value
+                  ? Icon(Icons.check_rounded, color: colors.primary)
+                  : null,
+              onTap: () => Navigator.pop(sheet, value),
+            ),
+          ),
+        );
+        return SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 12, 6),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          tr('筛选视频源'),
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        key: const ValueKey('source-filter-close'),
+                        onPressed: () => Navigator.pop(sheet),
+                        icon: const Icon(Icons.close_rounded),
+                      ),
+                    ],
+                  ),
+                ),
+                Divider(height: 1, color: colors.outlineVariant),
+                const SizedBox(height: 4),
+                option('', tr('全部'), key: const ValueKey('source-filter-all')),
+                option(
+                  'ungrouped',
+                  tr('未分组'),
+                  key: const ValueKey('source-filter-ungrouped'),
+                ),
+                option(
+                  'archived',
+                  tr('已归档'),
+                  key: const ValueKey('source-filter-archived'),
+                ),
+                section(tr('检测状态')),
+                option(
+                  'check_failed',
+                  tr('检测未通过'),
+                  key: const ValueKey('source-filter-check-failed'),
+                ),
+                option(
+                  'check_passed',
+                  tr('检测通过'),
+                  key: const ValueKey('source-filter-check-passed'),
+                ),
+                section(tr('自定义分组')),
+                if (groups.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 2, 20, 6),
+                    child: Text(
+                      tr('还没有分组'),
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  )
+                else
+                  for (final group in groups)
+                    option(
+                      'group:$group',
+                      group,
+                      key: ValueKey('source-filter-group-$group'),
+                    ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    if (choice == null || !mounted) return;
+    setState(() {
+      if (choice == 'archived') {
+        _showArchived = true;
+        _sourceFilter = '';
+      } else {
+        _showArchived = false;
+        _sourceFilter = choice;
+      }
+      _moduleFilter = ModuleFilter.all;
+      _selectedForRemoval.clear();
+      if (_showArchived) {
+        _collapsedGroups.clear();
+      }
+    });
+  }
+
+  Widget _checkSummary(List<SourceModule> allModules) {
+    final colors = Theme.of(context).colorScheme;
+    final checked = [
+      for (final module in allModules)
+        if (_checks.containsKey(module.id)) module,
+    ];
+    final passed = checked
+        .where((module) => _checks[module.id]?.ok == true)
+        .length;
+    final failed = checked.length - passed;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          tr('已检测 {0}/{1} · 通过 {2} · 未通过 {3}', [
+            checked.length,
+            allModules.length,
+            passed,
+            failed,
+          ]),
+          key: const ValueKey('modules-check-summary'),
+          style: TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w600,
+            color: colors.onSurfaceVariant,
+          ),
+        ),
+        if (failed > 0 && !_speedChecking)
+          Row(
+            children: [
+              TextButton(
+                key: const ValueKey('modules-retry-failed'),
+                onPressed: () => _retryFailedChecks(allModules),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  minimumSize: const Size(0, 34),
+                ),
+                child: Text(tr('重试未通过')),
+              ),
+              TextButton(
+                key: const ValueKey('modules-clean-failed'),
+                onPressed: () => _cleanFailedChecks(allModules),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  minimumSize: const Size(0, 34),
+                  foregroundColor: colors.error,
+                ),
+                child: Text(tr('清理未通过 ({0})', [failed])),
+              ),
+            ],
+          ),
+      ],
+    );
+  }
+
+  /// 已安装页顶部：HGhubX 视频源页的头一行（已安装 / 导入视频源 / 批量管理）、
+  /// 工具行（筛选 / 管理分组 / 多选整理全部模块）和整条「一键检测」。
   Widget _installedHeaderActions(List<SourceModule> allModules) {
     final colors = Theme.of(context).colorScheme;
     final admin = _store.profile.admin && !_store.locked;
@@ -1450,6 +1742,7 @@ class _ModulesPageState extends State<ModulesPage>
           foregroundColor: colors.onSurface,
           disabledForegroundColor: colors.onSurfaceVariant,
           textStyle: TextStyle(fontSize: fontSize, fontWeight: FontWeight.w600),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1474,6 +1767,7 @@ class _ModulesPageState extends State<ModulesPage>
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 shape: const StadiumBorder(),
                 textStyle: pillText,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
               child: Text(tr('导入视频源')),
             ),
@@ -1488,38 +1782,68 @@ class _ModulesPageState extends State<ModulesPage>
                 side: BorderSide(color: colors.outlineVariant),
                 foregroundColor: colors.onSurface,
                 textStyle: pillText,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
               child: Text(tr('批量管理')),
             ),
           ],
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         Row(
           children: [
             Expanded(
+              flex: 4,
+              child: OutlinedButton(
+                key: const ValueKey('modules-filter-button'),
+                onPressed: _busy ? null : () => _openSourceFilter(allModules),
+                style: toolStyle(height: 40, fontSize: 12.5),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        _sourceFilterLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    const Icon(Icons.expand_more_rounded, size: 18),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              flex: 3,
               child: OutlinedButton(
                 key: const ValueKey('modules-groups-button'),
                 onPressed: _busy ? null : _openGroupManager,
-                style: toolStyle(),
-                child: Text(tr('管理分组')),
+                style: toolStyle(height: 40, fontSize: 12.5),
+                child: Text(tr('管理分组'), maxLines: 1),
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 6),
             Expanded(
+              flex: 4,
               child: OutlinedButton(
                 key: const ValueKey('modules-organize-top'),
                 onPressed: _busy || !admin ? null : _startOrganize,
-                style: toolStyle(height: 40, fontSize: 12.5),
-                child: Text(tr('多选整理全部模块')),
+                style: toolStyle(height: 40, fontSize: 11.5),
+                child: Text(
+                  tr('多选整理全部模块'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
             ),
           ],
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         OutlinedButton(
           key: const ValueKey('modules-check-all'),
           onPressed: _speedChecking ? null : () => _probeModules(allModules),
-          style: toolStyle(height: 44),
+          style: toolStyle(height: 40),
           child: _speedChecking
               ? const SizedBox.square(
                   dimension: 18,
@@ -1527,6 +1851,10 @@ class _ModulesPageState extends State<ModulesPage>
                 )
               : Text(tr('一键检测')),
         ),
+        if (_checks.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          _checkSummary(allModules),
+        ],
       ],
     );
   }
@@ -1591,7 +1919,7 @@ class _ModulesPageState extends State<ModulesPage>
   Future<void> _setModuleGroup(SourceModule module) async {
     if (!_store.profile.admin || _store.locked || _busy) return;
     final overrides = _store.moduleGroupOverrides;
-    final names = {...overrides.values}.toList()..sort();
+    final names = _store.moduleGroupNames;
     var choice = await showDialog<String>(
       context: context,
       builder: (dialog) => SimpleDialog(
@@ -2142,7 +2470,7 @@ class _ModulesPageState extends State<ModulesPage>
       key: ValueKey('module-group-header-$key'),
       color: colors.surfaceContainerHigh,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(22),
         side: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.5)),
       ),
       clipBehavior: Clip.antiAlias,
@@ -2298,6 +2626,7 @@ class _ModulesPageState extends State<ModulesPage>
                             _store.sourceRemark(module.id),
                             _moduleSearch.text,
                           ))) &&
+                  _sourceFilterMatches(module) &&
                   moduleMatchesFilter(
                     module,
                     _moduleFilter,
@@ -2310,10 +2639,7 @@ class _ModulesPageState extends State<ModulesPage>
       if (_error case final error?) _Note(error),
       if (_directUpdateWarning.isNotEmpty) _Note(_directUpdateWarning),
       if (allModules != null && allModules.isNotEmpty) ...[
-        if (listMode) ...[
-          _installedHeaderActions(allModules),
-          const SizedBox(height: 10),
-        ],
+        if (listMode) ...[_Spaced(6, _installedHeaderActions(allModules))],
         if (listMode)
           Row(
             children: [
@@ -2372,10 +2698,12 @@ class _ModulesPageState extends State<ModulesPage>
                     key: const ValueKey('module-filter-archived'),
                     padding: 8,
                     fontSize: 13,
+                    radius: 999,
                     label: tr('归档 ({0})', [archivedCount]),
                     selected: _showArchived,
                     onTap: () => setState(() {
                       _showArchived = !_showArchived;
+                      _sourceFilter = '';
                       _moduleFilter = ModuleFilter.all;
                       _sorting = false;
                       _organizing = false;
@@ -2394,6 +2722,7 @@ class _ModulesPageState extends State<ModulesPage>
                     key: ValueKey('module-filter-${filter.name}'),
                     padding: 8,
                     fontSize: 13,
+                    radius: 999,
                     label:
                         '${switch (filter) {
                           ModuleFilter.all => tr('全部'),
@@ -2899,17 +3228,6 @@ class _ModulesPageState extends State<ModulesPage>
     );
   }
 
-  /// 2026-12-30 晚：按 HGhubX 的导入视频源面板改掉旧的手动列表。
-  Widget _manualTab() => _list([
-    SourceImportPanel(
-      groups: _customGroupNames,
-      onImportText: _importFromText,
-      onPickFile: _importFileWithGroup,
-      onLan: _importLanWithGroup,
-    ),
-    _Note(tr('支持站源分享文本、小果模块 ZIP 直链和订阅索引地址；HGhubX 的 JSON 需先转换为小果模块 ZIP。')),
-  ]);
-
   // 刷新在在线仓库与内置出现：无底色同色图标，淡入缩放显隐并预留位置，
   // 切页签时不突然冒出来、也不挤动标题。
   Widget _refreshButton() => AnimatedSwitcher(
@@ -2995,7 +3313,6 @@ class _ModulesPageState extends State<ModulesPage>
             _installedTab(),
             _catalogTab(bundled: false),
             _catalogTab(bundled: true),
-            _manualTab(),
           ],
         ),
       ),
@@ -3006,7 +3323,7 @@ class _ModulesPageState extends State<ModulesPage>
     0 => _installedTab(),
     1 => _catalogTab(bundled: false),
     2 => _catalogTab(bundled: true),
-    _ => _manualTab(),
+    _ => _installedTab(),
   };
 
   void _select(int index) => _tabs.index = index;
@@ -3172,9 +3489,7 @@ class _ModulesPageState extends State<ModulesPage>
               actions: [
                 IconButton(
                   key: const ValueKey('module-manage-subscriptions'),
-                  onPressed: _tabs.index == 0 || _tabs.index == 3
-                      ? null
-                      : _manageSubscriptions,
+                  onPressed: _tabs.index == 0 ? null : _manageSubscriptions,
                   tooltip: tr('管理订阅源'),
                   icon: const Icon(Icons.rss_feed_rounded),
                 ),
@@ -3697,7 +4012,7 @@ class _InstalledListCard extends StatelessWidget {
             )
           : colors.surfaceContainer.withValues(alpha: capsuleAlpha),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(22),
         side: BorderSide(
           color: active
               ? colors.primary.withValues(alpha: 0.55)
@@ -3788,39 +4103,65 @@ class _InstalledListCard extends StatelessWidget {
                 ),
               ],
               if (status != null) ...[
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    Container(
-                      width: 7,
-                      height: 7,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: status.ok
-                            ? (status.elapsed > 1000
-                                  ? Colors.orange
-                                  : Colors.green)
-                            : colors.error,
-                      ),
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colors.surfaceContainerHighest.withValues(
+                      alpha: .55,
                     ),
-                    const SizedBox(width: 5),
-                    Expanded(
-                      child: Text(
-                        status.ok
-                            ? '${sourceHealthLabel(status)} · ${status.elapsed} ms'
-                            : sourceHealthLabel(status),
-                        key: ValueKey('module-health-${module.id}'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: status.ok
-                              ? colors.onSurfaceVariant
-                              : colors.error,
-                          fontWeight: FontWeight.w600,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              status.ok
+                                  ? '测试通过 · ${status.elapsed}ms${status.count > 0 ? ' · ${status.count}条' : ''}'
+                                  : '测试未通过 · ${status.elapsed}ms',
+                              key: ValueKey('module-health-${module.id}'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: status.ok
+                                    ? colors.primary
+                                    : colors.error,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          if (status.checkedAt != null) ...[
+                            const SizedBox(width: 8),
+                            Text(
+                              _checkTimeText(status.checkedAt!),
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                      if (!status.ok && status.error.trim().isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Text(
+                            status.error.trim(),
+                            key: ValueKey('module-health-error-${module.id}'),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.error,
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ],
               const SizedBox(height: 8),
@@ -3869,6 +4210,13 @@ class _InstalledListCard extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  String _checkTimeText(DateTime time) {
+    final local = time.toLocal();
+    String two(int value) => value.toString().padLeft(2, '0');
+    return '${local.year}/${two(local.month)}/${two(local.day)} '
+        '${two(local.hour)}:${two(local.minute)}:${two(local.second)}';
   }
 
   Widget _miniBadge(BuildContext context, String text) {
@@ -5159,6 +5507,38 @@ class _GroupManagerSheet extends StatefulWidget {
 class _GroupManagerSheetState extends State<_GroupManagerSheet> {
   bool _busy = false;
 
+  void _snack(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.maybeOf(
+      context,
+    )?.showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _create() async {
+    if (_busy) return;
+    final typed = await showDialog<String>(
+      context: context,
+      builder: (_) => const _GroupNameDialog(initial: ''),
+    );
+    if (typed == null || !mounted) return;
+    final name = typed.trim();
+    if (name.isEmpty) return;
+    final names = widget.store.moduleGroupNames;
+    if (names.contains(name)) {
+      _snack(tr('已经有叫这个名字的分组了'));
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      await widget.store.setModuleGroupNames([...names, name]);
+      if (mounted) setState(() {});
+    } catch (failure) {
+      _snack('$failure');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _rename(String oldName) async {
     if (_busy) return;
     final typed = await showDialog<String>(
@@ -5168,8 +5548,17 @@ class _GroupManagerSheetState extends State<_GroupManagerSheet> {
     if (typed == null) return;
     final name = typed.trim();
     if (name.isEmpty || name == oldName || !mounted) return;
+    if (widget.store.moduleGroupNames.contains(name)) {
+      _snack(tr('已经有叫这个名字的分组了'));
+      return;
+    }
     setState(() => _busy = true);
     try {
+      final names = widget.store.moduleGroupNames;
+      await widget.store.setModuleGroupNames([
+        for (final n in names)
+          if (n == oldName) name else n,
+      ]);
       final targets = [
         for (final entry in widget.store.moduleGroupOverrides.entries)
           if (entry.value == oldName) entry.key,
@@ -5179,11 +5568,7 @@ class _GroupManagerSheetState extends State<_GroupManagerSheet> {
       }
       if (mounted) setState(() {});
     } catch (failure) {
-      if (mounted) {
-        ScaffoldMessenger.maybeOf(
-          context,
-        )?.showSnackBar(SnackBar(content: Text('$failure')));
-      }
+      _snack('$failure');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -5212,6 +5597,11 @@ class _GroupManagerSheetState extends State<_GroupManagerSheet> {
     if (accepted != true || !mounted) return;
     setState(() => _busy = true);
     try {
+      final names = widget.store.moduleGroupNames;
+      await widget.store.setModuleGroupNames([
+        for (final n in names)
+          if (n != name) n,
+      ]);
       final targets = [
         for (final entry in widget.store.moduleGroupOverrides.entries)
           if (entry.value == name) entry.key,
@@ -5221,11 +5611,7 @@ class _GroupManagerSheetState extends State<_GroupManagerSheet> {
       }
       if (mounted) setState(() {});
     } catch (failure) {
-      if (mounted) {
-        ScaffoldMessenger.maybeOf(
-          context,
-        )?.showSnackBar(SnackBar(content: Text('$failure')));
-      }
+      _snack('$failure');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -5239,33 +5625,73 @@ class _GroupManagerSheetState extends State<_GroupManagerSheet> {
     for (final name in overrides.values) {
       counts[name] = (counts[name] ?? 0) + 1;
     }
-    final names = counts.keys.toList()..sort();
+    final names = widget.store.moduleGroupNames;
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        padding: const EdgeInsets.fromLTRB(10, 0, 10, 16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: const EdgeInsets.only(left: 4, bottom: 8),
-              child: Text(
-                tr('管理分组'),
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
+            Row(
+              children: [
+                IconButton(
+                  key: const ValueKey('group-manager-close'),
+                  tooltip: tr('返回'),
+                  onPressed: () => Navigator.pop(context),
+                  icon: Icon(
+                    Icons.arrow_back_ios_new_rounded,
+                    size: 20,
+                    color: colors.onSurface,
+                  ),
                 ),
+                Text(
+                  tr('管理分组'),
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const Spacer(),
+                IconButton(
+                  key: const ValueKey('group-manager-x'),
+                  tooltip: tr('关闭'),
+                  onPressed: () => Navigator.pop(context),
+                  icon: Icon(Icons.close_rounded, size: 22, color: colors.onSurface),
+                ),
+              ],
+            ),
+            Divider(height: 1, color: colors.outlineVariant),
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton(
+                key: const ValueKey('group-new-button'),
+                onPressed: _busy ? null : _create,
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(0, 40),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  shape: const StadiumBorder(),
+                  side: BorderSide(color: colors.outlineVariant),
+                  foregroundColor: colors.onSurface,
+                  textStyle: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                child: Text(tr('新建分组')),
               ),
             ),
+            const SizedBox(height: 8),
             if (names.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(
-                  vertical: 20,
-                  horizontal: 4,
+                  vertical: 14,
+                  horizontal: 8,
                 ),
                 child: Text(
-                  tr('还没有自定义分组。在站源的「设置分组」里可以新建分组。'),
+                  tr('还没有自定义分组，点「新建分组」创建一个。'),
                   style: TextStyle(
                     fontSize: 13,
                     color: colors.onSurfaceVariant,
@@ -5278,9 +5704,9 @@ class _GroupManagerSheetState extends State<_GroupManagerSheet> {
                   padding: const EdgeInsets.only(bottom: 6),
                   child: Material(
                     color: colors.surfaceContainerLow,
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(18),
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 2, 4, 2),
+                      padding: const EdgeInsets.fromLTRB(16, 2, 4, 2),
                       child: Row(
                         children: [
                           Expanded(
@@ -5295,7 +5721,7 @@ class _GroupManagerSheetState extends State<_GroupManagerSheet> {
                             ),
                           ),
                           Text(
-                            '${counts[name]}',
+                            '${counts[name] ?? 0}',
                             style: TextStyle(
                               fontSize: 12.5,
                               color: colors.onSurfaceVariant,
@@ -5316,21 +5742,6 @@ class _GroupManagerSheetState extends State<_GroupManagerSheet> {
                     ),
                   ),
                 ),
-            const SizedBox(height: 8),
-            Text(
-              tr('新建分组：在站源的「设置分组」或批量分组里选「新建分组…」。'),
-              style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant),
-            ),
-            const SizedBox(height: 12),
-            FilledButton(
-              key: const ValueKey('group-manager-close'),
-              onPressed: _busy ? null : () => Navigator.pop(context),
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(44),
-                shape: const StadiumBorder(),
-              ),
-              child: Text(tr('完成')),
-            ),
           ],
         ),
       ),
