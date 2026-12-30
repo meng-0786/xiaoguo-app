@@ -22,6 +22,7 @@ import '../../models.dart';
 import '../app_scope.dart';
 import '../explore/explore_page.dart';
 import '../explore/source_actions.dart';
+import '../discovery/category_hub_page.dart';
 import '../follow/follow_page.dart';
 import '../history/history_page.dart';
 import '../mine/mine_page.dart';
@@ -48,6 +49,7 @@ enum AppTab {
     Icons.local_fire_department_rounded,
   ),
   follow('追剧', Icons.bookmark_border_rounded, Icons.bookmark_rounded),
+  category('分类', Icons.grid_view_outlined, Icons.grid_view_rounded),
   history('历史', Icons.history_rounded, Icons.history_rounded),
   mine('我的', Icons.person_outline_rounded, Icons.person_rounded);
 
@@ -286,13 +288,13 @@ class AppShellState extends State<AppShell>
     super.dispose();
   }
 
-  /// 底部/侧边导航只放 首页/追剧/历史/我的；
+  /// 底部/侧边导航放 发现/追剧/分类/我的（外加一个底部搜索按钮）；
   /// 短剧/漫画/动漫三个分区靠左上角模块名旁的箭头下拉切换，不进导航栏。
   List<AppTab> get _tabs => [
     for (final tab in AppTab.values)
       if (switch (tab) {
-        AppTab.explore => widget.store.canBrowse,
-        // 二改底栏只保留 发现 / 追剧 / 历史 / 我的，红果收藏合并在追剧页内。
+        AppTab.explore || AppTab.category => widget.store.canBrowse,
+        // 二改底栏只保留 发现 / 追剧 / 分类 / 我的，红果收藏合并在追剧页内。
         AppTab.hongguo => false,
         AppTab.anime => !widget.store.canBrowse,
         AppTab.manga => false,
@@ -477,6 +479,12 @@ class AppShellState extends State<AppShell>
       entryFocus: _followEntry,
       onExitUp: _tabFocus[AppTab.follow.index].requestFocus,
     ),
+    AppTab.category => CategoryHubPage(
+      repository: AppScope.of(context).repository,
+      store: widget.store,
+      source: SourceSite.byId(widget.store.source),
+      embedded: true,
+    ),
     AppTab.history => HistoryPage(store: widget.store, root: true),
     AppTab.mine => MinePage(
       store: widget.store,
@@ -654,6 +662,7 @@ class AppShellState extends State<AppShell>
                           AppTab.follow || AppTab.hongguo => _followEntry,
                           AppTab.mine => _mineEntry,
                           AppTab.explore ||
+                          AppTab.category ||
                           AppTab.anime ||
                           AppTab.manga ||
                           AppTab.history => null,
@@ -775,11 +784,20 @@ class AppShellState extends State<AppShell>
         ],
       );
     }
+    final colors = Theme.of(context).colorScheme;
+    final searchEnabled =
+        widget.store.canBrowse && widget.store.source.isNotEmpty;
     return NavigationDock(
       translation: _bars,
       preferences: widget.store.dockPreferences,
       selectedIndex: tabs.indexOf(_navTab),
-      onSelected: (index) => _tap(tabs[index]),
+      onSelected: (index) {
+        if (index >= tabs.length) {
+          _openBottomSearch();
+          return;
+        }
+        _tap(tabs[index]);
+      },
       destinations: [
         for (final tab in tabs)
           NavigationDestination(
@@ -788,8 +806,31 @@ class AppShellState extends State<AppShell>
             selectedIcon: _badged(tab, Icon(tab.selectedIcon)),
             label: tab.label,
           ),
+        // 图五 X 的底部搜索圆钮：放在底栏最右边，点了打开搜索页。
+        if (searchEnabled)
+          NavigationDestination(
+            key: const ValueKey('nav-search'),
+            tooltip: tr('搜索'),
+            icon: Container(
+              width: 38,
+              height: 38,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: colors.surface,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.search_rounded),
+            ),
+            label: '',
+          ),
       ],
     );
+  }
+
+  void _openBottomSearch() {
+    final store = widget.store;
+    if (!store.canBrowse || store.source.isEmpty) return;
+    unawaited(openSearch(context, store, SourceSite.byId(store.source)));
   }
 
   Widget _badged(AppTab tab, Widget icon) => tab == AppTab.mine

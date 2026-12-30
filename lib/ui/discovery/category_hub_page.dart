@@ -23,10 +23,12 @@ class CategoryHubPage extends StatefulWidget {
     required this.repository,
     required this.store,
     required this.source,
+    this.embedded = false,
   });
   final AppRepository repository;
   final LocalStore store;
   final SourceSite source;
+  final bool embedded;
 
   @override
   State<CategoryHubPage> createState() => _CategoryHubPageState();
@@ -162,11 +164,12 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
             HubHeader(
               title: tr('分类'),
               subtitle: subtitle,
+              showBack: !widget.embedded,
               actions: [
                 Padding(
                   padding: const EdgeInsets.only(right: 4),
                   child: HubPill(
-                    label: _source.name,
+                    label: widget.store.sourceLabel(_source.id),
                     icon: Icons.layers_outlined,
                     trailing: const Icon(Icons.expand_more_rounded, size: 18),
                     onTap: _switchSource,

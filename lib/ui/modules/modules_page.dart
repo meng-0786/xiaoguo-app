@@ -1732,6 +1732,7 @@ class _ModulesPageState extends State<ModulesPage>
   Widget _installedHeaderActions(List<SourceModule> allModules) {
     final colors = Theme.of(context).colorScheme;
     final admin = _store.profile.admin && !_store.locked;
+    final hasGroups = _store.moduleGroupNames.isNotEmpty;
     const pillText = TextStyle(fontSize: 13, fontWeight: FontWeight.w600);
     ButtonStyle toolStyle({double height = 40, double fontSize = 13}) =>
         OutlinedButton.styleFrom(
@@ -1791,31 +1792,33 @@ class _ModulesPageState extends State<ModulesPage>
         const SizedBox(height: 6),
         Row(
           children: [
-            Expanded(
-              flex: 4,
-              child: OutlinedButton(
-                key: const ValueKey('modules-filter-button'),
-                onPressed: _busy ? null : () => _openSourceFilter(allModules),
-                style: toolStyle(height: 40, fontSize: 12.5),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Flexible(
-                      child: Text(
-                        _sourceFilterLabel,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+            if (hasGroups) ...[
+              Expanded(
+                flex: 4,
+                child: OutlinedButton(
+                  key: const ValueKey('modules-filter-button'),
+                  onPressed: _busy ? null : () => _openSourceFilter(allModules),
+                  style: toolStyle(height: 40, fontSize: 12.5),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          _sourceFilterLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 2),
-                    const Icon(Icons.expand_more_rounded, size: 18),
-                  ],
+                      const SizedBox(width: 2),
+                      const Icon(Icons.expand_more_rounded, size: 18),
+                    ],
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(width: 6),
+              const SizedBox(width: 6),
+            ],
             Expanded(
-              flex: 3,
+              flex: hasGroups ? 3 : 4,
               child: OutlinedButton(
                 key: const ValueKey('modules-groups-button'),
                 onPressed: _busy ? null : _openGroupManager,
@@ -5658,7 +5661,11 @@ class _GroupManagerSheetState extends State<_GroupManagerSheet> {
                   key: const ValueKey('group-manager-x'),
                   tooltip: tr('关闭'),
                   onPressed: () => Navigator.pop(context),
-                  icon: Icon(Icons.close_rounded, size: 22, color: colors.onSurface),
+                  icon: Icon(
+                    Icons.close_rounded,
+                    size: 22,
+                    color: colors.onSurface,
+                  ),
                 ),
               ],
             ),

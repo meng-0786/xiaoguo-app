@@ -304,6 +304,8 @@ void main() {
     expect(find.byKey(const ValueKey('modules-groups-button')), findsOneWidget);
     expect(find.byKey(const ValueKey('modules-organize-top')), findsOneWidget);
     expect(find.byKey(const ValueKey('modules-check-all')), findsOneWidget);
+    // 还没有自定义分组时，不显示「全部 ▾」筛选，也不和「管理分组」放一起。
+    expect(find.byKey(const ValueKey('modules-filter-button')), findsNothing);
     expect(find.widgetWithText(OutlinedButton, '一键检测'), findsOneWidget);
     expect(find.text('多选整理全部模块'), findsOneWidget);
     expect(find.text('测速全部站源'), findsNothing);
@@ -363,6 +365,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('module-group-save')));
     await tester.pumpAndSettle();
     expect(store.moduleGroupOverrides['gamma'], '我的测试组');
+    // 有分组之后才出现「全部 ▾」筛选，跟「管理分组」排在一起。
+    expect(find.byKey(const ValueKey('modules-filter-button')), findsOneWidget);
     expect(
       find.byKey(const ValueKey('module-group-header-custom:我的测试组')),
       findsOneWidget,

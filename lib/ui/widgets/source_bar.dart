@@ -22,6 +22,7 @@ class SourceBar extends StatelessWidget {
     this.categories,
     this.leading = const [],
     this.actions = const [],
+    this.showSearch = true,
   });
   final List<Widget> leading;
   final String source;
@@ -35,6 +36,7 @@ class SourceBar extends StatelessWidget {
   final Widget? televisionLeading;
   final Widget? categories;
   final List<Widget> actions;
+  final bool showSearch;
 
   @override
   Widget build(BuildContext context) {
@@ -49,12 +51,16 @@ class SourceBar extends StatelessWidget {
         onPressed: () => onSwitchSource(anchor),
       ),
     );
-    final search = BarButton(
-      appearance: television ? BarAppearance.standard : BarAppearance.plain,
-      icon: Icons.search_rounded,
-      tooltip: hint,
-      onPressed: onOpenSearch,
-    );
+    final Widget? search = showSearch
+        ? BarButton(
+            appearance: television
+                ? BarAppearance.standard
+                : BarAppearance.plain,
+            icon: Icons.search_rounded,
+            tooltip: hint,
+            onPressed: onOpenSearch,
+          )
+        : null;
     return switch (form) {
       FormFactor.phone || FormFactor.pad => PageHeader(
         frosted: true,
@@ -62,8 +68,7 @@ class SourceBar extends StatelessWidget {
         actions: [
           ...leading,
           switcher,
-          const SizedBox(width: 6),
-          search,
+          if (search != null) ...[const SizedBox(width: 6), search],
           ...actions,
         ],
       ),
@@ -106,7 +111,7 @@ class SourceBar extends StatelessWidget {
                         onForget: onForgetSearch,
                       )
                     else
-                      search,
+                      search ?? const SizedBox.shrink(),
                     ...actions,
                   ],
                 ),
@@ -140,7 +145,7 @@ class SourceBar extends StatelessWidget {
             ),
             const SectionArrow(),
             switcher,
-            search,
+            if (search != null) search,
             ...actions,
           ],
         ),

@@ -279,6 +279,8 @@ class ExplorePageState extends State<ExplorePage> {
               : widget.store.sourceLabel(source.id),
           sourceId: source.id,
           categories: desktop ? tabs : null,
+          // 图五 X 的方式：手机端搜索圆钮放到底栏最右边，顶部不再重复放放大镜。
+          showSearch: form != FormFactor.phone,
           searchController: _search,
           recentSearches: widget.store.recentSearches,
           onForgetSearch: (query) =>
