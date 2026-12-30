@@ -42,6 +42,7 @@ class _DiscoveryFeedPageState extends State<DiscoveryFeedPage> {
   final _scroll = ScrollController();
   final _refreshKey = GlobalKey<PullRefreshState>();
   late final DramaFeed _feed;
+  String _sortId = 'default';
 
   @override
   void initState() {
@@ -137,24 +138,120 @@ class _DiscoveryFeedPageState extends State<DiscoveryFeedPage> {
               ],
             ),
           ),
-          Material(
-            color: p.s3,
-            shape: const CircleBorder(),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              key: const ValueKey('discovery-feed-refresh'),
-              customBorder: const CircleBorder(),
-              onTap: () => _feed.reload(force: true),
-              child: SizedBox(
-                width: 44,
-                height: 44,
-                child: Icon(Icons.refresh_rounded, size: 21, color: p.on),
+          Builder(
+            builder: (anchor) => Material(
+              color: p.s3,
+              shape: const CircleBorder(),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                key: const ValueKey('discovery-feed-sort-button'),
+                customBorder: const CircleBorder(),
+                onTap: () => _openSortMenu(anchor),
+                child: SizedBox(
+                  width: 44,
+                  height: 44,
+                  child: Icon(Icons.sort_rounded, size: 21, color: p.on),
+                ),
               ),
             ),
           ),
         ],
       ),
     );
+  }
+
+  static double _number(String raw) {
+    final text = raw.replaceAll(',', '').trim();
+    final match = RegExp(
+      r'([0-9]+(?:\.[0-9]+)?)\s*([万亿wWkK]?)',
+    ).firstMatch(text);
+    if (match == null) return 0;
+    final value = double.tryParse(match.group(1)!) ?? 0;
+    return switch (match.group(2)) {
+      '万' || 'w' || 'W' => value * 10000,
+      '亿' => value * 100000000,
+      'k' || 'K' => value * 1000,
+      _ => value,
+    };
+  }
+
+  List<Drama> _sortedItems(List<Drama> items) {
+    if (_sortId == 'default') return items;
+    final next = List<Drama>.of(items);
+    int by(num Function(Drama) value) {
+      next.sort((a, b) => value(b).compareTo(value(a)));
+      return 0;
+    }
+
+    switch (_sortId) {
+      case 'views':
+        by((d) => _number(d.views));
+      case 'heat':
+        by((d) => _number(d.heat));
+      case 'score':
+        by((d) => _number(d.score));
+      case 'latest':
+        by((d) => _number(d.onlineDate));
+    }
+    return next;
+  }
+
+  Future<void> _openSortMenu(BuildContext anchor) async {
+    final p = HubPalette.of(anchor);
+    const options = [
+      ('default', '默认排序'),
+      ('views', '播放数'),
+      ('heat', '热度'),
+      ('score', '评分'),
+      ('latest', '最新'),
+    ];
+    final picked = await showMenu<String>(
+      context: anchor,
+      color: p.s1,
+      surfaceTintColor: Colors.transparent,
+      elevation: 8,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      position: RelativeRect.fromLTRB(
+        MediaQuery.sizeOf(anchor).width - 12,
+        96,
+        12,
+        0,
+      ),
+      items: [
+        PopupMenuItem<String>(
+          enabled: false,
+          height: 30,
+          child: Text(
+            tr('排序方式'),
+            style: TextStyle(fontSize: 12.5, color: p.mut),
+          ),
+        ),
+        for (final (id, label) in options)
+          PopupMenuItem<String>(
+            value: id,
+            height: 42,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    tr(label),
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: id == _sortId
+                          ? FontWeight.w700
+                          : FontWeight.w500,
+                      color: p.on,
+                    ),
+                  ),
+                ),
+                if (id == _sortId)
+                  Icon(Icons.check_rounded, size: 18, color: p.accent),
+              ],
+            ),
+          ),
+      ],
+    );
+    if (picked != null && mounted) setState(() => _sortId = picked);
   }
 
   Widget _body(FormFactor form, double inset) {
@@ -195,7 +292,7 @@ class _DiscoveryFeedPageState extends State<DiscoveryFeedPage> {
             moduleKey: widget.source.id,
             columnsOverride: 2,
             landscapeOverride: true,
-            items: feed.items,
+            items: _sortedItems(feed.items),
             watchedOf: (drama) => widget.store.watched(drama.id) != null,
             showScore: true,
             exploreBlur: true,

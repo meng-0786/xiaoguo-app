@@ -44,9 +44,9 @@ class CategoryHubPage extends StatefulWidget {
 class _CategoryHubPageState extends State<CategoryHubPage> {
   late SourceSite _source = widget.source;
   List<CatalogCategory>? _categories;
-  Set<String> _tagIds = const {};
-  Set<String> _tagNames = const {};
   final Map<String, List<Drama>> _previews = {};
+  final Set<String> _previewFailed = {};
+  final Set<String> _previewRetried = {};
   String _error = '';
   bool _loading = true;
   bool _allExpanded = true;
@@ -82,24 +82,13 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
     });
     try {
       final items = await widget.repository.categories(sourceId, force: force);
-      var tagIds = <String>{};
-      var tagNames = <String>{};
-      if (_source.tags) {
-        try {
-          final tags = await widget.repository.tags(sourceId, force: force);
-          tagIds = {for (final tag in tags) tag.id};
-          tagNames = {for (final tag in tags) tag.name.trim().toLowerCase()};
-        } catch (_) {
-          // 标签接口拿不到就退回按 id 前缀识别（tag: / tag-）。
-        }
-      }
       if (!mounted || _source.id != sourceId) return;
       setState(() {
         _categories = items;
-        _tagIds = tagIds;
-        _tagNames = tagNames;
         _loading = false;
         _previews.clear();
+        _previewFailed.clear();
+        _previewRetried.clear();
         _hero = const [];
         _heroIndex = 0;
       });
@@ -114,32 +103,45 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
     }
   }
 
-  /// 像 X 的 buildCrossChannelHero：轮播取自分区预览，而不是发现页第一页。
-  /// 先预热前几个频道的第一页，凑够 3 张才显示轮播（X 的 MIN_HERO_SLIDES = 3）。
+  /// 所有频道预览都由这里**单点**加载（不靠子卡片各自重复请求），
+  /// 像 X：进入分类页就按顺序提前拿每个频道第一页（最多 20 条）。
+  /// 失败自动隔 700ms 重试一次，再失败才显示本组的「重试」。
   Future<void> _primePreviews(List<CatalogCategory> channels) async {
-    final sourceId = _source.id;
     for (final channel in channels) {
       if (_previews.containsKey(channel.id)) continue;
-      try {
-        final page = await widget.repository.catalog(
-          sourceId,
-          page: 1,
-          category: channel.id,
-        );
-        if (!mounted || _source.id != sourceId) return;
-        if (page.items.isEmpty) continue;
-        _previews[channel.id] = List.of(page.items);
-        _rebuildHero();
-      } catch (_) {
-        // 某个频道预览失败不挡轮播，其它频道照样用。
-      }
+      await _loadChannel(channel);
     }
   }
 
-  void _recordPreview(String channelId, List<Drama> items) {
-    if (!mounted) return;
-    _previews[channelId] = List.of(items);
-    _rebuildHero();
+  Future<void> _loadChannel(CatalogCategory channel) async {
+    final sourceId = _source.id;
+    if (_previews.containsKey(channel.id)) return;
+    try {
+      final page = await widget.repository.catalog(
+        sourceId,
+        page: 1,
+        category: channel.id,
+      );
+      if (!mounted || _source.id != sourceId) return;
+      setState(() {
+        _previewFailed.remove(channel.id);
+        _previews[channel.id] = List.of(page.items);
+      });
+      _rebuildHero();
+    } catch (_) {
+      if (!mounted || _source.id != sourceId) return;
+      if (_previewRetried.add(channel.id)) {
+        Future<void>.delayed(const Duration(milliseconds: 700), () {
+          if (mounted &&
+              _source.id == sourceId &&
+              !_previews.containsKey(channel.id)) {
+            _loadChannel(channel);
+          }
+        });
+      } else {
+        setState(() => _previewFailed.add(channel.id));
+      }
+    }
   }
 
   void _rebuildHero() {
@@ -186,8 +188,8 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
       _hero = const [];
       _heroIndex = 0;
       _previews.clear();
-      _tagIds = const {};
-      _tagNames = const {};
+      _previewFailed.clear();
+      _previewRetried.clear();
     });
     await _load();
   }
@@ -254,13 +256,21 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
     );
   }
 
+  /// 频道识别按实际模块的 categories id 修正（2026-12-31）：
+  /// - 女优库 53 项全部是 `tag:<key>`：`tag:t-…`/`tag:g-…` 是 41 个标签，其余
+  ///   `tag:tuijian` 等才是 11 个频道（之前把所有 tag: 都当标签 → 频道 0 个）；
+  /// - 红果标签是 `tag:cate_数字`，`short_play`/`listen` 等才是频道；
+  /// - MissAV 旧式 `tag-编号` 仍按标签；`local:` 是本地虚拟分类。
   bool _isChannel(CatalogCategory category) {
     final id = category.id;
     if (id.isEmpty || id == 'all') return false;
-    if (id.startsWith('tag:') || id.startsWith('tag-')) return false;
     if (id.startsWith('local:')) return false;
-    if (_tagIds.contains(id)) return false;
-    if (_tagNames.contains(category.name.trim().toLowerCase())) return false;
+    if (id.startsWith('tag-')) return false;
+    if (id.startsWith('tag:')) {
+      final key = id.substring(4).toLowerCase();
+      if (key.startsWith('t-') || key.startsWith('g-')) return false;
+      if (key.startsWith('cate_')) return false;
+    }
     return true;
   }
 
@@ -457,8 +467,9 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
                 store: widget.store,
                 source: _source,
                 category: channel,
-                initialItems: _previews[channel.id],
-                onLoaded: (items) => _recordPreview(channel.id, items),
+                items: _previews[channel.id],
+                failed: _previewFailed.contains(channel.id),
+                onRetry: () => _loadChannel(channel),
                 onOpenAll: () => _openCategory(channel),
               ),
             Padding(
@@ -806,16 +817,18 @@ class _CategoryChannelSection extends StatefulWidget {
     required this.source,
     required this.category,
     required this.onOpenAll,
-    this.initialItems,
-    this.onLoaded,
+    this.items,
+    this.failed = false,
+    required this.onRetry,
   });
   final AppRepository repository;
   final LocalStore store;
   final SourceSite source;
   final CatalogCategory category;
   final VoidCallback onOpenAll;
-  final List<Drama>? initialItems;
-  final ValueChanged<List<Drama>>? onLoaded;
+  final List<Drama>? items;
+  final bool failed;
+  final VoidCallback onRetry;
 
   @override
   State<_CategoryChannelSection> createState() =>
@@ -823,51 +836,11 @@ class _CategoryChannelSection extends StatefulWidget {
 }
 
 class _CategoryChannelSectionState extends State<_CategoryChannelSection> {
-  List<Drama>? _items;
-  String _error = '';
-  int _attempts = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    final initial = widget.initialItems;
-    if (initial != null) {
-      _items = initial.take(8).toList();
-    } else {
-      _load();
-    }
-  }
-
-  Future<void> _load() async {
-    try {
-      final page = await widget.repository.catalog(
-        widget.source.id,
-        page: 1,
-        category: widget.category.id,
-      );
-      if (!mounted) return;
-      setState(() {
-        _items = page.items.take(8).toList();
-        _error = '';
-      });
-      widget.onLoaded?.call(page.items);
-    } catch (error) {
-      if (!mounted) return;
-      setState(() => _error = '$error');
-      // 提前加载/滚动到这时偶发失败：自动再试一次，不用用户点「全部」。
-      if (_attempts < 1 && _items == null) {
-        _attempts++;
-        Future<void>.delayed(const Duration(milliseconds: 700), () {
-          if (mounted) _load();
-        });
-      }
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final p = HubPalette.of(context);
-    final items = _items;
+    final all = widget.items;
+    final items = all?.take(20).toList();
     return Padding(
       padding: const EdgeInsets.only(top: 18),
       child: Column(
@@ -911,7 +884,7 @@ class _CategoryChannelSectionState extends State<_CategoryChannelSection> {
             ],
           ),
           const SizedBox(height: 8),
-          if (items == null && _error.isEmpty)
+          if (items == null && !widget.failed)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 24),
               child: Center(
@@ -921,7 +894,7 @@ class _CategoryChannelSectionState extends State<_CategoryChannelSection> {
                 ),
               ),
             )
-          else if (_error.isNotEmpty)
+          else if (widget.failed)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
               child: Row(
@@ -936,7 +909,7 @@ class _CategoryChannelSectionState extends State<_CategoryChannelSection> {
                     key: ValueKey(
                       'category-channel-retry-${widget.category.id}',
                     ),
-                    onPressed: _load,
+                    onPressed: widget.onRetry,
                     child: Text(tr('重试')),
                   ),
                 ],

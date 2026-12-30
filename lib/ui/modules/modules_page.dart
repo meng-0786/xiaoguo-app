@@ -1790,26 +1790,51 @@ class _ModulesPageState extends State<ModulesPage>
     );
   }
 
-  Widget _installedFilterButton(List<SourceModule> allModules) =>
-      OutlinedButton(
-        key: const ValueKey('modules-filter-button'),
-        onPressed: _busy ? null : () => _openSourceFilter(allModules),
-        style: _installedToolStyle(height: 40, fontSize: 12.5),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Flexible(
-              child: Text(
-                _sourceFilterLabel,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            const SizedBox(width: 2),
-            const Icon(Icons.expand_more_rounded, size: 18),
-          ],
+  /// X 的 SourceSelect 触发器：不是胶囊，而是和搜索框一样的 .ios-input 外观——
+  /// 高 48、圆角 16、白底、1px 边、左字右箭头。点开的筛选内容仍和原来一样。
+  Widget _installedFilterButton(List<SourceModule> allModules) {
+    final colors = Theme.of(context).colorScheme;
+    return SizedBox(
+      height: 48,
+      child: Material(
+        color: colors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: colors.outlineVariant),
         ),
-      );
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          key: const ValueKey('modules-filter-button'),
+          onTap: _busy ? null : () => _openSourceFilter(allModules),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    _sourceFilterLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 15.5,
+                      height: 1.4,
+                      color: colors.onSurface,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Icon(
+                  Icons.expand_more_rounded,
+                  size: 20,
+                  color: colors.onSurfaceVariant,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   /// 图一（没分组）顶部：站点 Cookie | 管理分组 | 多选整理；没有「全部 ▾」，
   /// 一键检测单独一行。图二（有分组）则是 站点 Cookie | 一键检测，
@@ -1899,9 +1924,9 @@ class _ModulesPageState extends State<ModulesPage>
   /// 搜索框下方的那一行，只有存在自定义分组时才出现（图三的样子）。
   Widget _installedGroupTools(List<SourceModule> allModules) => Row(
     children: [
-      Expanded(flex: 4, child: _installedFilterButton(allModules)),
-      const SizedBox(width: 6),
-      Expanded(flex: 3, child: _installedGroupButton()),
+      Expanded(child: _installedFilterButton(allModules)),
+      const SizedBox(width: 8),
+      SizedBox(width: 116, height: 48, child: _installedGroupButton()),
     ],
   );
 

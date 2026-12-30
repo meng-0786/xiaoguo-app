@@ -20,7 +20,7 @@ void main() {
       CatalogCategory('c1', '推荐'),
       CatalogCategory('c2', '有码'),
       CatalogCategory('c3', '无码'),
-      CatalogCategory('tag:a', '女教师'),
+      CatalogCategory('tag:t-teacher', '女教师'),
     ];
     final store = await openStore();
     await tester.pumpWidget(
