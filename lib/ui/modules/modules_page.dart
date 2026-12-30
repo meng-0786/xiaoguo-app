@@ -1227,6 +1227,7 @@ class _ModulesPageState extends State<ModulesPage>
       context: context,
       builder: (_) => _SourceVerifyDialog(
         repository: _repository,
+        store: _store,
         site: site,
         title: _store.sourceRemark(module.id).isEmpty
             ? module.name
@@ -2654,6 +2655,9 @@ class _ModulesPageState extends State<ModulesPage>
           onClearCache: _store.profile.admin && !_store.locked
               ? () => _clearModuleCache(module)
               : null,
+          onVerify: SourceSite.isAvailable(module.id)
+              ? () => _verifyModule(module)
+              : null,
           onTap: () => _details(module),
           onMore: () => _moduleActions(module),
         );
@@ -4057,6 +4061,7 @@ class _InstalledListCard extends StatelessWidget {
     this.active = false,
     this.onTest,
     this.onClearCache,
+    this.onVerify,
   });
   final SourceModule module;
   final String remark;
@@ -4067,6 +4072,7 @@ class _InstalledListCard extends StatelessWidget {
   final ValueChanged<bool>? onToggle;
   final VoidCallback? onTest;
   final VoidCallback? onClearCache;
+  final VoidCallback? onVerify;
   final VoidCallback onTap;
   final VoidCallback onMore;
 
@@ -4264,6 +4270,18 @@ class _InstalledListCard extends StatelessWidget {
                       onTap: onClearCache,
                     ),
                   ],
+                  const SizedBox(width: 6),
+                  SizedBox(
+                    width: 36,
+                    height: 34,
+                    child: IconButton.outlined(
+                      key: ValueKey('module-verify-${module.id}'),
+                      tooltip: tr('站点验证'),
+                      padding: EdgeInsets.zero,
+                      onPressed: onVerify,
+                      icon: const Icon(Icons.verified_user_outlined, size: 18),
+                    ),
+                  ),
                   const SizedBox(width: 6),
                   SizedBox(
                     width: 36,
@@ -5318,10 +5336,12 @@ class _Note extends StatelessWidget {
 class _SourceVerifyDialog extends StatefulWidget {
   const _SourceVerifyDialog({
     required this.repository,
+    required this.store,
     required this.site,
     required this.title,
   });
   final AppRepository repository;
+  final LocalStore store;
   final SourceSite site;
   final String title;
 
@@ -5334,11 +5354,48 @@ class _SourceVerifyDialogState extends State<_SourceVerifyDialog> {
   SourceCheckResult? _probe;
   SourceAccount? _account;
   String _accountError = '';
+  final _cookieInput = TextEditingController();
+  String _cookieMessage = '';
 
   @override
   void initState() {
     super.initState();
     _run();
+  }
+
+  @override
+  void dispose() {
+    _cookieInput.dispose();
+    super.dispose();
+  }
+
+  Future<void> _clearCookie() async {
+    await widget.store.removeSiteCookie(widget.site.id);
+    if (mounted) setState(() => _cookieMessage = '已清除站点 Cookie');
+  }
+
+  Future<void> _pasteCookie() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final text = data?.text ?? '';
+    if (text.isEmpty || !mounted) return;
+    _cookieInput.text = text;
+    setState(() => _cookieMessage = '已粘贴，点「导入 Cookie」保存');
+  }
+
+  Future<void> _importCookie() async {
+    final value = _cookieInput.text.trim();
+    if (value.isEmpty) {
+      setState(() => _cookieMessage = '请先粘贴 Cookie 内容');
+      return;
+    }
+    try {
+      await widget.store.setSiteCookie(widget.site.id, value);
+      if (!mounted) return;
+      _cookieInput.clear();
+      setState(() => _cookieMessage = '站点 Cookie 已保存');
+    } catch (error) {
+      if (mounted) setState(() => _cookieMessage = '$error');
+    }
   }
 
   Future<void> _run() async {
@@ -5404,6 +5461,134 @@ class _SourceVerifyDialogState extends State<_SourceVerifyDialog> {
                   ),
               ],
             ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _cookieSection(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final hasCookie = widget.store.siteCookies.containsKey(widget.site.id);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            hasCookie ? tr('已保存站点 Cookie') : tr('尚未保存站点 Cookie'),
+            key: const ValueKey('module-verify-cookie-state'),
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton(
+                  key: const ValueKey('module-verify-run'),
+                  onPressed: _running ? null : _run,
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 42),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
+                  child: Text(tr('浏览器登录 / 验证'), maxLines: 1),
+                ),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton(
+                key: const ValueKey('module-verify-clear-cookie'),
+                onPressed: hasCookie ? _clearCookie : null,
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(0, 42),
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                ),
+                child: Text(tr('清除全部')),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _cookieImportSection(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  tr('手动导入 Cookie'),
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              OutlinedButton(
+                key: const ValueKey('module-verify-paste'),
+                onPressed: _pasteCookie,
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(0, 36),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                ),
+                child: Text(tr('粘贴')),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          TextField(
+            key: const ValueKey('module-verify-cookie-field'),
+            controller: _cookieInput,
+            minLines: 3,
+            maxLines: 5,
+            autocorrect: false,
+            enableSuggestions: false,
+            decoration: InputDecoration(
+              hintText: tr(
+                '粘贴 key=value;、Cookie JSON 数组或 Netscape cookies.txt',
+              ),
+              filled: true,
+              fillColor: colors.surfaceContainerLow,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              if (_cookieMessage.isNotEmpty)
+                Expanded(
+                  child: Text(
+                    _cookieMessage,
+                    key: const ValueKey('module-verify-cookie-message'),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                )
+              else
+                const Spacer(),
+              FilledButton.tonal(
+                key: const ValueKey('module-verify-import'),
+                onPressed: _importCookie,
+                child: Text(tr('导入 Cookie')),
+              ),
+            ],
           ),
         ],
       ),
@@ -5492,12 +5677,16 @@ class _SourceVerifyDialogState extends State<_SourceVerifyDialog> {
       );
     }
     return AlertDialog(
-      title: Text(tr('站点验证 · {0}', [widget.title])),
+      title: Text('${widget.title} · 站点验证'),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            _cookieSection(context),
+            const SizedBox(height: 10),
+            _cookieImportSection(context),
+            const SizedBox(height: 14),
             ...rows,
             Text(
               tr('只做检查，不会自动删源或改动任何设置。'),

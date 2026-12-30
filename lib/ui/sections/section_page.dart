@@ -21,7 +21,6 @@ import '../../android_exo_player.dart';
 import '../../app_device.dart';
 import '../../app_language.dart';
 import '../../local_store.dart';
-import '../cover_blur.dart';
 import '../../models.dart' show Episode;
 import '../player/episode_grid.dart';
 import '../player/playback_sheets.dart'
@@ -281,39 +280,11 @@ String _unescape(String s) {
 }
 
 /// 头顶自动模糊封面开关（漫画/动漫与短剧共用同一状态）。
-Widget _blurToggleButton(BuildContext context, LocalStore store) {
-  if (!store.blurCoversButton) return const SizedBox.shrink();
-  final blur = CoverBlurScope.of(context);
-  if (blur == null) return const SizedBox.shrink();
-  final on = blur.mode != CoverBlur.off;
-  return IconButton(
-    style: IconButton.styleFrom(
-      padding: EdgeInsets.zero,
-      minimumSize: const Size(40, 40),
-      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      visualDensity: VisualDensity.compact,
-    ),
-    tooltip: tr(on ? '显示封面' : '模糊封面'),
-    icon: Icon(on ? Icons.visibility_off_outlined : Icons.visibility_outlined),
-    onPressed: blur.onToggle,
-  );
-}
+Widget _blurToggleButton(BuildContext context, LocalStore store) =>
+    const SizedBox.shrink();
 
 /// 模糊开关打开时把分区封面模糊掉。
-Widget _maybeBlurCover(BuildContext context, Widget child) {
-  if (!(CoverBlurScope.of(context)?.sectionBlurred ?? false)) return child;
-  // 缓存模糊结果，滚动时不每帧重算模糊。
-  return RepaintBoundary(
-    child: ImageFiltered(
-      imageFilter: ui.ImageFilter.blur(
-        sigmaX: 10,
-        sigmaY: 10,
-        tileMode: ui.TileMode.clamp,
-      ),
-      child: child,
-    ),
-  );
-}
+Widget _maybeBlurCover(BuildContext context, Widget child) => child;
 
 // ---------------- 漫画（Breeze 式界面） ----------------
 
@@ -816,8 +787,7 @@ Future<(Uint8List, String?)?> _downloadReaderBytes(
       final started = DateTime.now();
       await for (final chunk in resp.timeout(const Duration(seconds: 10))) {
         builder.add(chunk);
-        if (DateTime.now().difference(started) >
-            const Duration(seconds: 90)) {
+        if (DateTime.now().difference(started) > const Duration(seconds: 90)) {
           throw TimeoutException('reader image too slow');
         }
       }

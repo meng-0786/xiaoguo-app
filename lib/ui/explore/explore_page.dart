@@ -13,7 +13,6 @@ import '../../local_store.dart';
 import '../../models.dart';
 import '../../vpn/subscription_manager.dart';
 import '../app_scope.dart';
-import '../cover_blur.dart';
 import '../shell/app_shell.dart';
 import '../theme/motion.dart';
 import '../shell/page_transition.dart';
@@ -290,18 +289,6 @@ class ExplorePageState extends State<ExplorePage> {
           onSwitchSource: (anchor) => pickSource(anchor, widget.store),
           onOpenSearch: () => openSearch(context, widget.store, source),
           onSearchSubmitted: (query) => _searchSubmitted(source, query),
-          leading: [
-            if (widget.store.blurCoversButton)
-              if (CoverBlurScope.of(context) case final blur?)
-                BarButton(
-                  appearance: BarAppearance.plain,
-                  icon: blur.mode != CoverBlur.off
-                      ? Icons.visibility_off_outlined
-                      : Icons.visibility_outlined,
-                  tooltip: blur.mode != CoverBlur.off ? tr('显示封面') : tr('模糊封面'),
-                  onPressed: blur.onToggle,
-                ),
-          ],
           actions: [
             if (desktop)
               BarButton(

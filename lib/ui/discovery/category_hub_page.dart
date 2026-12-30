@@ -52,7 +52,7 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
   bool _allExpanded = true;
 
   double _heroDrag = 0;
-  List<Drama> _hero = const [];
+  List<_HeroSlide> _hero = const [];
   int _heroIndex = 0;
 
   @override
@@ -148,7 +148,7 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
     final channels = (_categories ?? const <CatalogCategory>[])
         .where(_isChannel)
         .toList();
-    final picked = <Drama>[];
+    final picked = <_HeroSlide>[];
     final seen = <String>{};
     var round = 0;
     var progressed = true;
@@ -159,17 +159,17 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
         if (list == null || round >= list.length) continue;
         final item = list[round];
         if (!seen.add(item.id)) continue;
-        picked.add(item);
+        picked.add(_HeroSlide(item, channel.name));
         progressed = true;
         if (picked.length >= 7) break;
       }
       round++;
     }
-    final next = picked.length >= 3 ? picked : const <Drama>[];
+    final next = picked.length >= 3 ? picked : const <_HeroSlide>[];
     if (!mounted) return;
     final same =
         next.length == _hero.length &&
-        next.every((d) => _hero.any((e) => e.id == d.id));
+        next.every((d) => _hero.any((e) => e.drama.id == d.drama.id));
     if (same) return;
     setState(() {
       _hero = next;
@@ -496,16 +496,27 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
 
   Widget _heroCarousel(BuildContext context) {
     final p = HubPalette.of(context);
-    final current = _hero[_heroIndex.clamp(0, _hero.length - 1)];
-    final channel = current.category.trim();
-    final episodes = current.episodes;
+    final slide = _hero[_heroIndex.clamp(0, _hero.length - 1)];
+    final current = slide.drama;
+    final channel = slide.channel.trim();
+    final tags = [
+      for (final tag in current.tags)
+        if (tag.trim().isNotEmpty &&
+            tag.trim().toLowerCase() != channel.toLowerCase())
+          tag.trim(),
+    ].take(2).toList();
+    final meta = [
+      if (current.episodes > 0) tr('全 {0} 集', [current.episodes]),
+      ...tags,
+    ].join(' · ');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // 2026-12-31 按 HGhubX .category-hero 的 3D 封面堆叠样式重做：
-        // 中心卡 164×218，两侧卡 rotate ±5.5°、scale .84、偏移 ±90，外层再淡出。
+        // HGhubX .category-hero 的手机横版（landscape）封面堆叠：
+        // 中心 250×146 圆角 24 的大圆角卡，两侧 translate ±86、scale .82、
+        // rotate ±4°、opacity .72；下面标题 19、频道胶囊 + 集数/标签/年份。
         SizedBox(
-          height: 242,
+          height: 190,
           child: LayoutBuilder(
             builder: (context, constraints) {
               return GestureDetector(
@@ -561,7 +572,7 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 17.5,
+              fontSize: 19,
               height: 1.3,
               fontWeight: FontWeight.w800,
               letterSpacing: -0.2,
@@ -569,15 +580,15 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
             ),
           ),
         ),
-        if (channel.isNotEmpty || episodes > 0) ...[
-          const SizedBox(height: 4),
+        if (channel.isNotEmpty || meta.isNotEmpty) ...[
+          const SizedBox(height: 6),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               if (channel.isNotEmpty)
                 Container(
-                  height: 20,
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  height: 22,
+                  padding: const EdgeInsets.symmetric(horizontal: 9),
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: p.pc,
@@ -586,26 +597,31 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
                   child: Text(
                     channel,
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: 11.5,
                       fontWeight: FontWeight.w700,
                       color: p.onPc,
                     ),
                   ),
                 ),
-              if (channel.isNotEmpty && episodes > 0) const SizedBox(width: 8),
-              if (episodes > 0)
-                Text(
-                  tr('全 {0} 集', [episodes]),
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                    color: p.mut,
+              if (channel.isNotEmpty && meta.isNotEmpty)
+                const SizedBox(width: 8),
+              if (meta.isNotEmpty)
+                Flexible(
+                  child: Text(
+                    meta,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w500,
+                      color: p.mut,
+                    ),
                   ),
                 ),
             ],
           ),
         ],
-        const SizedBox(height: 2),
+        const SizedBox(height: 4),
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -646,7 +662,10 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
       if (diff < -n / 2) diff += n;
     }
     final target = diff.clamp(-2, 2).toDouble();
-    final drama = _hero[index];
+    final drama = _hero[index].drama;
+    const width = 250.0;
+    const height = 146.0;
+    const radius = 24.0;
     final card = GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () {
@@ -657,10 +676,10 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
         }
       },
       child: Container(
-        width: 164,
-        height: 218,
+        width: width,
+        height: height,
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(radius),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: p.dark ? 0.5 : 0.2),
@@ -675,12 +694,12 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
           ],
         ),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(radius),
           child: DramaCover(
             drama: drama,
-            radius: 18,
+            radius: radius,
             details: false,
-            decodeWidth: 360,
+            decodeWidth: 480,
           ),
         ),
       ),
@@ -694,9 +713,9 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
       builder: (context, pos, child) {
         final a = pos.abs();
         final opacity = a > 1 ? (2 - a).clamp(0.0, 1.0) * 0.72 : 1 - a * 0.28;
-        final scale = a <= 1 ? 1 - a * 0.16 : 0.84 - (a - 1) * 0.12;
-        final dx = a <= 1 ? pos * 90 : pos.sign * (90 + (a - 1) * 44);
-        final angle = (a <= 1 ? pos * 5.5 : pos.sign * (5.5 + (a - 1) * 3.5))
+        final scale = a <= 1 ? 1 - a * 0.18 : 0.82 - (a - 1) * 0.10;
+        final dx = a <= 1 ? pos * 86 : pos.sign * (86 + (a - 1) * 48);
+        final angle = (a <= 1 ? pos * 4 : pos.sign * (4 + (a - 1) * 5))
             .toDouble();
         return IgnorePointer(
           ignoring: a > 1,
@@ -754,6 +773,12 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
       ),
     );
   }
+}
+
+class _HeroSlide {
+  const _HeroSlide(this.drama, this.channel);
+  final Drama drama;
+  final String channel;
 }
 
 class _HubEntryButton extends StatelessWidget {
@@ -927,8 +952,8 @@ class _CategoryChannelSectionState extends State<_CategoryChannelSection> {
             Builder(
               builder: (context) {
                 // 图二 X：频道预览是**横向滑动的卡片行**，不是只有两张的网格。
-                final width = (MediaQuery.sizeOf(context).width * 0.62)
-                    .clamp(190.0, 260.0)
+                final width = (MediaQuery.sizeOf(context).width * 0.44)
+                    .clamp(150.0, 190.0)
                     .toDouble();
                 final height = DramaTile.extentForMetrics(
                   width,

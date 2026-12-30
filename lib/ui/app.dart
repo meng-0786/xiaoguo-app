@@ -478,7 +478,8 @@ class _DuanjuAppState extends State<DuanjuApp> with WidgetsBindingObserver {
               version: widget.version,
               child: CoverBlurScope(
                 mode: coverBlur,
-                enabled: !television && (store?.blurCoversButton ?? false),
+                // 2026-12-31 用户要求：删掉眼睛按钮，封面直接显示。
+                enabled: false,
                 everywhere: store?.blurAllCovers ?? false,
                 onToggle: () => setState(
                   () => _coverBlur = coverBlur == CoverBlur.off
