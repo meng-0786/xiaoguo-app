@@ -297,7 +297,9 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('展开本组'), findsOneWidget);
-    expect(find.text('测速全部站源'), findsOneWidget);
+    expect(find.text('一键检测'), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, '一键检测'), findsOneWidget);
+    expect(find.text('测速全部站源'), findsNothing);
     expect(find.text('多选整理全部模块'), findsOneWidget);
     expect(find.text('批量导出模块'), findsNothing);
     expect(
@@ -316,7 +318,7 @@ void main() {
       find.byKey(const ValueKey('module-group-more-__restricted__')),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('测速全部站源'));
+    await tester.tap(find.text('一键检测'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
     await tester.pump(const Duration(milliseconds: 250));

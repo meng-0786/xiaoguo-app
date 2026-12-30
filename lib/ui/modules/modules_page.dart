@@ -1313,74 +1313,90 @@ class _ModulesPageState extends State<ModulesPage>
     await showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
-      builder: (sheet) => SafeArea(
-        top: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              key: const ValueKey('module-group-collapse'),
-              leading: Icon(
-                collapsed
-                    ? Icons.expand_more_rounded
-                    : Icons.expand_less_rounded,
-              ),
-              title: Text(collapsed ? tr('展开本组') : tr('收起本组')),
-              onTap: () {
-                Navigator.pop(sheet);
-                setState(() {
-                  if (!_collapsedGroups.remove(key)) {
-                    _collapsedGroups.add(key);
-                  }
-                });
-              },
-            ),
-            if (_store.profile.admin && !_store.locked)
+      builder: (sheet) {
+        final colors = Theme.of(sheet).colorScheme;
+        return SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
               ListTile(
-                key: const ValueKey('module-group-speed'),
-                leading: _speedChecking
-                    ? const SizedBox.square(
-                        dimension: 22,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.speed_rounded),
-                title: Text(tr('测速全部站源')),
-                onTap: _speedChecking
-                    ? null
-                    : () {
-                        Navigator.pop(sheet);
-                        _probeModules(
-                          _arranged(
-                            _modules ?? const <SourceModule>[],
-                            _moving ??
-                                [
-                                  for (final site in SourceSite.allValues)
-                                    site.id,
-                                ],
-                          ),
-                        );
-                      },
-              ),
-            if (_store.profile.admin && !_store.locked)
-              ListTile(
-                key: const ValueKey('module-group-organize-all'),
-                leading: const Icon(Icons.library_add_check_rounded),
-                title: Text(tr('多选整理全部模块')),
+                key: const ValueKey('module-group-collapse'),
+                leading: Icon(
+                  collapsed
+                      ? Icons.expand_more_rounded
+                      : Icons.expand_less_rounded,
+                ),
+                title: Text(collapsed ? tr('展开本组') : tr('收起本组')),
                 onTap: () {
                   Navigator.pop(sheet);
-                  ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
                   setState(() {
-                    _organizing = true;
-                    _sorting = false;
-                    _organizePool = null;
-                    _moduleSearch.clear();
-                    _selectedForRemoval.clear();
+                    if (!_collapsedGroups.remove(key)) {
+                      _collapsedGroups.add(key);
+                    }
                   });
                 },
               ),
-          ],
-        ),
-      ),
+              if (_store.profile.admin && !_store.locked)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                  child: OutlinedButton(
+                    key: const ValueKey('module-group-speed'),
+                    onPressed: _speedChecking
+                        ? null
+                        : () {
+                            Navigator.pop(sheet);
+                            _probeModules(
+                              _arranged(
+                                _modules ?? const <SourceModule>[],
+                                _moving ??
+                                    [
+                                      for (final site in SourceSite.allValues)
+                                        site.id,
+                                    ],
+                              ),
+                            );
+                          },
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(48),
+                      shape: const StadiumBorder(),
+                      side: BorderSide(color: colors.outlineVariant),
+                      backgroundColor: colors.surface,
+                      foregroundColor: colors.onSurface,
+                      textStyle: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    child: _speedChecking
+                        ? const SizedBox.square(
+                            dimension: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : Text(tr('一键检测')),
+                  ),
+                ),
+              if (_store.profile.admin && !_store.locked)
+                ListTile(
+                  key: const ValueKey('module-group-organize-all'),
+                  leading: const Icon(Icons.library_add_check_rounded),
+                  title: Text(tr('多选整理全部模块')),
+                  onTap: () {
+                    Navigator.pop(sheet);
+                    ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
+                    setState(() {
+                      _organizing = true;
+                      _sorting = false;
+                      _organizePool = null;
+                      _moduleSearch.clear();
+                      _selectedForRemoval.clear();
+                    });
+                  },
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 
