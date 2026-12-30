@@ -13,11 +13,45 @@ String? decodedQrText(Iterable<Barcode> barcodes) {
   return null;
 }
 
-/// 打开 HGhubX 风格的全屏扫码页（顶部：关闭 / 相册 / 手动）。
-/// 返回 null 表示取消；图片和解码文本只在本机内存中流转，不上传也不写日志。
-Future<String?> scanSourceQrText(BuildContext context) => Navigator.of(
-  context,
-).push<String>(MaterialPageRoute(builder: (_) => const _QrCameraPage()));
+/// 让用户二选一：相机扫码或从相册选一张二维码图片。返回 null 表示取消，
+/// 不修改原有输入。图片和解码文本只在本机内存中流转，不上传也不写日志。
+Future<String?> scanSourceQrText(BuildContext context) async {
+  final choice = await showModalBottomSheet<_QrSource>(
+    context: context,
+    showDragHandle: true,
+    builder: (sheet) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            key: const ValueKey('qr-source-camera'),
+            leading: const Icon(Icons.camera_alt_rounded),
+            title: Text(tr('相机扫码')),
+            subtitle: Text(tr('打开相机，对准二维码')),
+            onTap: () => Navigator.pop(sheet, _QrSource.camera),
+          ),
+          ListTile(
+            key: const ValueKey('qr-source-gallery'),
+            leading: const Icon(Icons.photo_library_rounded),
+            title: Text(tr('从相册选择二维码图片')),
+            subtitle: Text(tr('只在本机解码，不会保存或上传图片')),
+            onTap: () => Navigator.pop(sheet, _QrSource.gallery),
+          ),
+          const SizedBox(height: 8),
+        ],
+      ),
+    ),
+  );
+  if (choice == null || !context.mounted) return null;
+  if (choice == _QrSource.camera) {
+    return Navigator.of(
+      context,
+    ).push<String>(MaterialPageRoute(builder: (_) => const _QrCameraPage()));
+  }
+  return _scanQrFromGallery(context);
+}
+
+enum _QrSource { camera, gallery }
 
 Future<String?> _scanQrFromGallery(BuildContext context) async {
   PlatformFile? picked;
@@ -136,13 +170,11 @@ class _QrCameraPageState extends State<_QrCameraPage> {
     return tooltip == null ? button : Tooltip(message: tooltip, child: button);
   }
 
-  Widget _textButton(String label) => _roundButton(
-    onTap: label == tr('相册')
-        ? _pickFromGallery
-        : () => Navigator.of(context).pop(),
+  Widget _galleryButton() => _roundButton(
+    onTap: _pickFromGallery,
     tooltip: null,
     child: Text(
-      label,
+      tr('相册'),
       style: const TextStyle(
         color: Colors.white,
         fontSize: 13,
@@ -207,9 +239,7 @@ class _QrCameraPageState extends State<_QrCameraPage> {
                       ),
                     ),
                     const Spacer(),
-                    _textButton(tr('相册')),
-                    const SizedBox(width: 10),
-                    _textButton(tr('手动')),
+                    _galleryButton(),
                   ],
                 ),
               ),

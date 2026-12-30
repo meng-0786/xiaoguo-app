@@ -425,6 +425,9 @@ class _SourceLoginDialogState extends State<_SourceLoginDialog> {
   final _focusNodes = <FocusNode>[];
   var _verifying = false;
   var _busy = false;
+  // 扫码返回后自动登录期间隐藏表单，只显示「正在登录…」；
+  // 需要滑块验证时切到 _verification，失败后再回到表单显示错误。
+  var _scanAuto = false;
   var _reloading = false;
   var _captchaGeneration = 0;
   SliderCaptcha? _captcha;
@@ -512,10 +515,17 @@ class _SourceLoginDialogState extends State<_SourceLoginDialog> {
       text: value,
       selection: TextSelection.collapsed(offset: value.length),
     );
-    setState(() => _error = null);
+    setState(() {
+      _error = null;
+      _scanAuto = true;
+    });
     // 2026-12-30：扫码后不再只填入文字，直接走登录流程（单字段凭证会立刻提交；
     // 多字段缺项时和手动点登录一样提示补全，滑块验证照旧自动处理）。
     _next();
+    // 多字段缺项等没真正开始登录时，恢复表单让用户补齐。
+    if (mounted && _scanAuto && !_busy && !_verifying) {
+      setState(() => _scanAuto = false);
+    }
   }
 
   void _next() {
@@ -637,6 +647,7 @@ class _SourceLoginDialogState extends State<_SourceLoginDialog> {
       setState(() {
         _busy = false;
         _error = message;
+        _scanAuto = false;
         if (fromCaptcha && !captchaFailure) _verifying = false;
       });
       if (_verifying) await _reloadCaptcha();
@@ -669,6 +680,24 @@ class _SourceLoginDialogState extends State<_SourceLoginDialog> {
       child: Center(child: CircularProgressIndicator()),
     );
   }
+
+  Widget _scanLoginBody() => SizedBox(
+    height: 120,
+    child: Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        const CircularProgressIndicator(),
+        const SizedBox(height: 14),
+        Text(
+          _verifying ? tr('请完成安全验证') : tr('正在登录…'),
+          style: TextStyle(
+            fontSize: 14,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    ),
+  );
 
   Future<void> _webLogin() async {
     if (_busy || _verifying) return;
@@ -837,6 +866,8 @@ class _SourceLoginDialogState extends State<_SourceLoginDialog> {
               ? _loadingBody()
               : _verifying
               ? _verification()
+              : _scanAuto
+              ? _scanLoginBody()
               : _form(config),
         ),
       ),
@@ -860,6 +891,7 @@ class _SourceLoginDialogState extends State<_SourceLoginDialog> {
                     ++_captchaGeneration;
                     setState(() {
                       _verifying = false;
+                      _scanAuto = false;
                       _reloading = false;
                       _error = null;
                     });

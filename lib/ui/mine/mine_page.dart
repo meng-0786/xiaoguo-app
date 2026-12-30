@@ -24,6 +24,7 @@ import '../settings/settings_page.dart';
 import '../settings/appearance_settings.dart' show themeModes;
 import '../settings/source_account_view.dart';
 import '../discovery/discovery_widgets.dart';
+import '../widgets/cover_image.dart';
 import '../widgets/drama_tile.dart';
 import '../widgets/focus_ring.dart';
 import '../widgets/page_header.dart';
@@ -427,6 +428,7 @@ class MinePage extends StatelessWidget {
     );
   }
 
+  // ignore: unused_element
   Widget _countPill(BuildContext context, String text) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
     decoration: BoxDecoration(
@@ -442,29 +444,49 @@ class MinePage extends StatelessWidget {
     ),
   );
 
+  String _watchDuration(double seconds) {
+    final total = seconds.round();
+    final m = total ~/ 60;
+    final s = total % 60;
+    return '$m:${s.toString().padLeft(2, '0')}';
+  }
+
+  /// 2026-12-30 按 HGhubX 第 4 张截图改的「继续观看」：横向滑动的宽卡片，
+  /// 左侧封面 + 标题 + 「继续观看 · 第 N 集 · 时长」+ 底部进度条。只显示当前站源。
   Widget _recentSection(BuildContext context) {
-    final history = store.history.take(20).toList();
-    final total = store.history.length;
+    final p = HubPalette.of(context);
+    final source = store.source;
+    final all = [
+      for (final entry in store.history)
+        if (entry.drama.source == source) entry,
+    ];
+    final history = all.take(20).toList();
+    final total = all.length;
     final theme = Theme.of(context);
-    const width = 106.0;
     final header = Padding(
-      padding: const EdgeInsets.fromLTRB(20, 15, 12, 8),
+      padding: const EdgeInsets.fromLTRB(18, 16, 12, 8),
       child: Row(
         children: [
           Text(
             tr('继续观看'),
             style: theme.textTheme.titleSmall?.copyWith(
-              fontSize: 15,
+              fontSize: 14.5,
               height: 1.25,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w700,
+              color: p.on,
             ),
           ),
           const SizedBox(width: 10),
-          _countPill(context, '$total'),
+          Text('$total', style: TextStyle(fontSize: 12, color: p.dim)),
           const Spacer(),
           if (total > 0)
             TextButton(
               onPressed: () => _openHistory(context),
+              style: TextButton.styleFrom(
+                foregroundColor: p.on,
+                minimumSize: const Size(44, 36),
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+              ),
               child: Text(tr('全部')),
             ),
         ],
@@ -482,22 +504,138 @@ class MinePage extends StatelessWidget {
         ],
       );
     }
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final cardWidth = (screenWidth * 0.62).clamp(210.0, 300.0);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         header,
         SizedBox(
-          height: ProgressPoster.extentFor(context, width),
+          height: 96,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 16),
             itemCount: history.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 8),
+            separatorBuilder: (_, _) => const SizedBox(width: 10),
             itemBuilder: (context, index) =>
-                _poster(context, history[index], width),
+                _continueCard(context, history[index], cardWidth),
           ),
         ),
       ],
+    );
+  }
+
+  Widget _continueCard(BuildContext context, WatchEntry entry, double width) {
+    final p = HubPalette.of(context);
+    final duration = entry.duration > 0 ? _watchDuration(entry.duration) : '';
+    final progress = entry.duration > 0
+        ? (entry.position / entry.duration).clamp(0.0, 1.0).toDouble()
+        : 0.0;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => openDramaDetail(context, store, entry.drama),
+      child: Container(
+        width: width,
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: p.s1,
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: p.dark ? 0.28 : 0.05),
+              blurRadius: p.dark ? 10 : 3,
+              offset: const Offset(0, 1),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: SizedBox(
+                width: 64,
+                height: 64,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    DramaCover(
+                      drama: entry.drama,
+                      radius: 14,
+                      details: false,
+                      decodeWidth: 200,
+                    ),
+                    Center(
+                      child: Container(
+                        width: 24,
+                        height: 24,
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.45),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.play_arrow_rounded,
+                          color: Colors.white,
+                          size: 18,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Text(
+                        tr('继续观看'),
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: p.accent,
+                        ),
+                      ),
+                      Flexible(
+                        child: Text(
+                          ' · ${tr('第 {0} 集', [entry.episode])}${duration.isEmpty ? '' : ' · $duration'}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 11.5, color: p.mut),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    entry.drama.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
+                      color: p.on,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(999),
+                    child: LinearProgressIndicator(
+                      value: progress,
+                      minHeight: 4,
+                      backgroundColor: p.s3,
+                      color: p.accent,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
