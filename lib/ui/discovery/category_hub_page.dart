@@ -378,36 +378,50 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
             ),
           ),
           const Spacer(),
-          Material(
-            color: p.s1,
-            shape: StadiumBorder(side: BorderSide(color: p.edge)),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              key: const ValueKey('category-hub-source'),
-              onTap: _switchSource,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 7, 8, 7),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.layers_outlined, size: 16, color: p.on),
-                    const SizedBox(width: 6),
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 110),
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
-                          color: p.on,
+          // 对齐 HGhubX .ios-source-pill：radius 999、min-height 36、
+          // padding 6/12、字号 13、gap 8、max-width min(180, 46vw)。
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: (MediaQuery.sizeOf(context).width * 0.46).clamp(
+                120.0,
+                180.0,
+              ),
+            ),
+            child: Material(
+              color: p.s1,
+              shape: StadiumBorder(side: BorderSide(color: p.edge)),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                key: const ValueKey('category-hub-source'),
+                onTap: _switchSource,
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 36),
+                  alignment: Alignment.center,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.layers_outlined, size: 16, color: p.on),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: p.on,
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 2),
-                    Icon(Icons.expand_more_rounded, size: 18, color: p.on),
-                  ],
+                      const SizedBox(width: 4),
+                      Icon(Icons.expand_more_rounded, size: 18, color: p.on),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -871,18 +885,22 @@ class _HubEntryButton extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        // HGhubX .ios-collection-link 的手机数值：
+        // min-height 54、padding 10/12、gap 8、圆角 20。
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 54),
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           child: Row(
             children: [
               Container(
-                width: 26,
-                height: 26,
+                width: 30,
+                height: 30,
                 decoration: BoxDecoration(
                   color: p.pc,
-                  borderRadius: BorderRadius.circular(9),
+                  borderRadius: BorderRadius.circular(10),
                 ),
-                child: Icon(icon, size: 15, color: p.onPc),
+                child: Icon(icon, size: 16, color: p.onPc),
               ),
               const SizedBox(width: 8),
               Text(

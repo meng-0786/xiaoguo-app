@@ -23,7 +23,7 @@ class NavigationDock extends StatefulWidget {
   });
 
   static double _barHeight(BuildContext context) =>
-      64.0 + (MediaQuery.textScalerOf(context).scale(12) - 12).clamp(0.0, 3.6);
+      58.0 + (MediaQuery.textScalerOf(context).scale(12) - 12).clamp(0.0, 3.6);
   static const _bottomGap = 10.0;
   static const _floatingItemWidth = 76.5;
   static const _floatingSideGap = 24.0;
