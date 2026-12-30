@@ -513,6 +513,9 @@ class _SourceLoginDialogState extends State<_SourceLoginDialog> {
       selection: TextSelection.collapsed(offset: value.length),
     );
     setState(() => _error = null);
+    // 2026-12-30：扫码后不再只填入文字，直接走登录流程（单字段凭证会立刻提交；
+    // 多字段缺项时和手动点登录一样提示补全，滑块验证照旧自动处理）。
+    _next();
   }
 
   void _next() {

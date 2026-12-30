@@ -13,45 +13,11 @@ String? decodedQrText(Iterable<Barcode> barcodes) {
   return null;
 }
 
-/// 让用户二选一：相机扫码或从相册选一张二维码图片。返回 null 表示取消，
-/// 不修改原有输入。图片和解码文本只在本机内存中流转，不上传也不写日志。
-Future<String?> scanSourceQrText(BuildContext context) async {
-  final choice = await showModalBottomSheet<_QrSource>(
-    context: context,
-    showDragHandle: true,
-    builder: (sheet) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ListTile(
-            key: const ValueKey('qr-source-camera'),
-            leading: const Icon(Icons.camera_alt_rounded),
-            title: Text(tr('相机扫码')),
-            subtitle: Text(tr('打开相机，对准二维码')),
-            onTap: () => Navigator.pop(sheet, _QrSource.camera),
-          ),
-          ListTile(
-            key: const ValueKey('qr-source-gallery'),
-            leading: const Icon(Icons.photo_library_rounded),
-            title: Text(tr('从相册选择二维码图片')),
-            subtitle: Text(tr('只在本机解码，不会保存或上传图片')),
-            onTap: () => Navigator.pop(sheet, _QrSource.gallery),
-          ),
-          const SizedBox(height: 8),
-        ],
-      ),
-    ),
-  );
-  if (choice == null || !context.mounted) return null;
-  if (choice == _QrSource.camera) {
-    return Navigator.of(
-      context,
-    ).push<String>(MaterialPageRoute(builder: (_) => const _QrCameraPage()));
-  }
-  return _scanQrFromGallery(context);
-}
-
-enum _QrSource { camera, gallery }
+/// 打开 HGhubX 风格的全屏扫码页（顶部：关闭 / 相册 / 手动）。
+/// 返回 null 表示取消；图片和解码文本只在本机内存中流转，不上传也不写日志。
+Future<String?> scanSourceQrText(BuildContext context) => Navigator.of(
+  context,
+).push<String>(MaterialPageRoute(builder: (_) => const _QrCameraPage()));
 
 Future<String?> _scanQrFromGallery(BuildContext context) async {
   PlatformFile? picked;
@@ -109,6 +75,7 @@ class _QrCameraPageState extends State<_QrCameraPage> {
     detectionSpeed: DetectionSpeed.noDuplicates,
   );
   bool _returned = false;
+  bool _torching = false;
 
   @override
   void dispose() {
@@ -124,23 +91,84 @@ class _QrCameraPageState extends State<_QrCameraPage> {
     Navigator.of(context).pop(text);
   }
 
+  Future<void> _pickFromGallery() async {
+    if (_returned) return;
+    _returned = true;
+    final text = await _scanQrFromGallery(context);
+    if (!mounted) return;
+    if (text != null) {
+      Navigator.of(context).pop(text);
+      return;
+    }
+    _returned = false;
+  }
+
+  Future<void> _toggleTorch() async {
+    try {
+      await _controller.toggleTorch();
+      if (mounted) setState(() => _torching = !_torching);
+    } catch (_) {}
+  }
+
   String _errorText(MobileScannerException error) {
     return switch (error.errorCode) {
       MobileScannerErrorCode.permissionDenied => tr('相机权限未开启，请在系统设置中允许相机权限'),
       MobileScannerErrorCode.unsupported => tr('当前设备不支持相机扫码'),
-      _ => tr('相机不可用，请改用从相册选择二维码图片'),
+      _ => tr('相机不可用，请改用相册选择二维码图片'),
     };
   }
 
+  Widget _roundButton({
+    required Widget child,
+    required VoidCallback onTap,
+    String? tooltip,
+  }) {
+    final button = Material(
+      color: Colors.black.withValues(alpha: 0.58),
+      shape: const CircleBorder(),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        customBorder: const CircleBorder(),
+        child: SizedBox(width: 48, height: 48, child: Center(child: child)),
+      ),
+    );
+    return tooltip == null ? button : Tooltip(message: tooltip, child: button);
+  }
+
+  Widget _textButton(String label) => _roundButton(
+    onTap: label == tr('相册')
+        ? _pickFromGallery
+        : () => Navigator.of(context).pop(),
+    tooltip: null,
+    child: Text(
+      label,
+      style: const TextStyle(
+        color: Colors.white,
+        fontSize: 13,
+        fontWeight: FontWeight.w600,
+      ),
+    ),
+  );
+
+  Widget _corner({
+    required Alignment alignment,
+    required BorderRadius radius,
+    required Border border,
+  }) => Align(
+    alignment: alignment,
+    child: Container(
+      width: 30,
+      height: 30,
+      decoration: BoxDecoration(border: border, borderRadius: radius),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
     return Scaffold(
       backgroundColor: Colors.black,
-      appBar: AppBar(
-        backgroundColor: Colors.black,
-        foregroundColor: Colors.white,
-        title: Text(tr('扫码填入')),
-      ),
       body: Stack(
         fit: StackFit.expand,
         children: [
@@ -158,29 +186,145 @@ class _QrCameraPageState extends State<_QrCameraPage> {
               ),
             ),
           ),
-          IgnorePointer(
-            child: Center(
-              child: Container(
-                width: 232,
-                height: 232,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: Colors.white, width: 3),
+          // 顶部：关闭 / 相册 / 手动（HGhubX 扫码页布局）
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: SafeArea(
+              bottom: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: Row(
+                  children: [
+                    _roundButton(
+                      tooltip: tr('关闭'),
+                      onTap: () => Navigator.of(context).pop(),
+                      child: const Icon(
+                        Icons.close_rounded,
+                        color: Colors.white,
+                        size: 24,
+                      ),
+                    ),
+                    const Spacer(),
+                    _textButton(tr('相册')),
+                    const SizedBox(width: 10),
+                    _textButton(tr('手动')),
+                  ],
                 ),
               ),
             ),
           ),
+          // 四角取景框 + 横向扫描线
+          IgnorePointer(
+            child: Center(
+              child: SizedBox(
+                width: 260,
+                height: 260,
+                child: Stack(
+                  children: [
+                    _corner(
+                      alignment: Alignment.topLeft,
+                      radius: const BorderRadius.only(
+                        topLeft: Radius.circular(14),
+                      ),
+                      border: const Border(
+                        top: BorderSide(color: Colors.white, width: 4),
+                        left: BorderSide(color: Colors.white, width: 4),
+                      ),
+                    ),
+                    _corner(
+                      alignment: Alignment.topRight,
+                      radius: const BorderRadius.only(
+                        topRight: Radius.circular(14),
+                      ),
+                      border: const Border(
+                        top: BorderSide(color: Colors.white, width: 4),
+                        right: BorderSide(color: Colors.white, width: 4),
+                      ),
+                    ),
+                    _corner(
+                      alignment: Alignment.bottomLeft,
+                      radius: const BorderRadius.only(
+                        bottomLeft: Radius.circular(14),
+                      ),
+                      border: const Border(
+                        bottom: BorderSide(color: Colors.white, width: 4),
+                        left: BorderSide(color: Colors.white, width: 4),
+                      ),
+                    ),
+                    _corner(
+                      alignment: Alignment.bottomRight,
+                      radius: const BorderRadius.only(
+                        bottomRight: Radius.circular(14),
+                      ),
+                      border: const Border(
+                        bottom: BorderSide(color: Colors.white, width: 4),
+                        right: BorderSide(color: Colors.white, width: 4),
+                      ),
+                    ),
+                    Align(
+                      alignment: Alignment.center,
+                      child: Container(
+                        height: 1.5,
+                        margin: const EdgeInsets.symmetric(horizontal: 14),
+                        color: Colors.white.withValues(alpha: 0.9),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          // 底部说明面板
           Positioned(
-            left: 24,
-            right: 24,
-            bottom: 44,
-            child: Text(
-              tr('将二维码放入框内，识别后会自动填入'),
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
+            left: 16,
+            right: 16,
+            bottom: 16 + bottomInset,
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(18, 14, 12, 14),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.58),
+                borderRadius: BorderRadius.circular(22),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          tr('扫描二维码'),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          tr('将二维码放入框内，识别后会自动登录'),
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.86),
+                            fontSize: 12,
+                            height: 1.4,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: tr('相机补光'),
+                    onPressed: _toggleTorch,
+                    icon: Icon(
+                      _torching
+                          ? Icons.flashlight_on_rounded
+                          : Icons.flashlight_off_rounded,
+                      color: Colors.white,
+                    ),
+                  ),
+                ],
               ),
             ),
           ),

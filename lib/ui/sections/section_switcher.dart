@@ -332,7 +332,8 @@ Future<void> loadNavPrefs() async {
     navTransparency.value =
         ((prefs.getDouble('navTransparency') ?? 0.38) - 0.06).clamp(0.0, 1.0);
     mergeFavorites.value = prefs.getBool('mergeFavorites') ?? false;
-    restrictedEnabled.value = prefs.getBool('restrictedEnabled') ?? false;
+    // 2026-12-30：限制级开关已去掉，始终打开（旧 prefs 值不再读取）。
+    restrictedEnabled.value = true;
     switchStyle.value = SwitchStyle.byName(prefs.getString('switchStyle'));
     moduleColumns.value = prefs.getInt('moduleColumns') == 3 ? 3 : 2;
     customBackgroundPath.value = prefs.getString('customBackgroundPath');

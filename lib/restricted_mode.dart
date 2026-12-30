@@ -1,9 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// 限制级开关：默认关，只显示红果；打开后才能看限制级
-/// 模块、动漫和漫画。设置里切换，持久保存。
-final restrictedEnabled = ValueNotifier<bool>(false);
+/// 限制级内容：用户 2026-12-30 要求去掉开关、一直保持打开。
+/// 保留 ValueNotifier 让原监听它的页面照常刷新，但值永远为 true。
+final restrictedEnabled = ValueNotifier<bool>(true);
 
 Future<void> saveRestrictedEnabled(bool v) async {
   restrictedEnabled.value = v;

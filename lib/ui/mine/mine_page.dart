@@ -14,6 +14,7 @@ import '../../source_account.dart';
 import '../app_scope.dart';
 import '../theme/app_theme.dart';
 import '../detail/detail_page.dart';
+import '../explore/source_actions.dart';
 import '../downloads/downloads_page.dart';
 import '../history/history_page.dart';
 import '../modules/modules_page.dart';
@@ -50,6 +51,7 @@ class MinePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
+    backgroundColor: HubPalette.of(context).bg,
     body: SafeArea(
       top: false,
       bottom: false,
@@ -149,6 +151,7 @@ class MinePage extends StatelessWidget {
   }
 
   Widget _phone(BuildContext context) {
+    if (section == 0) return _phoneHome(context);
     return ListView(
       dragStartBehavior: AppScope.dragStartOf(context),
       padding: EdgeInsets.only(
@@ -164,26 +167,79 @@ class MinePage extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
           child: _SourceLoginCard(store: store),
         ),
-        if (section != 0) ...[
-          const SizedBox(height: 12),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: _entries(context),
+        const SizedBox(height: 12),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: _entries(context),
+        ),
+        SectionHeader(
+          title: tr('最近观看'),
+          action: tr('全部'),
+          onAction: () => _openHistory(context),
+        ),
+        const SizedBox(height: 2),
+        SectionRecentRow(store: store, anime: section == 2),
+      ],
+    );
+  }
+
+  /// 2026-12-30：按 HGhubX 的「我的」页改版：顶栏右侧齿轮设置、站源胶囊、
+  /// 按源登录卡、继续观看、我的收藏/观看历史分段页。原四宫格中
+  /// 「下载中心 / 观看记录 / 站源模块」三张卡按用户要求删除；
+  /// 「应用设置」收到顶栏齿轮里（仍然可以进去）。
+  Widget _phoneHome(BuildContext context) {
+    final p = HubPalette.of(context);
+    final source = SourceSite.byId(store.source);
+    return ListView(
+      dragStartBehavior: AppScope.dragStartOf(context),
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.paddingOf(context).bottom + 96,
+      ),
+      children: [
+        PageHeader(
+          title: tr('我的'),
+          frosted: false,
+          actions: [
+            Material(
+              color: p.s1,
+              shape: CircleBorder(side: BorderSide(color: p.edge)),
+              child: IconButton(
+                tooltip: tr('设置'),
+                iconSize: 20,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(
+                  width: 42,
+                  height: 42,
+                ),
+                color: p.on,
+                onPressed: () => _openSettings(context),
+                icon: const Icon(Icons.settings_rounded),
+              ),
+            ),
+            const SizedBox(width: 8),
+          ],
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: HubPill(
+              label: source.name,
+              icon: Icons.layers_outlined,
+              trailing: Icon(Icons.expand_more_rounded, size: 18, color: p.mut),
+              onTap: () => pickSource(context, store),
+            ),
           ),
-          SectionHeader(
-            title: tr('最近观看'),
-            action: tr('全部'),
-            onAction: () => _openHistory(context),
-          ),
-          const SizedBox(height: 2),
-          SectionRecentRow(store: store, anime: section == 2),
-        ] else ...[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: _featureGrid(context),
-          ),
-          _recentSection(context),
-        ],
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: _SourceLoginCard(store: store),
+        ),
+        _recentSection(context),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+          child: _MineTabs(store: store),
+        ),
       ],
     );
   }
@@ -294,6 +350,9 @@ class MinePage extends StatelessWidget {
     DockMaterial.particleDots => tr('自动'),
   };
 
+  // 2026-12-30：四宫格（下载中心 / 观看记录 / 站源模块）已从我的页删除，
+  // 应用设置收到顶栏齿轮；这里保留旧实现但不再入口。
+  // ignore: unused_element
   Widget _featureGrid(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     // 图一风格：四张卡统一淡紫灰圆角图标底 + 深色图标，卡高一致。
@@ -393,7 +452,7 @@ class MinePage extends StatelessWidget {
       child: Row(
         children: [
           Text(
-            tr('最近观看'),
+            tr('继续观看'),
             style: theme.textTheme.titleSmall?.copyWith(
               fontSize: 15,
               height: 1.25,
@@ -799,6 +858,7 @@ class _UserCard extends StatelessWidget {
 }
 
 /// 手机端「我的」2×2 功能卡：柔和圆角方形图标 + 标题 + 实际状态副标题。
+// ignore: unused_element
 class _MineFeatureCard extends StatelessWidget {
   const _MineFeatureCard({
     required this.icon,
@@ -1263,6 +1323,268 @@ class _SourceLoginCardState extends State<_SourceLoginCard>
               ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// 2026-12-30：我的页「我的收藏 / 观看历史」分段页，按 HGhubX 我的页做。
+/// 只显示当前站源的收藏与观看记录；全部观看记录仍可从底部「历史」或继续观看的「全部」进入。
+class _MineTabs extends StatefulWidget {
+  const _MineTabs({required this.store});
+  final LocalStore store;
+
+  @override
+  State<_MineTabs> createState() => _MineTabsState();
+}
+
+class _MineTabsState extends State<_MineTabs> {
+  bool _historyTab = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = HubPalette.of(context);
+    return ListenableBuilder(
+      listenable: widget.store,
+      builder: (context, _) {
+        final source = widget.store.source;
+        final favorites = [
+          for (final drama in widget.store.favorites)
+            if (drama.source == source) drama,
+        ];
+        final history = [
+          for (final entry in widget.store.history)
+            if (entry.drama.source == source) entry,
+        ];
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              height: 48,
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: p.s3,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _tab(context, tr('我的收藏'), !_historyTab, () {
+                      if (_historyTab) setState(() => _historyTab = false);
+                    }),
+                  ),
+                  Expanded(
+                    child: _tab(context, tr('观看历史'), _historyTab, () {
+                      if (!_historyTab) setState(() => _historyTab = true);
+                    }),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            if (_historyTab)
+              ..._historyContent(context, history)
+            else
+              ..._favoriteContent(context, favorites),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _tab(
+    BuildContext context,
+    String label,
+    bool selected,
+    VoidCallback onTap,
+  ) {
+    final p = HubPalette.of(context);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 2),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected ? p.primary : Colors.transparent,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 13.5,
+            fontWeight: FontWeight.w600,
+            color: selected ? p.onPrimary : p.mut,
+          ),
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _favoriteContent(BuildContext context, List<Drama> items) {
+    final p = HubPalette.of(context);
+    if (items.isEmpty) {
+      return [
+        _MineEmpty(
+          icon: Icons.star_border_rounded,
+          title: tr('还没有收藏'),
+          message: tr('在视频页面点收藏，之后就能在这里找到'),
+        ),
+      ];
+    }
+    final shown = items.take(30).toList();
+    return [
+      HubCard(
+        padding: const EdgeInsets.fromLTRB(6, 4, 6, 4),
+        child: Column(
+          children: [
+            for (final (index, drama) in shown.indexed) ...[
+              InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: () => openDramaDetail(context, widget.store, drama),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 12,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          drama.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: p.on,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Icon(Icons.chevron_right_rounded, size: 20, color: p.dim),
+                    ],
+                  ),
+                ),
+              ),
+              if (index != shown.length - 1) Divider(height: 1, color: p.edge),
+            ],
+          ],
+        ),
+      ),
+    ];
+  }
+
+  List<Widget> _historyContent(BuildContext context, List<WatchEntry> items) {
+    final p = HubPalette.of(context);
+    if (items.isEmpty) {
+      return [
+        _MineEmpty(
+          icon: Icons.history_rounded,
+          title: tr('还没有观看记录'),
+          message: tr('看过的剧会出现在这里，接着上次继续看'),
+        ),
+      ];
+    }
+    final shown = items.take(30).toList();
+    return [
+      HubCard(
+        padding: const EdgeInsets.fromLTRB(6, 4, 6, 4),
+        child: Column(
+          children: [
+            for (final (index, entry) in shown.indexed) ...[
+              InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: () =>
+                    openDramaDetail(context, widget.store, entry.drama),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              entry.drama.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                color: p.on,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              tr('看到第 {0} 集', [entry.episode]),
+                              style: TextStyle(fontSize: 12, color: p.mut),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Icon(Icons.chevron_right_rounded, size: 20, color: p.dim),
+                    ],
+                  ),
+                ),
+              ),
+              if (index != shown.length - 1) Divider(height: 1, color: p.edge),
+            ],
+          ],
+        ),
+      ),
+    ];
+  }
+}
+
+class _MineEmpty extends StatelessWidget {
+  const _MineEmpty({
+    required this.icon,
+    required this.title,
+    required this.message,
+  });
+  final IconData icon;
+  final String title;
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = HubPalette.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 16),
+      child: Column(
+        children: [
+          Container(
+            width: 64,
+            height: 64,
+            decoration: BoxDecoration(
+              color: p.s2,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            alignment: Alignment.center,
+            child: Icon(icon, size: 28, color: p.on),
+          ),
+          const SizedBox(height: 14),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 15.5,
+              fontWeight: FontWeight.w700,
+              color: p.on,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 12.5, height: 1.5, color: p.mut),
+          ),
+        ],
       ),
     );
   }

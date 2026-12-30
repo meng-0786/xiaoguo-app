@@ -136,6 +136,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('整理站源'), findsOneWidget);
     expect(find.text('选择要卸载的站源'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('all-source-adult')),
+      150,
+    );
     await tester.tap(find.byKey(const ValueKey('all-source-adult')));
     await tester.pump();
     expect(find.text('卸载所选 (1)'), findsOneWidget);

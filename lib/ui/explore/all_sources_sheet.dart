@@ -6,6 +6,7 @@ import '../../local_store.dart';
 import '../../models.dart';
 import '../../source_health.dart';
 import '../app_scope.dart';
+import '../discovery/discovery_widgets.dart';
 import '../modules/modules_page.dart';
 import '../shell/app_shell.dart';
 import '../widgets/focus_ring.dart';
@@ -193,6 +194,7 @@ class _AllSourcesSheetState extends State<_AllSourcesSheet> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final p = HubPalette.of(context);
     final sources = widget.store.sources;
     final groups = _groups(sources);
     return SafeArea(
@@ -210,8 +212,17 @@ class _AllSourcesSheetState extends State<_AllSourcesSheet> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        if (!_organizing)
+                          Text(
+                            tr('全部站源'),
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: p.mut,
+                            ),
+                          ),
                         Text(
-                          _organizing ? tr('整理站源') : tr('全部站源'),
+                          _organizing ? tr('整理站源') : tr('切换视频源'),
                           style: theme.textTheme.titleLarge?.copyWith(
                             fontWeight: FontWeight.w800,
                           ),
@@ -271,7 +282,7 @@ class _AllSourcesSheetState extends State<_AllSourcesSheet> {
                       key: const ValueKey('all-sources-manage'),
                       onPressed: _removing ? null : _manage,
                       icon: const Icon(Icons.tune_rounded, size: 18),
-                      label: Text(tr('管理站源')),
+                      label: Text(tr('管理视频源')),
                     ),
                   ],
                 ),
@@ -335,23 +346,14 @@ class _AllSourcesSheetState extends State<_AllSourcesSheet> {
                             ),
                           ),
                           if (!_collapsed.contains(group.key))
-                            LayoutBuilder(
-                              builder: (context, box) {
-                                const gap = 10.0;
-                                final width = ((box.maxWidth - gap * 2) / 3)
-                                    .clamp(88.0, 180.0);
-                                return Wrap(
-                                  spacing: gap,
-                                  runSpacing: gap,
-                                  children: [
-                                    for (final source in group.value)
-                                      SizedBox(
-                                        width: width,
-                                        child: _sourceTile(source),
-                                      ),
-                                  ],
-                                );
-                              },
+                            Column(
+                              children: [
+                                for (final source in group.value)
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 10),
+                                    child: _sourceTile(source),
+                                  ),
+                              ],
                             ),
                         ],
                       ],
@@ -393,27 +395,31 @@ class _AllSourcesSheetState extends State<_AllSourcesSheet> {
   }
 
   Widget _sourceTile(SourceSite source) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final p = HubPalette.of(context);
     final check = _checks[source.id];
     final selected = _organizing
         ? _selected.contains(source.id)
         : widget.store.source == source.id;
     final statusColor = check == null
-        ? colors.onSurfaceVariant
+        ? p.mut
         : check.ok
-        ? (check.elapsed > 1000 ? Colors.orange : Colors.green)
-        : colors.error;
+        ? (check.elapsed > 1000 ? Colors.orange : p.success)
+        : p.danger;
+    final latency = check == null
+        ? tr('未测速')
+        : check.ok
+        ? '${sourceHealthLabel(check)} · ${check.elapsed} ms'
+        : sourceHealthLabel(check);
     return FocusRing(
-      radius: 16,
+      radius: 18,
       child: Material(
-        color: selected
-            ? colors.secondaryContainer
-            : colors.surfaceContainerHigh,
+        color: selected && !_organizing
+            ? Color.alphaBlend(p.accent.withValues(alpha: 0.08), p.s1)
+            : p.s1,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(18),
           side: BorderSide(
-            color: selected ? colors.primary : colors.outlineVariant,
+            color: selected ? p.accent.withValues(alpha: 0.55) : p.edge,
             width: selected ? 1.4 : 1,
           ),
         ),
@@ -421,90 +427,125 @@ class _AllSourcesSheetState extends State<_AllSourcesSheet> {
         child: InkWell(
           key: ValueKey('all-source-${source.id}'),
           onTap: _removing ? null : () => _tap(source),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 70),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(11, 9, 8, 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Row(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),
+            child: Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: selected && !_organizing ? p.accent : p.pc,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    source.name.characters.first,
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      color: selected && !_organizing ? Colors.white : p.onPc,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Expanded(
-                        child: Text(
-                          source.name,
-                          key: ValueKey('all-source-name-${source.id}'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w800,
-                            color: selected
-                                ? colors.onSecondaryContainer
-                                : colors.onSurface,
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              source.name,
+                              key: ValueKey('all-source-name-${source.id}'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w700,
+                                color: p.on,
+                              ),
+                            ),
                           ),
-                        ),
+                          if (!_organizing && selected) ...[
+                            const SizedBox(width: 8),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.check_rounded,
+                                  size: 14,
+                                  color: p.accent,
+                                ),
+                                const SizedBox(width: 2),
+                                Text(
+                                  tr('使用中'),
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: p.accent,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                          if (source.adult && !_organizing) ...[
+                            const SizedBox(width: 6),
+                            Icon(
+                              Icons.lock_outline_rounded,
+                              size: 13,
+                              color: p.danger,
+                            ),
+                          ],
+                          if (_organizing) ...[
+                            const Spacer(),
+                            Icon(
+                              selected
+                                  ? Icons.check_circle_rounded
+                                  : Icons.radio_button_unchecked_rounded,
+                              size: 20,
+                              color: selected ? p.primary : p.mut,
+                            ),
+                          ],
+                        ],
                       ),
-                      if (_organizing)
-                        Icon(
-                          selected
-                              ? Icons.check_circle_rounded
-                              : Icons.radio_button_unchecked_rounded,
-                          size: 18,
-                          color: selected
-                              ? colors.primary
-                              : colors.onSurfaceVariant,
-                        )
-                      else if (source.adult)
-                        Icon(
-                          Icons.lock_outline_rounded,
-                          size: 15,
-                          color: colors.error,
-                        )
-                      else if (selected)
-                        Icon(
-                          Icons.check_circle_rounded,
-                          size: 16,
-                          color: colors.primary,
-                        ),
+                      const SizedBox(height: 5),
+                      Row(
+                        children: [
+                          if (check != null) ...[
+                            Container(
+                              width: 7,
+                              height: 7,
+                              decoration: BoxDecoration(
+                                color: statusColor,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 5),
+                          ],
+                          Flexible(
+                            child: Text(
+                              latency,
+                              key: ValueKey('all-source-latency-${source.id}'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: check == null || check.ok
+                                    ? p.mut
+                                    : p.danger,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ],
                   ),
-                  const SizedBox(height: 5),
-                  Row(
-                    children: [
-                      if (check != null) ...[
-                        Container(
-                          width: 7,
-                          height: 7,
-                          decoration: BoxDecoration(
-                            color: statusColor,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 5),
-                      ],
-                      Expanded(
-                        child: Text(
-                          check == null
-                              ? tr('未测速')
-                              : check.ok
-                              ? '${sourceHealthLabel(check)} · ${check.elapsed} ms'
-                              : sourceHealthLabel(check),
-                          key: ValueKey('all-source-latency-${source.id}'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: check == null || check.ok
-                                ? colors.onSurfaceVariant
-                                : colors.error,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
