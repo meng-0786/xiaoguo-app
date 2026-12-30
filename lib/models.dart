@@ -24,6 +24,9 @@ class SourceSite {
     this.danmaku = false,
     this.devices = false,
     this.account = false,
+    this.tags = false,
+    this.searchHot = false,
+    this.authors = false,
     this.metadata = false,
     this.seasons = false,
     this.adult = false,
@@ -49,6 +52,9 @@ class SourceSite {
     danmaku: json['danmaku'] == true,
     devices: json['devices'] == true,
     account: json['account'] == true,
+    tags: json['tags'] == true,
+    searchHot: json['searchHot'] == true,
+    authors: json['authors'] == true,
     metadata: json['metadata'] == true,
     seasons: json['seasons'] == true,
     adult: json['adult'] == true,
@@ -68,6 +74,9 @@ class SourceSite {
   final bool danmaku;
   final bool devices;
   final bool account;
+  final bool tags;
+  final bool searchHot;
+  final bool authors;
   final bool metadata;
   final bool seasons;
   final bool adult;
@@ -152,6 +161,43 @@ class CatalogCategory {
       );
 }
 
+/// 模块 tags() 返回的标签（2026-12-30 通用发现能力）。
+class CatalogTag {
+  const CatalogTag({required this.id, required this.name, this.count = 0});
+  final String id;
+  final String name;
+  final int count;
+  factory CatalogTag.fromJson(Map<String, dynamic> json) => CatalogTag(
+    id: (json['id'] ?? json['name'] ?? '').toString().trim(),
+    name: (json['name'] ?? json['id'] ?? '').toString().trim(),
+    count: intValue(json['count']),
+  );
+}
+
+/// 模块 authorList() 返回的作者目录条目。
+class AuthorSummary {
+  const AuthorSummary({
+    required this.id,
+    required this.name,
+    this.avatar = '',
+    this.count = 0,
+  });
+  final String id;
+  final String name;
+  final String avatar;
+  final int count;
+  factory AuthorSummary.fromJson(Map<String, dynamic> json) => AuthorSummary(
+    id: (json['id'] ?? json['name'] ?? '').toString().trim(),
+    name: (json['name'] ?? json['id'] ?? '').toString().trim(),
+    avatar: (json['avatar'] ?? json['avatarUrl'] ?? json['avatar_url'] ?? '')
+        .toString()
+        .trim(),
+    count: intValue(json['count'] ?? json['works'] ?? json['total']),
+  );
+  AuthorProfile toProfile() =>
+      AuthorProfile(id: id, name: name, avatar: avatar);
+}
+
 int intValue(Object? value) =>
     value is num ? value.toInt() : int.tryParse('$value') ?? 0;
 
@@ -202,10 +248,31 @@ class AuthorProfile {
       }
       return '';
     }
+
     final profile = AuthorProfile(
-      id: first(const ['id', 'userId', 'user_id', 'uid', 'memberId', 'member_id']),
-      name: first(const ['name', 'nickname', 'nickName', 'username', 'userName']),
-      avatar: first(const ['avatar', 'avatarUrl', 'avatar_url', 'headico', 'head_icon', 'face']),
+      id: first(const [
+        'id',
+        'userId',
+        'user_id',
+        'uid',
+        'memberId',
+        'member_id',
+      ]),
+      name: first(const [
+        'name',
+        'nickname',
+        'nickName',
+        'username',
+        'userName',
+      ]),
+      avatar: first(const [
+        'avatar',
+        'avatarUrl',
+        'avatar_url',
+        'headico',
+        'head_icon',
+        'face',
+      ]),
       bio: first(const ['bio', 'signature', 'description', 'intro']),
       stats: [
         for (final row in json['stats'] as List? ?? const [])

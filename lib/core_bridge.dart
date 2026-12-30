@@ -418,6 +418,22 @@ abstract class AppRepository {
     int page = 1,
     bool force = false,
   });
+  Future<List<CatalogTag>> tags(String source, {bool force = false}) async =>
+      throw AppFailure(tr('当前环境不支持标签'));
+  Future<CatalogPage> tagVideos(
+    String source,
+    String tag, {
+    int page = 1,
+    bool force = false,
+  }) async => throw AppFailure(tr('当前环境不支持标签'));
+  Future<List<CatalogTag>> hotTags(String source) async => const [];
+  Future<CatalogPage> hotVideos(String source) async => CatalogPage(const []);
+  Future<({List<AuthorSummary> items, bool hasMore, int total})> authorList(
+    String source, {
+    int page = 1,
+    String query = '',
+    bool force = false,
+  }) async => throw AppFailure(tr('当前环境不支持作者目录'));
   Future<PlaybackPlan> resolve(Drama drama, Episode episode, {int quality = 0});
   Future<PlaybackPlan> fallback(PlaybackPlan current);
   Future<void> cancelPlayback();
@@ -1704,6 +1720,81 @@ class NativeRepository extends AppRepository {
     });
     _ingestCoverPaths(result['coverPaths']);
     return CatalogPage.fromJson(result);
+  }
+
+  @override
+  Future<List<CatalogTag>> tags(String source, {bool force = false}) async {
+    final result = await _read('tags-$source', {
+      'action': 'tags',
+      'source': source,
+      'force': force,
+    });
+    return [
+      for (final row in result['items'] as List? ?? const [])
+        if (row is Map) CatalogTag.fromJson(Map<String, dynamic>.from(row)),
+    ];
+  }
+
+  @override
+  Future<CatalogPage> tagVideos(
+    String source,
+    String tag, {
+    int page = 1,
+    bool force = false,
+  }) async {
+    final result = await _read('tag-videos-$source-$tag-$page', {
+      'action': 'tagVideos',
+      'source': source,
+      'tag': tag,
+      'page': page,
+      'force': force,
+    });
+    _ingestCoverPaths(result['coverPaths']);
+    return CatalogPage.fromJson(result);
+  }
+
+  @override
+  Future<List<CatalogTag>> hotTags(String source) async {
+    final result = await _call({'action': 'hotTags', 'source': source});
+    return [
+      for (final row in result['items'] as List? ?? const [])
+        if (row is Map) CatalogTag.fromJson(Map<String, dynamic>.from(row)),
+    ];
+  }
+
+  @override
+  Future<CatalogPage> hotVideos(String source) async {
+    final result = await _read('hot-videos-$source', {
+      'action': 'hotVideos',
+      'source': source,
+    });
+    _ingestCoverPaths(result['coverPaths']);
+    return CatalogPage.fromJson(result);
+  }
+
+  @override
+  Future<({List<AuthorSummary> items, bool hasMore, int total})> authorList(
+    String source, {
+    int page = 1,
+    String query = '',
+    bool force = false,
+  }) async {
+    final result = await _read('author-list-$source-$page-$query', {
+      'action': 'authorList',
+      'source': source,
+      'page': page,
+      'query': query,
+      'force': force,
+    });
+    return (
+      items: [
+        for (final row in result['items'] as List? ?? const [])
+          if (row is Map)
+            AuthorSummary.fromJson(Map<String, dynamic>.from(row)),
+      ],
+      hasMore: result['hasMore'] == true,
+      total: intValue(result['total']),
+    );
   }
 
   @override

@@ -17,6 +17,9 @@ type nativeSourceInfo struct {
 	Account          bool       `json:"account"`
 	Metadata         bool       `json:"metadata"`
 	Seasons          bool       `json:"seasons"`
+	Tags             bool       `json:"tags"`
+	SearchHot        bool       `json:"searchHot"`
+	Authors          bool       `json:"authors"`
 	Adult            bool       `json:"adult"`
 	VIPPrompt        bool       `json:"vipPrompt"`
 }
@@ -49,6 +52,9 @@ func (engine *nativeEngine) sourceList() []nativeSourceInfo {
 		_, info.Account = providerAs[AccountProvider](p)
 		_, info.Metadata = providerAs[MetadataEnricher](p)
 		_, info.Seasons = providerAs[SeasonProvider](p)
+		_, info.Tags = providerAs[TagProvider](p)
+		_, info.SearchHot = providerAs[SearchHotProvider](p)
+		_, info.Authors = providerAs[AuthorDirectoryProvider](p)
 		list = append(list, info)
 	}
 	return list

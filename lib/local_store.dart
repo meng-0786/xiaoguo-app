@@ -921,6 +921,110 @@ class LocalStore extends ChangeNotifier {
     ).whereType<String>().take(webDavMaxRecentSearches).toList();
   }
 
+  // ---- 通用发现能力的本地收藏（2026-12-30）：置顶标签 / 关注作者 ----
+  // 只保存在 App 本地用户设置里，不写回模块；按站源隔离。
+  Map<String, List<String>> _stringListBySource(Object? raw) {
+    final result = <String, List<String>>{};
+    if (raw is! Map) return result;
+    for (final entry in raw.entries) {
+      final source = entry.key;
+      final value = entry.value;
+      if (source is! String || source.isEmpty || value is! List) continue;
+      final list = value.whereType<String>().where((id) => id.isNotEmpty);
+      if (list.isNotEmpty) result[source] = list.toList();
+    }
+    return result;
+  }
+
+  List<String> pinnedTagIds(String source) {
+    if (locked || source.isEmpty) return const [];
+    final all = _userSettings['pinnedTags'];
+    if (all is! Map) return const [];
+    final value = all[source];
+    return value is List
+        ? value.whereType<String>().where((id) => id.isNotEmpty).toList()
+        : const [];
+  }
+
+  Future<void> togglePinnedTag(String source, String id) {
+    if (source.isEmpty || id.isEmpty) return Future.value();
+    final current = _stringListBySource(_userSettings['pinnedTags']);
+    final next = {
+      for (final entry in current.entries) entry.key: [...entry.value],
+    };
+    final list = next.putIfAbsent(source, () => <String>[]);
+    if (!list.remove(id)) list.add(id);
+    if (list.isEmpty) next.remove(source);
+    return _userSetting('pinnedTags', next);
+  }
+
+  List<AuthorSummary> followedAuthors(String source) {
+    if (locked || source.isEmpty) return const [];
+    final all = _userSettings['followedAuthors'];
+    if (all is! Map) return const [];
+    final value = all[source];
+    if (value is! List) return const [];
+    final result = <AuthorSummary>[];
+    final seen = <String>{};
+    for (final row in value) {
+      AuthorSummary? summary;
+      if (row is Map) {
+        summary = AuthorSummary.fromJson(Map<String, dynamic>.from(row));
+      } else if (row is String && row.trim().isNotEmpty) {
+        summary = AuthorSummary(id: row.trim(), name: row.trim());
+      }
+      if (summary != null && summary.id.isNotEmpty && seen.add(summary.id)) {
+        result.add(summary);
+      }
+    }
+    return result;
+  }
+
+  Future<void> toggleFollowedAuthor(String source, AuthorSummary author) {
+    if (source.isEmpty || author.id.isEmpty) return Future.value();
+    final stored = _userSettings['followedAuthors'];
+    final next = <String, List<Map<String, String>>>{};
+    if (stored is Map) {
+      for (final entry in stored.entries) {
+        final key = entry.key;
+        final value = entry.value;
+        if (key is! String || key.isEmpty || value is! List) continue;
+        final rows = <Map<String, String>>[];
+        final seen = <String>{};
+        for (final row in value) {
+          AuthorSummary? item;
+          if (row is Map) {
+            item = AuthorSummary.fromJson(Map<String, dynamic>.from(row));
+          } else if (row is String && row.trim().isNotEmpty) {
+            item = AuthorSummary(id: row.trim(), name: row.trim());
+          }
+          if (item == null || item.id.isEmpty || !seen.add(item.id)) continue;
+          rows.add({
+            'id': item.id,
+            'name': item.name,
+            'avatar': item.avatar,
+            if (item.count > 0) 'count': '${item.count}',
+          });
+        }
+        if (rows.isNotEmpty) next[key] = rows;
+      }
+    }
+    final list = next.putIfAbsent(source, () => <Map<String, String>>[]);
+    final index = list.indexWhere((row) => row['id'] == author.id);
+    if (index >= 0) {
+      list.removeAt(index);
+    } else {
+      list.add({
+        'id': author.id,
+        'name': author.name,
+        'avatar': author.avatar,
+        if (author.count > 0) 'count': '${author.count}',
+      });
+    }
+    if (list.isEmpty) next.remove(source);
+    return _userSetting('followedAuthors', next);
+  }
+
   Map<String, Map<String, int>> _cleanDramaSkips(Object? raw) {
     final cleaned = <String, Map<String, int>>{};
     if (raw is! Map) return cleaned;

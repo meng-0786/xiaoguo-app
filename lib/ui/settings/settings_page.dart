@@ -21,6 +21,7 @@ import 'appearance_settings.dart';
 import 'settings_rows.dart';
 import 'settings_sections.dart';
 import '../widgets/page_header.dart';
+import '../discovery/discovery_widgets.dart';
 
 Future<void> openSettings(BuildContext context, LocalStore store) =>
     Navigator.of(
@@ -139,6 +140,8 @@ class _SettingsPageState extends State<SettingsPage> {
   _Subpage? _subpage;
   FocusNode? _opener;
   var _detailFocused = false;
+  final _settingsFilter = TextEditingController();
+  String _settingsQuery = '';
 
   @override
   void didChangeDependencies() {
@@ -152,6 +155,7 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   void dispose() {
     _editor?.dispose();
+    _settingsFilter.dispose();
     _groupsScope.dispose();
     _detailScope.dispose();
     for (final node in _groupFocus) {
@@ -324,29 +328,56 @@ class _SettingsPageState extends State<SettingsPage> {
           // 核心设置异步读回后，画质 / 并发 / 代理副标题要随之刷新。
           ?_editor,
         ]),
-        builder: (context, _) => ListView(
-          dragStartBehavior: AppScope.dragStartOf(context),
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
-          children: [
-            _homeGroup(context, tr('个性化与体验'), const [
-              SettingsGroup.appearance,
-              SettingsGroup.playback,
-              SettingsGroup.danmaku,
-            ]),
-            _homeGroup(context, tr('内容与数据'), const [
-              SettingsGroup.download,
-              SettingsGroup.storage,
-              SettingsGroup.data,
-              SettingsGroup.network,
-            ]),
-            _homeGroup(context, tr('账号与系统'), const [
-              SettingsGroup.users,
-              SettingsGroup.about,
-              SettingsGroup.diagnostics,
-              SettingsGroup.privacy,
-            ]),
-          ],
-        ),
+        builder: (context, _) {
+          final query = _settingsQuery.trim().toLowerCase();
+          bool matches(SettingsGroup group) =>
+              query.isEmpty ||
+              group.label.toLowerCase().contains(query) ||
+              _summary(group).toLowerCase().contains(query);
+          final experience = [
+            SettingsGroup.appearance,
+            SettingsGroup.playback,
+            SettingsGroup.danmaku,
+          ].where(matches).toList();
+          final content = [
+            SettingsGroup.download,
+            SettingsGroup.storage,
+            SettingsGroup.data,
+            SettingsGroup.network,
+          ].where(matches).toList();
+          final account = [
+            SettingsGroup.users,
+            SettingsGroup.about,
+            SettingsGroup.diagnostics,
+            SettingsGroup.privacy,
+          ].where(matches).toList();
+          final any =
+              experience.isNotEmpty || content.isNotEmpty || account.isNotEmpty;
+          return ListView(
+            dragStartBehavior: AppScope.dragStartOf(context),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: HubFilterField(
+                  key: const ValueKey('settings-search-field'),
+                  hint: tr('搜索设置…'),
+                  controller: _settingsFilter,
+                  onChanged: (value) => setState(() => _settingsQuery = value),
+                ),
+              ),
+              if (experience.isNotEmpty)
+                _homeGroup(context, tr('个性化与体验'), experience),
+              if (content.isNotEmpty) _homeGroup(context, tr('内容与数据'), content),
+              if (account.isNotEmpty) _homeGroup(context, tr('账号与系统'), account),
+              if (!any)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 36),
+                  child: Center(child: Text(tr('没有找到相关设置'))),
+                ),
+            ],
+          );
+        },
       ),
     );
   }

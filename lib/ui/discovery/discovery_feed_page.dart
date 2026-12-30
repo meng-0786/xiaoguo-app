@@ -1,0 +1,176 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../../app_language.dart';
+import '../../core_bridge.dart';
+import '../../drama_feed.dart';
+import '../../local_store.dart';
+import '../../models.dart';
+import '../app_scope.dart';
+import '../detail/detail_page.dart';
+import '../widgets/drama_grid.dart';
+import '../widgets/follow_button.dart';
+import '../widgets/pull_refresh.dart';
+import '../widgets/status_view.dart';
+import 'discovery_widgets.dart';
+
+/// 通用的主题列表页：标签视频（tags 能力）或分类频道作品列表共用。
+/// 2026-12-30 新增，外观按 HGhubX 圆角卡片 + 胶囊风格。
+class DiscoveryFeedPage extends StatefulWidget {
+  const DiscoveryFeedPage({
+    super.key,
+    required this.repository,
+    required this.store,
+    required this.source,
+    required this.title,
+    required this.load,
+    this.subtitle = '',
+  });
+  final AppRepository repository;
+  final LocalStore store;
+  final SourceSite source;
+  final String title;
+  final String subtitle;
+  final Future<CatalogPage> Function(int page, bool force) load;
+
+  @override
+  State<DiscoveryFeedPage> createState() => _DiscoveryFeedPageState();
+}
+
+class _DiscoveryFeedPageState extends State<DiscoveryFeedPage> {
+  final _scroll = ScrollController();
+  final _refreshKey = GlobalKey<PullRefreshState>();
+  late final DramaFeed _feed;
+
+  @override
+  void initState() {
+    super.initState();
+    _feed = DramaFeed(load: widget.load)..addListener(_changed);
+    unawaited(_feed.reload());
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _feed.removeListener(_changed);
+    _feed.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final form = AppScope.formFactorOf(context);
+    final inset = switch (form) {
+      FormFactor.phone => 16.0,
+      FormFactor.pad || FormFactor.window => 32.0,
+      FormFactor.television => 58.0,
+    };
+    return Scaffold(
+      body: SafeArea(
+        top: false,
+        bottom: false,
+        child: Column(
+          children: [
+            HubHeader(
+              title: widget.title,
+              subtitle: widget.subtitle.isEmpty ? null : widget.subtitle,
+              actions: [
+                IconButton(
+                  tooltip: tr('刷新'),
+                  icon: const Icon(Icons.refresh_rounded),
+                  onPressed: () => _feed.reload(force: true),
+                ),
+              ],
+            ),
+            Expanded(child: _body(form, inset)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _body(FormFactor form, double inset) {
+    final feed = _feed;
+    if (feed.items.isEmpty && feed.loading) {
+      return DramaGridSkeleton(
+        moduleKey: widget.source.id,
+        padding: EdgeInsets.fromLTRB(inset, 12, inset, 0),
+      );
+    }
+    if (feed.items.isEmpty && feed.error.isNotEmpty) {
+      return StatusView(
+        title: tr('暂时无法加载'),
+        message: feed.error,
+        icon: Icons.cloud_off_rounded,
+        action: tr('重试'),
+        onAction: () => feed.reload(force: true),
+      );
+    }
+    if (feed.items.isEmpty && !feed.loading) {
+      return StatusView(
+        title: tr('这里还没有内容'),
+        message: tr('换一个标签看看'),
+        icon: Icons.inbox_outlined,
+        action: tr('刷新'),
+        onAction: () => feed.reload(force: true),
+      );
+    }
+    final list = CustomScrollView(
+      controller: _scroll,
+      dragStartBehavior: AppScope.dragStartOf(context),
+      physics: const AlwaysScrollableScrollPhysics(),
+      scrollCacheExtent: const ScrollCacheExtent.pixels(700),
+      slivers: [
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(inset, 12, inset, 0),
+          sliver: DramaSliverGrid(
+            moduleKey: widget.source.id,
+            items: feed.items,
+            watchedOf: (drama) => widget.store.watched(drama.id) != null,
+            showScore: true,
+            exploreBlur: true,
+            onOpen: (drama) => openDramaDetail(context, widget.store, drama),
+            onMore: (tile, drama) => quickFollow(tile, widget.store, drama),
+          ),
+        ),
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(
+            inset,
+            8,
+            inset,
+            form == FormFactor.television
+                ? 27
+                : 16 + MediaQuery.paddingOf(context).bottom,
+          ),
+          sliver: SliverToBoxAdapter(child: FeedFooter(feed: feed)),
+        ),
+      ],
+    );
+    return Stack(
+      children: [
+        AutoLoadMore(
+          feed: feed,
+          child: form == FormFactor.television
+              ? list
+              : PullRefresh(
+                  key: _refreshKey,
+                  onRefresh: () => feed.reload(force: true),
+                  child: list,
+                ),
+        ),
+        if (feed.loading && feed.items.isNotEmpty)
+          const Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            child: LinearProgressIndicator(minHeight: 2),
+          ),
+      ],
+    );
+  }
+}

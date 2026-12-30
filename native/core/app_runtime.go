@@ -94,6 +94,7 @@ type nativeInput struct {
 	Category        string                  `json:"category"`
 	Sort            string                  `json:"sort"`
 	AuthorID        string                  `json:"authorId"`
+	Tag             string                  `json:"tag"`
 	GitHubToken     string                  `json:"githubToken"`
 	Drama           LibraryDrama            `json:"drama"`
 	Chapter         Chapter                 `json:"chapter"`
@@ -548,6 +549,18 @@ func nativeDispatch(input nativeInput) (any, error) {
 	case "suggestions":
 		items, err := engine.suggestions(ctx, nativeActionSource(input), input.Query)
 		return map[string]any{"items": items}, err
+	case "tags":
+		items, err := engine.nativeTags(ctx, nativeActionSource(input))
+		return map[string]any{"items": items}, err
+	case "tagVideos":
+		return engine.nativeTagVideos(ctx, input)
+	case "hotTags":
+		items, err := engine.nativeHotTags(ctx, nativeActionSource(input))
+		return map[string]any{"items": items}, err
+	case "hotVideos":
+		return engine.nativeHotVideos(ctx, nativeActionSource(input))
+	case "authorList":
+		return engine.nativeAuthorList(ctx, input)
 	case "downloadDirectory":
 		engine.downloads.mu.Lock()
 		root := engine.downloads.root

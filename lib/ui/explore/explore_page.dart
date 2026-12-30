@@ -18,6 +18,7 @@ import '../theme/motion.dart';
 import '../shell/page_transition.dart';
 import '../../page_animation.dart';
 import '../detail/detail_page.dart';
+import '../discovery/category_hub_page.dart';
 import '../sections/section_switcher.dart';
 import '../widgets/bar_button.dart';
 import '../widgets/category_tabs.dart';
@@ -296,6 +297,21 @@ class ExplorePageState extends State<ExplorePage> {
                 ),
           ],
           actions: [
+            BarButton(
+              appearance: BarAppearance.plain,
+              icon: Icons.category_outlined,
+              tooltip: tr('分类'),
+              onPressed: () => unawaited(
+                openPage<void>(
+                  context,
+                  (_) => CategoryHubPage(
+                    repository: explore.repository,
+                    store: widget.store,
+                    source: source,
+                  ),
+                ),
+              ),
+            ),
             if (desktop)
               BarButton(
                 appearance: BarAppearance.plain,

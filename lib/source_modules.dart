@@ -250,6 +250,10 @@ Map<String, String> get moduleCapabilityNames => {
   'cover': tr('封面'),
   'metadata': tr('补充信息'),
   'catalogState': tr('目录状态'),
+  'author': tr('作者'),
+  'authors': tr('作者目录'),
+  'tags': tr('标签'),
+  'searchHot': tr('热搜'),
 };
 
 String? missingSourceHint(Map<String, int> counts, String unit) {
