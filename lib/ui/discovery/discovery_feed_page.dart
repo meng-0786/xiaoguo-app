@@ -72,7 +72,7 @@ class _DiscoveryFeedPageState extends State<DiscoveryFeedPage> {
       FormFactor.television => 58.0,
     };
     return Scaffold(
-      backgroundColor: palette.dark ? palette.bg : const Color(0xFFF7F5F0),
+      backgroundColor: palette.bg,
       body: SafeArea(
         bottom: false,
         child: ListenableBuilder(

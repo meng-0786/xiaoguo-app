@@ -44,6 +44,15 @@ void main() {
     expect(find.byKey(const ValueKey('category-hub-source')), findsOneWidget);
     // 轮播卡片（PageView）在最上面，可左右翻。
     expect(find.byKey(const ValueKey('category-hub-hero')), findsOneWidget);
+    // 各频道预览都在进页面时提前请求了，不等用户点「全部」。
+    expect(
+      repository.catalogRequests.any((r) => r.startsWith('alpha|c2|')),
+      isTrue,
+    );
+    expect(
+      repository.catalogRequests.any((r) => r.startsWith('alpha|c3|')),
+      isTrue,
+    );
     expect(find.text('标签'), findsOneWidget);
     expect(find.text('作者'), findsOneWidget);
 
@@ -64,6 +73,10 @@ void main() {
       scrollable: listScrollable,
     );
     expect(find.byKey(const ValueKey('category-channel-c1')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('category-channel-row-c1')),
+      findsOneWidget,
+    );
     expect(find.byKey(const ValueKey('category-channel-c2')), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('— 已展示全部频道 —'),

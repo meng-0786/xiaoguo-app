@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -6,6 +7,7 @@ import '../../app_language.dart';
 import '../../core_bridge.dart';
 import '../../local_store.dart';
 import '../../models.dart';
+import '../app_scope.dart';
 import '../detail/detail_page.dart';
 import '../explore/category_detail_page.dart';
 import '../explore/source_actions.dart';
@@ -49,7 +51,7 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
   bool _loading = true;
   bool _allExpanded = true;
 
-  final _heroController = PageController(viewportFraction: 0.84);
+  double _heroDrag = 0;
   List<Drama> _hero = const [];
   int _heroIndex = 0;
 
@@ -62,7 +64,6 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
 
   @override
   void dispose() {
-    _heroController.dispose();
     super.dispose();
   }
 
@@ -117,7 +118,7 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
   /// 先预热前几个频道的第一页，凑够 3 张才显示轮播（X 的 MIN_HERO_SLIDES = 3）。
   Future<void> _primePreviews(List<CatalogCategory> channels) async {
     final sourceId = _source.id;
-    for (final channel in channels.take(3)) {
+    for (final channel in channels) {
       if (_previews.containsKey(channel.id)) continue;
       try {
         final page = await widget.repository.catalog(
@@ -276,8 +277,8 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
   @override
   Widget build(BuildContext context) {
     final p = HubPalette.of(context);
-    // 2026-12-31：用户确认分类页底色是白色，不是奶黄。
-    final bg = p.dark ? p.bg : Colors.white;
+    // 用 HGhubX 的 ios-page 底色 token：light --p-bg #f3f5f8（带一点玻璃冷白），不是暖黄。
+    final bg = p.bg;
     return Scaffold(
       backgroundColor: bg,
       body: SafeArea(
@@ -475,70 +476,231 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
     );
   }
 
+  void _stepHero(int delta) {
+    if (_hero.length < 2) return;
+    setState(() {
+      _heroIndex = (_heroIndex + delta + _hero.length) % _hero.length;
+    });
+  }
+
   Widget _heroCarousel(BuildContext context) {
     final p = HubPalette.of(context);
     final current = _hero[_heroIndex.clamp(0, _hero.length - 1)];
-    final meta = <String>[
-      if (current.category.trim().isNotEmpty) current.category.trim(),
-      if (current.episodes > 0) tr('全 {0} 集', [current.episodes]),
-    ].join(' · ');
+    final channel = current.category.trim();
+    final episodes = current.episodes;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // 2026-12-31 按 HGhubX .category-hero 的 3D 封面堆叠样式重做：
+        // 中心卡 164×218，两侧卡 rotate ±5.5°、scale .84、偏移 ±90，外层再淡出。
         SizedBox(
-          height: 168,
-          child: PageView.builder(
-            key: const ValueKey('category-hub-hero'),
-            controller: _heroController,
-            itemCount: _hero.length,
-            onPageChanged: (index) => setState(() => _heroIndex = index),
-            itemBuilder: (context, index) => Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 2),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(22),
-                child: DramaCover(
-                  drama: _hero[index],
-                  radius: 22,
-                  details: false,
-                  decodeWidth: 640,
+          height: 242,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              return GestureDetector(
+                key: const ValueKey('category-hub-hero'),
+                behavior: HitTestBehavior.opaque,
+                onHorizontalDragStart: (_) => _heroDrag = 0,
+                onHorizontalDragUpdate: (details) =>
+                    _heroDrag += details.delta.dx,
+                onHorizontalDragEnd: (details) {
+                  final velocity = details.primaryVelocity ?? 0;
+                  final dx = _heroDrag;
+                  _heroDrag = 0;
+                  if (dx < -36 || velocity < -280) {
+                    _stepHero(1);
+                  } else if (dx > 36 || velocity > 280) {
+                    _stepHero(-1);
+                  }
+                },
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  alignment: Alignment.center,
+                  children: [
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: RadialGradient(
+                              center: const Alignment(0, -0.12),
+                              radius: 0.9,
+                              colors: [
+                                p.accent.withValues(alpha: p.dark ? 0.2 : 0.1),
+                                Colors.transparent,
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    for (var i = 0; i < _hero.length; i++)
+                      _heroCard(context, i, constraints.maxWidth),
+                  ],
                 ),
-              ),
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 4),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 22),
+          child: Text(
+            current.title,
+            textAlign: TextAlign.center,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 17.5,
+              height: 1.3,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.2,
+              color: p.on,
             ),
           ),
         ),
-        const SizedBox(height: 10),
-        Text(
-          current.title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 16.5,
-            fontWeight: FontWeight.w800,
-            color: p.on,
-          ),
-        ),
-        if (meta.isNotEmpty) ...[
+        if (channel.isNotEmpty || episodes > 0) ...[
           const SizedBox(height: 4),
-          Text(meta, style: TextStyle(fontSize: 12.5, color: p.mut)),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (channel.isNotEmpty)
+                Container(
+                  height: 20,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: p.pc,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    channel,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: p.onPc,
+                    ),
+                  ),
+                ),
+              if (channel.isNotEmpty && episodes > 0) const SizedBox(width: 8),
+              if (episodes > 0)
+                Text(
+                  tr('全 {0} 集', [episodes]),
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: p.mut,
+                  ),
+                ),
+            ],
+          ),
         ],
-        const SizedBox(height: 8),
+        const SizedBox(height: 2),
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             for (var i = 0; i < _hero.length; i++)
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
-                margin: const EdgeInsets.symmetric(horizontal: 3),
-                width: i == _heroIndex ? 16 : 6,
-                height: 6,
-                decoration: BoxDecoration(
-                  color: i == _heroIndex ? p.accent : p.s4,
-                  borderRadius: BorderRadius.circular(999),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => setState(() => _heroIndex = i),
+                child: SizedBox(
+                  width: 28,
+                  height: 28,
+                  child: Center(
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      width: i == _heroIndex ? 22 : 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: i == _heroIndex
+                            ? p.accent
+                            : p.mut.withValues(alpha: 0.55),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
+                  ),
                 ),
               ),
           ],
         ),
       ],
+    );
+  }
+
+  Widget _heroCard(BuildContext context, int index, double stageWidth) {
+    final p = HubPalette.of(context);
+    final n = _hero.length;
+    var diff = index - _heroIndex;
+    if (n >= 3) {
+      if (diff > n / 2) diff -= n;
+      if (diff < -n / 2) diff += n;
+    }
+    final target = diff.clamp(-2, 2).toDouble();
+    final drama = _hero[index];
+    final card = GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        if (index == _heroIndex) {
+          openDramaDetail(context, widget.store, drama);
+        } else {
+          setState(() => _heroIndex = index);
+        }
+      },
+      child: Container(
+        width: 164,
+        height: 218,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: p.dark ? 0.5 : 0.2),
+              blurRadius: 24,
+              offset: const Offset(0, 16),
+            ),
+            BoxShadow(
+              color: Colors.white.withValues(alpha: p.dark ? 0.08 : 0.55),
+              spreadRadius: -1,
+              blurRadius: 0,
+            ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(18),
+          child: DramaCover(
+            drama: drama,
+            radius: 18,
+            details: false,
+            decodeWidth: 360,
+          ),
+        ),
+      ),
+    );
+    return TweenAnimationBuilder<double>(
+      key: ValueKey('hero-card-${drama.id}'),
+      tween: Tween(end: target),
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeOutCubic,
+      child: card,
+      builder: (context, pos, child) {
+        final a = pos.abs();
+        final opacity = a > 1 ? (2 - a).clamp(0.0, 1.0) * 0.72 : 1 - a * 0.28;
+        final scale = a <= 1 ? 1 - a * 0.16 : 0.84 - (a - 1) * 0.12;
+        final dx = a <= 1 ? pos * 90 : pos.sign * (90 + (a - 1) * 44);
+        final angle = (a <= 1 ? pos * 5.5 : pos.sign * (5.5 + (a - 1) * 3.5))
+            .toDouble();
+        return IgnorePointer(
+          ignoring: a > 1,
+          child: Opacity(
+            opacity: opacity.clamp(0.0, 1.0),
+            child: Transform.translate(
+              offset: Offset(dx, 0),
+              child: Transform.rotate(
+                angle: angle * math.pi / 180,
+                child: Transform.scale(scale: scale, child: child),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -663,13 +825,14 @@ class _CategoryChannelSection extends StatefulWidget {
 class _CategoryChannelSectionState extends State<_CategoryChannelSection> {
   List<Drama>? _items;
   String _error = '';
+  int _attempts = 0;
 
   @override
   void initState() {
     super.initState();
     final initial = widget.initialItems;
     if (initial != null) {
-      _items = initial.take(2).toList();
+      _items = initial.take(8).toList();
     } else {
       _load();
     }
@@ -684,13 +847,20 @@ class _CategoryChannelSectionState extends State<_CategoryChannelSection> {
       );
       if (!mounted) return;
       setState(() {
-        _items = page.items.take(2).toList();
+        _items = page.items.take(8).toList();
         _error = '';
       });
       widget.onLoaded?.call(page.items);
     } catch (error) {
       if (!mounted) return;
       setState(() => _error = '$error');
+      // 提前加载/滚动到这时偶发失败：自动再试一次，不用用户点「全部」。
+      if (_attempts < 1 && _items == null) {
+        _attempts++;
+        Future<void>.delayed(const Duration(milliseconds: 700), () {
+          if (mounted) _load();
+        });
+      }
     }
   }
 
@@ -753,10 +923,23 @@ class _CategoryChannelSectionState extends State<_CategoryChannelSection> {
             )
           else if (_error.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Text(
-                tr('这一组暂时没加载出来，点右上「全部」重试'),
-                style: TextStyle(fontSize: 12.5, color: p.mut),
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      tr('这一组暂时没加载出来'),
+                      style: TextStyle(fontSize: 12.5, color: p.mut),
+                    ),
+                  ),
+                  TextButton(
+                    key: ValueKey(
+                      'category-channel-retry-${widget.category.id}',
+                    ),
+                    onPressed: _load,
+                    child: Text(tr('重试')),
+                  ),
+                ],
               ),
             )
           else if (items == null || items.isEmpty)
@@ -768,16 +951,29 @@ class _CategoryChannelSectionState extends State<_CategoryChannelSection> {
               ),
             )
           else
-            LayoutBuilder(
-              builder: (context, constraints) {
-                const gap = 12.0;
-                final width = (constraints.maxWidth - gap) / 2;
-                return Wrap(
-                  spacing: gap,
-                  runSpacing: 18,
-                  children: [
-                    for (final drama in items)
-                      SizedBox(
+            Builder(
+              builder: (context) {
+                // 图二 X：频道预览是**横向滑动的卡片行**，不是只有两张的网格。
+                final width = (MediaQuery.sizeOf(context).width * 0.62)
+                    .clamp(190.0, 260.0)
+                    .toDouble();
+                final height = DramaTile.extentForMetrics(
+                  width,
+                  textScaler: MediaQuery.textScalerOf(context),
+                  television: AppScope.of(context).television,
+                  landscape: true,
+                );
+                return SizedBox(
+                  height: height,
+                  child: ListView.separated(
+                    key: ValueKey('category-channel-row-${widget.category.id}'),
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.only(right: 16),
+                    itemCount: items.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 12),
+                    itemBuilder: (context, index) {
+                      final drama = items[index];
+                      return SizedBox(
                         width: width,
                         child: DramaTile(
                           drama: drama,
@@ -786,8 +982,9 @@ class _CategoryChannelSectionState extends State<_CategoryChannelSection> {
                           onTap: () =>
                               openDramaDetail(context, widget.store, drama),
                         ),
-                      ),
-                  ],
+                      );
+                    },
+                  ),
                 );
               },
             ),
