@@ -8,7 +8,7 @@ import '../../drama_feed.dart';
 import '../../local_store.dart';
 import '../../models.dart';
 import '../app_scope.dart';
-import '../detail/detail_page.dart';
+import '../home/home_feed_page.dart';
 import '../discovery/discovery_widgets.dart';
 import '../widgets/drama_grid.dart';
 import '../widgets/follow_button.dart';
@@ -279,6 +279,7 @@ class _CategoryDetailPageState extends State<CategoryDetailPage> {
         onAction: () => feed.reload(force: true),
       );
     }
+    final visible = feed.items;
     final list = CustomScrollView(
       controller: _scroll,
       dragStartBehavior: AppScope.dragStartOf(context),
@@ -292,11 +293,16 @@ class _CategoryDetailPageState extends State<CategoryDetailPage> {
             // 图四：分类二级页是 2 列横版大卡（跟首页 3 列海报区分开）。
             columnsOverride: 2,
             landscapeOverride: true,
-            items: feed.items,
+            items: visible,
             watchedOf: (drama) => widget.store.watched(drama.id) != null,
             showScore: true,
             exploreBlur: true,
-            onOpen: (drama) => openDramaDetail(context, widget.store, drama),
+            onOpen: (drama) => openFeedPlayer(
+              context,
+              widget.store,
+              visible,
+              visible.indexOf(drama),
+            ),
             onMore: (tile, drama) => quickFollow(tile, widget.store, drama),
           ),
         ),

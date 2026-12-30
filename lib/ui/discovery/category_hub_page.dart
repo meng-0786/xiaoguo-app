@@ -10,7 +10,7 @@ import '../../core_bridge.dart';
 import '../../local_store.dart';
 import '../../models.dart';
 import '../app_scope.dart';
-import '../detail/detail_page.dart';
+import '../home/home_feed_page.dart';
 import '../explore/category_detail_page.dart';
 import '../explore/source_actions.dart';
 import '../sections/section_switcher.dart' show coverLandscapeFor;
@@ -743,7 +743,9 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
       behavior: HitTestBehavior.opaque,
       onTap: () {
         if (index == _heroIndex) {
-          openDramaDetail(context, widget.store, drama);
+          openFeedPlayer(context, widget.store, [
+            for (final slide in _hero) slide.drama,
+          ], index);
         } else {
           setState(() => _heroIndex = index);
         }
@@ -1063,8 +1065,12 @@ class _CategoryChannelSectionState extends State<_CategoryChannelSection> {
                           drama: drama,
                           landscape: true,
                           watched: widget.store.watched(drama.id) != null,
-                          onTap: () =>
-                              openDramaDetail(context, widget.store, drama),
+                          onTap: () => openFeedPlayer(
+                            context,
+                            widget.store,
+                            items,
+                            index,
+                          ),
                         ),
                       );
                     },

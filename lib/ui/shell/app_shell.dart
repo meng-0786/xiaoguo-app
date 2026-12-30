@@ -22,6 +22,7 @@ import '../../models.dart';
 import '../app_scope.dart';
 import '../explore/explore_page.dart';
 import '../explore/source_actions.dart';
+import '../home/home_feed_page.dart';
 import '../discovery/category_hub_page.dart';
 import '../follow/follow_page.dart';
 import '../history/history_page.dart';
@@ -40,7 +41,7 @@ import '../widgets/notice_bar.dart';
 import '../widgets/source_bar.dart';
 
 enum AppTab {
-  explore('发现', Icons.explore_outlined, Icons.explore_rounded),
+  explore('首页', Icons.home_outlined, Icons.home_rounded),
   anime('动漫', Icons.animation_outlined, Icons.animation_rounded),
   manga('漫画', Icons.menu_book_outlined, Icons.menu_book_rounded),
   hongguo(
@@ -449,7 +450,7 @@ class AppShellState extends State<AppShell>
   }
 
   Widget _root(AppTab tab) => switch (tab) {
-    AppTab.explore => ExplorePage(key: _explore, store: widget.store),
+    AppTab.explore => HomeFeedPage(store: widget.store),
     AppTab.anime => SectionPage(
       store: widget.store,
       anime: true,
