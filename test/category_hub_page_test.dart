@@ -19,6 +19,7 @@ void main() {
       CatalogCategory.all,
       CatalogCategory('c1', '推荐'),
       CatalogCategory('c2', '有码'),
+      CatalogCategory('c3', '无码'),
       CatalogCategory('tag:a', '女教师'),
     ];
     final store = await openStore();
@@ -39,7 +40,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // 顶栏：标题 + 「几个频道 · 几个分类」；无白色横条、无返回箭头。
-    expect(find.text('2 个频道 · 4 个分类'), findsOneWidget);
+    expect(find.text('3 个频道 · 5 个分类'), findsOneWidget);
     expect(find.byKey(const ValueKey('category-hub-source')), findsOneWidget);
     // 轮播卡片（PageView）在最上面，可左右翻。
     expect(find.byKey(const ValueKey('category-hub-hero')), findsOneWidget);

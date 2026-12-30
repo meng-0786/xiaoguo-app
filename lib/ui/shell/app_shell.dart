@@ -790,9 +790,9 @@ class AppShellState extends State<AppShell>
     // 图五 X 的底部搜索大圆钮：独立在导航胶囊右边（52，不再是 38 的小图标）。
     final searchButton = searchEnabled
         ? Material(
-            color: colors.surface,
+            color: Colors.white,
             shape: const CircleBorder(),
-            elevation: 1,
+            elevation: 2,
             shadowColor: Colors.black26,
             clipBehavior: Clip.antiAlias,
             child: InkWell(

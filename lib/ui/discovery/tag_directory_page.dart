@@ -34,6 +34,7 @@ class _TagDirectoryPageState extends State<TagDirectoryPage> {
   List<CatalogTag>? _tags;
   String _error = '';
   bool _loading = true;
+  String _sortId = 'default';
 
   @override
   void initState() {
@@ -104,12 +105,69 @@ class _TagDirectoryPageState extends State<TagDirectoryPage> {
     if (mounted) setState(() {});
   }
 
+  Future<void> _openSortMenu(BuildContext anchor) async {
+    final p = HubPalette.of(anchor);
+    const options = [
+      ('default', '默认排序'),
+      ('most', '作品最多'),
+      ('least', '作品最少'),
+      ('name', '按名字'),
+    ];
+    final picked = await showMenu<String>(
+      context: anchor,
+      color: p.s1,
+      surfaceTintColor: Colors.transparent,
+      elevation: 8,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      position: RelativeRect.fromLTRB(
+        MediaQuery.sizeOf(anchor).width - 12,
+        96,
+        12,
+        0,
+      ),
+      items: [
+        PopupMenuItem<String>(
+          enabled: false,
+          height: 30,
+          child: Text(
+            tr('排序方式'),
+            style: TextStyle(fontSize: 12.5, color: p.mut),
+          ),
+        ),
+        for (final (id, label) in options)
+          PopupMenuItem<String>(
+            value: id,
+            height: 42,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    tr(label),
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: id == _sortId
+                          ? FontWeight.w700
+                          : FontWeight.w500,
+                      color: p.on,
+                    ),
+                  ),
+                ),
+                if (id == _sortId)
+                  Icon(Icons.check_rounded, size: 18, color: p.accent),
+              ],
+            ),
+          ),
+      ],
+    );
+    if (picked != null && mounted) setState(() => _sortId = picked);
+  }
+
   @override
   Widget build(BuildContext context) {
     final tags = _tags ?? const <CatalogTag>[];
     final query = _filter.text.trim().toLowerCase();
     final visible = query.isEmpty
-        ? tags
+        ? List<CatalogTag>.of(tags)
         : tags
               .where(
                 (tag) =>
@@ -117,6 +175,13 @@ class _TagDirectoryPageState extends State<TagDirectoryPage> {
                     tag.id.toLowerCase().contains(query),
               )
               .toList();
+    if (_sortId == 'most') {
+      visible.sort((a, b) => b.count.compareTo(a.count));
+    } else if (_sortId == 'least') {
+      visible.sort((a, b) => a.count.compareTo(b.count));
+    } else if (_sortId == 'name') {
+      visible.sort((a, b) => a.name.compareTo(b.name));
+    }
     final pinned = widget.store.pinnedTagIds(widget.source.id);
     final pinnedTags = <CatalogTag>[
       for (final id in pinned) ...tags.where((tag) => tag.id == id).take(1),
@@ -135,10 +200,22 @@ class _TagDirectoryPageState extends State<TagDirectoryPage> {
               icon: Icons.sell_outlined,
               subtitle: _tags == null ? '' : tr('{0} 个标签', [tags.length]),
               actions: [
-                HubNavButton(
-                  tooltip: tr('刷新'),
-                  onPressed: _loading ? null : () => _load(force: true),
-                  icon: Icons.refresh_rounded,
+                Builder(
+                  builder: (anchor) => Material(
+                    color: p.s3,
+                    shape: const CircleBorder(),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      key: const ValueKey('tag-sort-button'),
+                      customBorder: const CircleBorder(),
+                      onTap: () => _openSortMenu(anchor),
+                      child: SizedBox(
+                        width: 40,
+                        height: 40,
+                        child: Icon(Icons.sort_rounded, size: 20, color: p.on),
+                      ),
+                    ),
+                  ),
                 ),
               ],
             ),

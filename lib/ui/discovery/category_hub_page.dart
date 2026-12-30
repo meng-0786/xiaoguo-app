@@ -40,14 +40,16 @@ class CategoryHubPage extends StatefulWidget {
 }
 
 class _CategoryHubPageState extends State<CategoryHubPage> {
-  static const _cream = Color(0xFFF7F5F0);
   late SourceSite _source = widget.source;
   List<CatalogCategory>? _categories;
+  Set<String> _tagIds = const {};
+  Set<String> _tagNames = const {};
+  final Map<String, List<Drama>> _previews = {};
   String _error = '';
   bool _loading = true;
   bool _allExpanded = true;
 
-  final _heroController = PageController();
+  final _heroController = PageController(viewportFraction: 0.84);
   List<Drama> _hero = const [];
   int _heroIndex = 0;
 
@@ -56,7 +58,6 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
     super.initState();
     _source = _resolveSource(widget.source.id) ?? widget.source;
     unawaited(_load());
-    unawaited(_loadHero());
   }
 
   @override
@@ -80,11 +81,29 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
     });
     try {
       final items = await widget.repository.categories(sourceId, force: force);
+      var tagIds = <String>{};
+      var tagNames = <String>{};
+      if (_source.tags) {
+        try {
+          final tags = await widget.repository.tags(sourceId, force: force);
+          tagIds = {for (final tag in tags) tag.id};
+          tagNames = {for (final tag in tags) tag.name.trim().toLowerCase()};
+        } catch (_) {
+          // 标签接口拿不到就退回按 id 前缀识别（tag: / tag-）。
+        }
+      }
       if (!mounted || _source.id != sourceId) return;
       setState(() {
         _categories = items;
+        _tagIds = tagIds;
+        _tagNames = tagNames;
         _loading = false;
+        _previews.clear();
+        _hero = const [];
+        _heroIndex = 0;
       });
+      final channels = items.where(_isChannel).toList();
+      unawaited(_primePreviews(channels));
     } catch (error) {
       if (!mounted || _source.id != sourceId) return;
       setState(() {
@@ -94,18 +113,65 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
     }
   }
 
-  Future<void> _loadHero() async {
+  /// 像 X 的 buildCrossChannelHero：轮播取自分区预览，而不是发现页第一页。
+  /// 先预热前几个频道的第一页，凑够 3 张才显示轮播（X 的 MIN_HERO_SLIDES = 3）。
+  Future<void> _primePreviews(List<CatalogCategory> channels) async {
     final sourceId = _source.id;
-    try {
-      final page = await widget.repository.catalog(sourceId, page: 1);
-      if (!mounted || _source.id != sourceId) return;
-      setState(() {
-        _hero = page.items.take(8).toList();
-        _heroIndex = 0;
-      });
-    } catch (_) {
-      // 轮播只是点缀：拿不到就不显示，不挡分类页。
+    for (final channel in channels.take(3)) {
+      if (_previews.containsKey(channel.id)) continue;
+      try {
+        final page = await widget.repository.catalog(
+          sourceId,
+          page: 1,
+          category: channel.id,
+        );
+        if (!mounted || _source.id != sourceId) return;
+        if (page.items.isEmpty) continue;
+        _previews[channel.id] = List.of(page.items);
+        _rebuildHero();
+      } catch (_) {
+        // 某个频道预览失败不挡轮播，其它频道照样用。
+      }
     }
+  }
+
+  void _recordPreview(String channelId, List<Drama> items) {
+    if (!mounted) return;
+    _previews[channelId] = List.of(items);
+    _rebuildHero();
+  }
+
+  void _rebuildHero() {
+    final channels = (_categories ?? const <CatalogCategory>[])
+        .where(_isChannel)
+        .toList();
+    final picked = <Drama>[];
+    final seen = <String>{};
+    var round = 0;
+    var progressed = true;
+    while (picked.length < 7 && progressed) {
+      progressed = false;
+      for (final channel in channels) {
+        final list = _previews[channel.id];
+        if (list == null || round >= list.length) continue;
+        final item = list[round];
+        if (!seen.add(item.id)) continue;
+        picked.add(item);
+        progressed = true;
+        if (picked.length >= 7) break;
+      }
+      round++;
+    }
+    final next = picked.length >= 3 ? picked : const <Drama>[];
+    if (!mounted) return;
+    final same =
+        next.length == _hero.length &&
+        next.every((d) => _hero.any((e) => e.id == d.id));
+    if (same) return;
+    setState(() {
+      _hero = next;
+      if (_heroIndex >= next.length) _heroIndex = 0;
+    });
   }
 
   Future<void> _switchSource() async {
@@ -118,9 +184,11 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
       _categories = null;
       _hero = const [];
       _heroIndex = 0;
+      _previews.clear();
+      _tagIds = const {};
+      _tagNames = const {};
     });
     await _load();
-    unawaited(_loadHero());
   }
 
   void _openCategory(CatalogCategory category) {
@@ -190,6 +258,8 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
     if (id.isEmpty || id == 'all') return false;
     if (id.startsWith('tag:') || id.startsWith('tag-')) return false;
     if (id.startsWith('local:')) return false;
+    if (_tagIds.contains(id)) return false;
+    if (_tagNames.contains(category.name.trim().toLowerCase())) return false;
     return true;
   }
 
@@ -206,7 +276,8 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
   @override
   Widget build(BuildContext context) {
     final p = HubPalette.of(context);
-    final bg = p.dark ? p.bg : _cream;
+    // 2026-12-31：用户确认分类页底色是白色，不是奶黄。
+    final bg = p.dark ? p.bg : Colors.white;
     return Scaffold(
       backgroundColor: bg,
       body: SafeArea(
@@ -321,7 +392,6 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
     return RefreshIndicator(
       onRefresh: () async {
         await _load(force: true);
-        await _loadHero();
       },
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
@@ -386,6 +456,8 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
                 store: widget.store,
                 source: _source,
                 category: channel,
+                initialItems: _previews[channel.id],
+                onLoaded: (items) => _recordPreview(channel.id, items),
                 onOpenAll: () => _openCategory(channel),
               ),
             Padding(
@@ -572,12 +644,16 @@ class _CategoryChannelSection extends StatefulWidget {
     required this.source,
     required this.category,
     required this.onOpenAll,
+    this.initialItems,
+    this.onLoaded,
   });
   final AppRepository repository;
   final LocalStore store;
   final SourceSite source;
   final CatalogCategory category;
   final VoidCallback onOpenAll;
+  final List<Drama>? initialItems;
+  final ValueChanged<List<Drama>>? onLoaded;
 
   @override
   State<_CategoryChannelSection> createState() =>
@@ -591,7 +667,12 @@ class _CategoryChannelSectionState extends State<_CategoryChannelSection> {
   @override
   void initState() {
     super.initState();
-    _load();
+    final initial = widget.initialItems;
+    if (initial != null) {
+      _items = initial.take(2).toList();
+    } else {
+      _load();
+    }
   }
 
   Future<void> _load() async {
@@ -606,6 +687,7 @@ class _CategoryChannelSectionState extends State<_CategoryChannelSection> {
         _items = page.items.take(2).toList();
         _error = '';
       });
+      widget.onLoaded?.call(page.items);
     } catch (error) {
       if (!mounted) return;
       setState(() => _error = '$error');

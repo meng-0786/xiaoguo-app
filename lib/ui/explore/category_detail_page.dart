@@ -109,7 +109,7 @@ class _CategoryDetailPageState extends State<CategoryDetailPage> {
     };
     final p = HubPalette.of(context);
     return Scaffold(
-      backgroundColor: p.dark ? p.bg : const Color(0xFFF7F5F0),
+      backgroundColor: p.dark ? p.bg : Colors.white,
       body: SafeArea(
         top: false,
         bottom: false,

@@ -40,6 +40,7 @@ class _AuthorDirectoryPageState extends State<AuthorDirectoryPage> {
   int _total = 0;
   int _generation = 0;
   String _error = '';
+  String _sortId = 'default';
   Timer? _debounce;
 
   @override
@@ -163,11 +164,63 @@ class _AuthorDirectoryPageState extends State<AuthorDirectoryPage> {
     if (mounted) setState(() {});
   }
 
+  Future<void> _openSortMenu(BuildContext anchor) async {
+    final p = HubPalette.of(anchor);
+    const options = [('default', '默认排序'), ('works', '作品最多'), ('name', '按名字')];
+    final picked = await showMenu<String>(
+      context: anchor,
+      color: p.s1,
+      surfaceTintColor: Colors.transparent,
+      elevation: 8,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      position: RelativeRect.fromLTRB(
+        MediaQuery.sizeOf(anchor).width - 12,
+        96,
+        12,
+        0,
+      ),
+      items: [
+        PopupMenuItem<String>(
+          enabled: false,
+          height: 30,
+          child: Text(
+            tr('排序方式'),
+            style: TextStyle(fontSize: 12.5, color: p.mut),
+          ),
+        ),
+        for (final (id, label) in options)
+          PopupMenuItem<String>(
+            value: id,
+            height: 42,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    tr(label),
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: id == _sortId
+                          ? FontWeight.w700
+                          : FontWeight.w500,
+                      color: p.on,
+                    ),
+                  ),
+                ),
+                if (id == _sortId)
+                  Icon(Icons.check_rounded, size: 18, color: p.accent),
+              ],
+            ),
+          ),
+      ],
+    );
+    if (picked != null && mounted) setState(() => _sortId = picked);
+  }
+
   @override
   Widget build(BuildContext context) {
     final query = _filter.text.trim().toLowerCase();
     final visible = query.isEmpty
-        ? _items
+        ? List<AuthorSummary>.of(_items)
         : _items
               .where(
                 (item) =>
@@ -175,6 +228,11 @@ class _AuthorDirectoryPageState extends State<AuthorDirectoryPage> {
                     item.id.toLowerCase().contains(query),
               )
               .toList();
+    if (_sortId == 'works') {
+      visible.sort((a, b) => b.count.compareTo(a.count));
+    } else if (_sortId == 'name') {
+      visible.sort((a, b) => a.name.compareTo(b.name));
+    }
     final followed = widget.store.followedAuthors(widget.source.id);
     final followedIds = {for (final item in followed) item.id};
     final subtitle = _total > 0
@@ -192,10 +250,22 @@ class _AuthorDirectoryPageState extends State<AuthorDirectoryPage> {
               icon: Icons.person_outline_rounded,
               subtitle: subtitle,
               actions: [
-                HubNavButton(
-                  tooltip: tr('刷新'),
-                  onPressed: _loading ? null : () => _loadFirst(force: true),
-                  icon: Icons.refresh_rounded,
+                Builder(
+                  builder: (anchor) => Material(
+                    color: p.s3,
+                    shape: const CircleBorder(),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      key: const ValueKey('author-sort-button'),
+                      customBorder: const CircleBorder(),
+                      onTap: () => _openSortMenu(anchor),
+                      child: SizedBox(
+                        width: 40,
+                        height: 40,
+                        child: Icon(Icons.sort_rounded, size: 20, color: p.on),
+                      ),
+                    ),
+                  ),
                 ),
               ],
             ),

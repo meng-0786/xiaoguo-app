@@ -1871,6 +1871,8 @@ class _ModulesPageState extends State<ModulesPage>
               Expanded(child: _installedCookieButton()),
               const SizedBox(width: 6),
               Expanded(child: _installedCheckButton(allModules)),
+              const SizedBox(width: 6),
+              Expanded(child: _installedOrganizeButton()),
             ],
           )
         else ...[
@@ -1900,8 +1902,6 @@ class _ModulesPageState extends State<ModulesPage>
       Expanded(flex: 4, child: _installedFilterButton(allModules)),
       const SizedBox(width: 6),
       Expanded(flex: 3, child: _installedGroupButton()),
-      const SizedBox(width: 6),
-      Expanded(flex: 4, child: _installedOrganizeButton()),
     ],
   );
 
