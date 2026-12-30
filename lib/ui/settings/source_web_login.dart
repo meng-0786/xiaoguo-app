@@ -18,12 +18,16 @@ class SourceWebLoginPage extends StatefulWidget {
     required this.source,
     required this.sourceName,
     this.webLoginUrl = '',
+    this.onCookieSaved,
   });
   final AppRepository repository;
   final String source;
   final String sourceName;
   // 可选：由模块账号配置提供当前可用的登录页，适配站点域名变化时无需改 App。
   final String webLoginUrl;
+
+  /// 登录成功后拿到 WebView 的完整 Cookie（含 HttpOnly）时回调（站点验证存本地用）。
+  final Future<void> Function(String cookie)? onCookieSaved;
 
   @override
   State<SourceWebLoginPage> createState() => _SourceWebLoginPageState();
@@ -1039,6 +1043,10 @@ class _SourceWebLoginPageState extends State<SourceWebLoginPage> {
         );
         if (!mounted) return false;
         if (account.loggedIn) {
+          try {
+            await widget.onCookieSaved?.call(cookie);
+          } catch (_) {}
+          if (!mounted) return false;
           Navigator.pop(context, account);
           return true;
         }

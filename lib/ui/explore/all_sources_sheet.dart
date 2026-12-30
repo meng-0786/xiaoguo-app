@@ -257,7 +257,7 @@ class _AllSourcesSheetState extends State<_AllSourcesSheet> {
     final active = widget.store.source == source.id;
     final version = _versions[source.id] ?? '';
     final label = widget.store.sourceLabel(source.id);
-    return FocusRing(
+    final card = FocusRing(
       radius: 16,
       child: Material(
         color: active ? p.pc : p.s2,
@@ -333,22 +333,6 @@ class _AllSourcesSheetState extends State<_AllSourcesSheet> {
                     ],
                   ),
                 ),
-                IconButton(
-                  key: ValueKey('all-source-verify-${source.id}'),
-                  tooltip: tr('站点验证'),
-                  onPressed: () => _verifySource(source),
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(
-                    minWidth: 32,
-                    minHeight: 32,
-                  ),
-                  visualDensity: VisualDensity.compact,
-                  icon: Icon(
-                    Icons.verified_user_outlined,
-                    size: 17,
-                    color: p.on,
-                  ),
-                ),
                 if (active) ...[
                   const SizedBox(width: 2),
                   Icon(Icons.check_rounded, size: 15, color: p.accent),
@@ -367,6 +351,30 @@ class _AllSourcesSheetState extends State<_AllSourcesSheet> {
           ),
         ),
       ),
+    );
+    // 2026-12-31：盾牌放在源卡片外面（右边），点它不切源，打开站点验证。
+    return Row(
+      children: [
+        Expanded(child: card),
+        const SizedBox(width: 6),
+        Material(
+          color: p.s2,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: BorderSide(color: p.edge),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            key: ValueKey('all-source-verify-${source.id}'),
+            onTap: () => _verifySource(source),
+            child: SizedBox(
+              width: 44,
+              height: 44,
+              child: Icon(Icons.verified_user_outlined, size: 20, color: p.on),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

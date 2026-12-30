@@ -11,6 +11,7 @@ import '../app_scope.dart';
 import '../detail/detail_page.dart';
 import '../explore/category_detail_page.dart';
 import '../explore/source_actions.dart';
+import '../sections/section_switcher.dart' show coverLandscapeFor;
 import '../shell/app_shell.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/drama_tile.dart';
@@ -504,7 +505,12 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
     return diff.clamp(-2, 2);
   }
 
-  Widget _heroCarousel(BuildContext context) {
+  Widget _heroCarousel(BuildContext context) => ValueListenableBuilder<bool>(
+    valueListenable: coverLandscapeFor(widget.source.id),
+    builder: (context, landscape, _) => _heroCarouselFor(context, landscape),
+  );
+
+  Widget _heroCarouselFor(BuildContext context, bool landscape) {
     final p = HubPalette.of(context);
     final slide = _hero[_heroIndex.clamp(0, _hero.length - 1)];
     final current = slide.drama;
@@ -526,7 +532,7 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
         // 中心 250×146 圆角 24 的大圆角卡，两侧 translate ±86、scale .82、
         // rotate ±4°、opacity .72；下面标题 19、频道胶囊 + 集数/标签/年份。
         SizedBox(
-          height: 190,
+          height: landscape ? 190 : 242,
           child: LayoutBuilder(
             builder: (context, constraints) {
               return GestureDetector(
@@ -574,7 +580,7 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
                               b,
                             ).abs().compareTo(_heroPosition(a).abs());
                           })))
-                      _heroCard(context, i, constraints.maxWidth),
+                      _heroCard(context, i, constraints.maxWidth, landscape),
                   ],
                 ),
               );
@@ -671,13 +677,20 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
     );
   }
 
-  Widget _heroCard(BuildContext context, int index, double stageWidth) {
+  Widget _heroCard(
+    BuildContext context,
+    int index,
+    double stageWidth,
+    bool landscape,
+  ) {
     final p = HubPalette.of(context);
     final target = _heroPosition(index).toDouble();
     final drama = _hero[index].drama;
-    const width = 250.0;
-    const height = 146.0;
-    const radius = 24.0;
+    // 图标方向自适应：横版源（女优库）用 250×146 宽卡，
+    // 竖版源（红果短剧）用 164×218 竖卡，尺寸跟随该源封面的横竖设置。
+    final width = landscape ? 250.0 : 164.0;
+    final height = landscape ? 146.0 : 218.0;
+    final radius = landscape ? 24.0 : 18.0;
     final card = GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () {
@@ -711,7 +724,7 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
             drama: drama,
             radius: radius,
             details: false,
-            decodeWidth: 480,
+            decodeWidth: landscape ? 480 : 360,
           ),
         ),
       ),
@@ -725,10 +738,19 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
       builder: (context, pos, child) {
         final a = pos.abs();
         final opacity = a > 1 ? (2 - a).clamp(0.0, 1.0) * 0.72 : 1 - a * 0.28;
-        final scale = a <= 1 ? 1 - a * 0.18 : 0.82 - (a - 1) * 0.10;
-        final dx = a <= 1 ? pos * 86 : pos.sign * (86 + (a - 1) * 48);
-        final angle = (a <= 1 ? pos * 4 : pos.sign * (4 + (a - 1) * 5))
-            .toDouble();
+        final baseOffset = landscape ? 86.0 : 90.0;
+        final baseAngle = landscape ? 4.0 : 5.5;
+        final scale = a <= 1
+            ? 1 - a * (landscape ? 0.18 : 0.16)
+            : (landscape ? 0.82 - (a - 1) * 0.10 : 0.84 - (a - 1) * 0.12);
+        final dx = a <= 1
+            ? pos * baseOffset
+            : pos.sign * (baseOffset + (a - 1) * (landscape ? 48 : 44));
+        final angle =
+            (a <= 1
+                    ? pos * baseAngle
+                    : pos.sign * (baseAngle + (a - 1) * (landscape ? 5 : 3.5)))
+                .toDouble();
         return IgnorePointer(
           ignoring: a > 1,
           child: Opacity(

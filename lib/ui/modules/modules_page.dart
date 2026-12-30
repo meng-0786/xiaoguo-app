@@ -23,6 +23,7 @@ import '../../source_health.dart';
 import '../../source_share.dart';
 import '../app_scope.dart';
 import '../settings/settings_rows.dart';
+import '../settings/source_web_login.dart';
 import 'lan_transfer_dialog.dart';
 import 'module_install.dart';
 import 'module_subscription_sheet.dart';
@@ -5357,6 +5358,7 @@ class SourceVerifyDialogState extends State<SourceVerifyDialog> {
   String _accountError = '';
   final _cookieInput = TextEditingController();
   String _cookieMessage = '';
+  bool _webLoginBusy = false;
 
   @override
   void initState() {
@@ -5373,6 +5375,45 @@ class SourceVerifyDialogState extends State<SourceVerifyDialog> {
   Future<void> _clearCookie() async {
     await widget.store.removeSiteCookie(widget.site.id);
     if (mounted) setState(() => _cookieMessage = '已清除站点 Cookie');
+  }
+
+  Future<void> _browserLogin() async {
+    if (_webLoginBusy) return;
+    setState(() => _webLoginBusy = true);
+    try {
+      SourceAccount? config = _account;
+      if (config == null) {
+        try {
+          config = await widget.repository.sourceAccount(widget.site.id);
+        } catch (_) {}
+      }
+      if (!mounted) return;
+      final url = config?.webLoginUrl ?? '';
+      if (!sourceSupportsWebLogin(widget.site.id, webLoginUrl: url)) {
+        setState(() => _cookieMessage = '这个站源没有可用的网页登录');
+        return;
+      }
+      final account = await Navigator.of(context).push<SourceAccount>(
+        MaterialPageRoute(
+          builder: (_) => SourceWebLoginPage(
+            repository: widget.repository,
+            source: widget.site.id,
+            sourceName: widget.title,
+            webLoginUrl: url,
+            onCookieSaved: (cookie) async {
+              await widget.store.setSiteCookie(widget.site.id, cookie);
+            },
+          ),
+        ),
+      );
+      if (!mounted) return;
+      if (account != null && account.loggedIn) {
+        setState(() => _cookieMessage = '网页登录完成，Cookie 已保存');
+      }
+      await _run();
+    } finally {
+      if (mounted) setState(() => _webLoginBusy = false);
+    }
   }
 
   Future<void> _pasteCookie() async {
@@ -5491,7 +5532,7 @@ class SourceVerifyDialogState extends State<SourceVerifyDialog> {
               Expanded(
                 child: FilledButton(
                   key: const ValueKey('module-verify-run'),
-                  onPressed: _running ? null : _run,
+                  onPressed: _webLoginBusy ? null : _browserLogin,
                   style: FilledButton.styleFrom(
                     minimumSize: const Size(0, 42),
                     padding: const EdgeInsets.symmetric(horizontal: 8),
