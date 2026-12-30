@@ -147,7 +147,10 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
 
-      for (final name in ['follow', 'history', 'mine', 'explore']) {
+      // 底部「历史」入口已删，我的仍在。
+      expect(find.byKey(const ValueKey('nav-history')), findsNothing);
+      expect(find.byKey(const ValueKey('nav-mine')), findsOneWidget);
+      for (final name in ['follow', 'mine', 'explore']) {
         await tester.tap(find.byKey(ValueKey('nav-$name')));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 400));

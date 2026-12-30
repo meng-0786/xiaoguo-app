@@ -243,13 +243,6 @@ class AppearanceSettings extends StatelessWidget {
               onChanged: saveModuleColumns,
             ),
           ),
-          SwitchTile(
-            title: tr('底栏显示历史'),
-            subtitle: tr('关闭后仍可在「我的」查看'),
-            value: store.historyTab,
-            onChanged: (value) =>
-                saveSetting(context, () => store.setHistoryTab(value)),
-          ),
         ] else
           SwitchTile(
             title: tr('搜索字母键盘'),
@@ -711,13 +704,6 @@ class _PhoneAppearance extends StatelessWidget {
             saveSetting(context, () => store.setExploreBanner(value)),
       ),
       SwitchTile(
-        title: tr('在主页底栏显示历史'),
-        subtitle: tr('关闭后仍可在「我的」里打开观看记录'),
-        value: store.historyTab,
-        onChanged: (value) =>
-            saveSetting(context, () => store.setHistoryTab(value)),
-      ),
-      SwitchTile(
         title: tr('在主页显示模糊封面按钮'),
         subtitle: tr('发现页站源按钮左边显示眼睛按钮，点一下模糊封面，再点恢复'),
         value: store.blurCoversButton,
@@ -1130,12 +1116,6 @@ class _DockSectionState extends State<_DockSection> {
         selectedIcon: const Icon(Icons.bookmark_rounded),
         label: tr('红果'),
       ),
-      if (widget.store.historyTab)
-        NavigationDestination(
-          icon: const Icon(Icons.history_rounded),
-          selectedIcon: const Icon(Icons.history_rounded),
-          label: tr('历史'),
-        ),
       NavigationDestination(
         icon: const Icon(Icons.person_outline_rounded),
         selectedIcon: const Icon(Icons.person_rounded),

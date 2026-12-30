@@ -2068,23 +2068,6 @@ class _ModulesPageState extends State<ModulesPage>
                   onChanged: (_) => setState(() {}),
                 ),
               ),
-              const SizedBox(width: 8),
-              SizedBox.square(
-                dimension: 44,
-                child: IconButton.outlined(
-                  key: const ValueKey('modules-speed-button'),
-                  tooltip: tr('一键检测'),
-                  onPressed: _speedChecking
-                      ? null
-                      : () => _probeModules(allModules),
-                  icon: _speedChecking
-                      ? const SizedBox.square(
-                          dimension: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.speed_rounded),
-                ),
-              ),
               if (!_showArchived &&
                   _store.profile.admin &&
                   !_store.locked &&

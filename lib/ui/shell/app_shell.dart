@@ -296,8 +296,9 @@ class AppShellState extends State<AppShell>
         AppTab.hongguo => false,
         AppTab.anime => !widget.store.canBrowse,
         AppTab.manga => false,
-        AppTab.history =>
-          widget.store.historyTab && !AppScope.of(context).television,
+        // 2026-12-30 晚：用户要求删掉底部「历史」入口。观看记录仍可在
+        // 「我的 → 观看历史」里看；完整历史页从那里底部的「全部站源的观看记录」进。
+        AppTab.history => false,
         AppTab.follow || AppTab.mine => true,
       })
         tab,

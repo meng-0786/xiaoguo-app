@@ -1596,6 +1596,16 @@ class _MineTabsState extends State<_MineTabs> {
                   : () => openDramaDetail(context, widget.store, entry.drama),
             ),
         ]),
+      const SizedBox(height: 14),
+      Center(
+        child: TextButton.icon(
+          key: const ValueKey('mine-all-history'),
+          onPressed: () =>
+              openPage<void>(context, (_) => HistoryPage(store: widget.store)),
+          icon: const Icon(Icons.history_rounded, size: 18),
+          label: Text(tr('全部站源的观看记录')),
+        ),
+      ),
     ];
   }
 

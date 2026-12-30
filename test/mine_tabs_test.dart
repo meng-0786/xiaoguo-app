@@ -102,6 +102,8 @@ void main() {
     // 历史：同样是小海报网格，有进度文案。
     await tester.tap(find.text('观看历史'));
     await tester.pumpAndSettle();
+    // 底部「历史」入口删掉后，完整历史页从「我的 → 观看历史」底部进入。
+    expect(find.byKey(const ValueKey('mine-all-history')), findsOneWidget);
     expect(find.byKey(const ValueKey('mine-card-fast:a')), findsOneWidget);
     expect(find.text('看到第 3 集'), findsOneWidget);
     expect(find.text('已看完'), findsWidgets);
