@@ -22,11 +22,14 @@ class _SortRepository extends FakeRepository {
   }) async {
     sorts.add(sort);
     return CatalogPage([
-      drama('$sort-$page', title: switch (sort) {
-        'hot' => '热度第一',
-        'new' => '最新第一',
-        _ => '其他排序',
-      }),
+      drama(
+        '$sort-$page',
+        title: switch (sort) {
+          'hot' => '热度第一',
+          'new' => '最新第一',
+          _ => '其他排序',
+        },
+      ),
     ], hasMore: page == 1);
   }
 }
@@ -36,10 +39,11 @@ void main() {
     final repository = _SortRepository();
     late LocalStore store;
     store = await openStore();
-    const category = CatalogCategory('83', '丝袜', sorts: [
-      CatalogSort('hot', '热度最高'),
-      CatalogSort('new', '最近上架'),
-    ]);
+    const category = CatalogCategory(
+      '83',
+      '丝袜',
+      sorts: [CatalogSort('hot', '热度最高'), CatalogSort('new', '最近上架')],
+    );
     await tester.pumpWidget(
       AppScope(
         repository: repository,
@@ -57,11 +61,21 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('丝袜'), findsOneWidget);
-    expect(find.text('热度最高'), findsOneWidget);
-    expect(find.text('最近上架'), findsOneWidget);
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('category-detail-count')))
+          .data,
+      startsWith('已加载 '),
+    );
     expect(find.text('热度第一'), findsWidgets);
     expect(repository.sorts.last, 'hot');
 
+    // 2026-12-31：排序改成右上角圆钮 + 弹出菜单（像 X 的图四）。
+    expect(find.text('热度最高'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('category-detail-sort')));
+    await tester.pumpAndSettle();
+    expect(find.text('热度最高'), findsOneWidget);
+    expect(find.text('最近上架'), findsOneWidget);
     await tester.tap(find.text('最近上架'));
     await tester.pumpAndSettle();
     expect(find.text('最新第一'), findsWidgets);
@@ -79,6 +93,9 @@ void main() {
       ],
     });
     expect(category.sorts.map((item) => item.id), ['hot', 'new']);
-    expect(CatalogCategory.fromJson({'id': 'old', 'name': '旧分类'}).sorts, isEmpty);
+    expect(
+      CatalogCategory.fromJson({'id': 'old', 'name': '旧分类'}).sorts,
+      isEmpty,
+    );
   });
 }

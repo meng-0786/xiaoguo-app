@@ -960,4 +960,95 @@ void main() {
       '已检测 1/1 · 通过 1 · 未通过 0',
     );
   });
+
+  testWidgets('站点 Cookie：添加后脱敏显示、可编辑、可删除，不进备份', (tester) async {
+    tester.view.physicalSize = const Size(500, 1800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SourceSite.install(const [
+      SourceSite('alpha', '阿尔法站源', ''),
+      SourceSite('beta', '贝塔站源', ''),
+    ]);
+    restrictedEnabled.value = true;
+    addTearDown(() => restrictedEnabled.value = false);
+    final repository = _ModulesRepository(const [
+      SourceModule(id: 'alpha', name: '阿尔法站源', version: '1.0.0'),
+      SourceModule(id: 'beta', name: '贝塔站源', version: '1.0.0'),
+    ]);
+    final store = await openStore();
+    await tester.pumpWidget(
+      AppScope(
+        repository: repository,
+        formFactor: FormFactor.phone,
+        child: MaterialApp(home: ModulesPage(store: store)),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(find.byKey(const ValueKey('modules-cookie-button')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('modules-cookie-button')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('site-cookie-sheet')), findsOneWidget);
+    expect(
+      find.text('还没有保存过站点 Cookie。\n点下面的「添加 Cookie」，粘贴某个站源的 Cookie。'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('cookie-add-button')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('cookie-text-field')),
+      'session=secret-token; theme=dark',
+    );
+    await tester.tap(find.byKey(const ValueKey('cookie-save')));
+    await tester.pumpAndSettle();
+    expect(
+      store.siteCookies['alpha']?.value,
+      'session=secret-token; theme=dark',
+    );
+    expect(find.byKey(const ValueKey('cookie-row-alpha')), findsOneWidget);
+    final mask = tester.widget<Text>(
+      find.byKey(const ValueKey('cookie-mask-alpha')),
+    );
+    expect(mask.data, 'session=••••; theme=••••');
+    expect(find.textContaining('secret-token'), findsNothing);
+
+    // Cookie 不进备份。
+    final backup = await store.exportBackup();
+    expect(backup.contains('secret-token'), isFalse);
+    expect(backup.contains('siteCookies'), isFalse);
+
+    // 编辑：自动带出原值，改完覆盖。
+    await tester.tap(find.byKey(const ValueKey('cookie-edit-alpha')));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('cookie-text-field')))
+          .controller
+          ?.text,
+      'session=secret-token; theme=dark',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('cookie-text-field')),
+      'session=new-token',
+    );
+    await tester.tap(find.byKey(const ValueKey('cookie-save')));
+    await tester.pumpAndSettle();
+    expect(store.siteCookies['alpha']?.value, 'session=new-token');
+
+    // 删除需确认。
+    await tester.tap(find.byKey(const ValueKey('cookie-delete-alpha')));
+    await tester.pumpAndSettle();
+    expect(find.text('删除站点 Cookie？'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('cookie-delete-confirm')));
+    await tester.pumpAndSettle();
+    expect(store.siteCookies, isEmpty);
+    expect(find.byKey(const ValueKey('cookie-row-alpha')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('cookie-sheet-close')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('site-cookie-sheet')), findsNothing);
+  });
 }

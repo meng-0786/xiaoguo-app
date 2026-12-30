@@ -787,17 +787,35 @@ class AppShellState extends State<AppShell>
     final colors = Theme.of(context).colorScheme;
     final searchEnabled =
         widget.store.canBrowse && widget.store.source.isNotEmpty;
+    // 图五 X 的底部搜索大圆钮：独立在导航胶囊右边（52，不再是 38 的小图标）。
+    final searchButton = searchEnabled
+        ? Material(
+            color: colors.surface,
+            shape: const CircleBorder(),
+            elevation: 1,
+            shadowColor: Colors.black26,
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              key: const ValueKey('nav-search'),
+              customBorder: const CircleBorder(),
+              onTap: _openBottomSearch,
+              child: SizedBox(
+                width: 52,
+                height: 52,
+                child: Icon(
+                  Icons.search_rounded,
+                  size: 26,
+                  color: colors.onSurface,
+                ),
+              ),
+            ),
+          )
+        : null;
     return NavigationDock(
       translation: _bars,
       preferences: widget.store.dockPreferences,
       selectedIndex: tabs.indexOf(_navTab),
-      onSelected: (index) {
-        if (index >= tabs.length) {
-          _openBottomSearch();
-          return;
-        }
-        _tap(tabs[index]);
-      },
+      onSelected: (index) => _tap(tabs[index]),
       destinations: [
         for (final tab in tabs)
           NavigationDestination(
@@ -806,24 +824,8 @@ class AppShellState extends State<AppShell>
             selectedIcon: _badged(tab, Icon(tab.selectedIcon)),
             label: tab.label,
           ),
-        // 图五 X 的底部搜索圆钮：放在底栏最右边，点了打开搜索页。
-        if (searchEnabled)
-          NavigationDestination(
-            key: const ValueKey('nav-search'),
-            tooltip: tr('搜索'),
-            icon: Container(
-              width: 38,
-              height: 38,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: colors.surface,
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(Icons.search_rounded),
-            ),
-            label: '',
-          ),
       ],
+      trailing: searchButton,
     );
   }
 

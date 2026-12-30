@@ -72,25 +72,87 @@ class _DiscoveryFeedPageState extends State<DiscoveryFeedPage> {
       FormFactor.television => 58.0,
     };
     return Scaffold(
-      backgroundColor: palette.bg,
+      backgroundColor: palette.dark ? palette.bg : const Color(0xFFF7F5F0),
       body: SafeArea(
         bottom: false,
-        child: Column(
-          children: [
-            HubHeader(
-              title: widget.title,
-              subtitle: widget.subtitle.isEmpty ? null : widget.subtitle,
-              actions: [
-                HubNavButton(
-                  icon: Icons.refresh_rounded,
-                  tooltip: tr('刷新'),
-                  onPressed: () => _feed.reload(force: true),
+        child: ListenableBuilder(
+          listenable: _feed,
+          builder: (context, _) => Column(
+            children: [
+              _header(context, palette),
+              Expanded(child: _body(form, inset)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _header(BuildContext context, HubPalette p) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 6, 14, 4),
+      child: Row(
+        children: [
+          IconButton(
+            key: const ValueKey('discovery-feed-back'),
+            tooltip: tr('返回'),
+            onPressed: () => Navigator.of(context).maybePop(),
+            icon: Icon(Icons.arrow_back_ios_new_rounded, size: 20, color: p.on),
+          ),
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: p.pc,
+              borderRadius: BorderRadius.circular(13),
+            ),
+            child: Icon(Icons.sell_outlined, size: 20, color: p.onPc),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  widget.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 21,
+                    height: 1.15,
+                    fontWeight: FontWeight.w800,
+                    color: p.on,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  tr('已加载 {0} 部', [_feed.items.length]),
+                  key: const ValueKey('discovery-feed-count'),
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w500,
+                    color: p.mut,
+                  ),
                 ),
               ],
             ),
-            Expanded(child: _body(form, inset)),
-          ],
-        ),
+          ),
+          Material(
+            color: p.s3,
+            shape: const CircleBorder(),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              key: const ValueKey('discovery-feed-refresh'),
+              customBorder: const CircleBorder(),
+              onTap: () => _feed.reload(force: true),
+              child: SizedBox(
+                width: 44,
+                height: 44,
+                child: Icon(Icons.refresh_rounded, size: 21, color: p.on),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -131,6 +193,8 @@ class _DiscoveryFeedPageState extends State<DiscoveryFeedPage> {
           padding: EdgeInsets.fromLTRB(inset, 12, inset, 0),
           sliver: DramaSliverGrid(
             moduleKey: widget.source.id,
+            columnsOverride: 2,
+            landscapeOverride: true,
             items: feed.items,
             watchedOf: (drama) => widget.store.watched(drama.id) != null,
             showScore: true,

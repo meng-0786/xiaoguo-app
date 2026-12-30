@@ -27,6 +27,7 @@ import 'lan_transfer_dialog.dart';
 import 'module_install.dart';
 import 'module_subscription_sheet.dart';
 import 'source_import_panel.dart';
+import 'site_cookie_sheet.dart';
 import '../settings/source_account_view.dart';
 import '../widgets/app_switch.dart';
 import '../widgets/bar_button.dart';
@@ -1271,6 +1272,16 @@ class _ModulesPageState extends State<ModulesPage>
     return _store.moduleGroupNames;
   }
 
+  Future<void> _openSiteCookies() async {
+    if (_busy) return;
+    await showSiteCookieSheet(
+      context,
+      _store,
+      _modules ?? const <SourceModule>[],
+    );
+    if (mounted) setState(() {});
+  }
+
   Future<void> _openGroupManager() async {
     if (_busy) return;
     await showModalBottomSheet<void>(
@@ -1729,22 +1740,84 @@ class _ModulesPageState extends State<ModulesPage>
 
   /// 已安装页顶部：HGhubX 视频源页的头一行（已安装 / 导入视频源 / 批量管理）、
   /// 工具行（筛选 / 管理分组 / 多选整理全部模块）和整条「一键检测」。
+  ButtonStyle _installedToolStyle({double height = 40, double fontSize = 13}) {
+    final colors = Theme.of(context).colorScheme;
+    return OutlinedButton.styleFrom(
+      minimumSize: Size.fromHeight(height),
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      shape: const StadiumBorder(),
+      side: BorderSide(color: colors.outlineVariant),
+      foregroundColor: colors.onSurface,
+      disabledForegroundColor: colors.onSurfaceVariant,
+      textStyle: TextStyle(fontSize: fontSize, fontWeight: FontWeight.w600),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    );
+  }
+
+  Widget _installedCookieButton() => OutlinedButton(
+    key: const ValueKey('modules-cookie-button'),
+    onPressed: _busy ? null : _openSiteCookies,
+    style: _installedToolStyle(height: 40, fontSize: 12.5),
+    child: Text(tr('站点 Cookie'), maxLines: 1),
+  );
+
+  Widget _installedCheckButton(List<SourceModule> allModules) => OutlinedButton(
+    key: const ValueKey('modules-check-all'),
+    onPressed: _speedChecking ? null : () => _probeModules(allModules),
+    style: _installedToolStyle(height: 40),
+    child: _speedChecking
+        ? const SizedBox.square(
+            dimension: 18,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          )
+        : Text(tr('一键检测')),
+  );
+
+  Widget _installedGroupButton() => OutlinedButton(
+    key: const ValueKey('modules-groups-button'),
+    onPressed: _busy ? null : _openGroupManager,
+    style: _installedToolStyle(height: 40, fontSize: 12.5),
+    child: Text(tr('管理分组'), maxLines: 1),
+  );
+
+  Widget _installedOrganizeButton() {
+    final admin = _store.profile.admin && !_store.locked;
+    return OutlinedButton(
+      key: const ValueKey('modules-organize-top'),
+      onPressed: _busy || !admin ? null : _startOrganize,
+      style: _installedToolStyle(height: 40, fontSize: 11.5),
+      child: Text(tr('多选整理全部模块'), maxLines: 1, overflow: TextOverflow.ellipsis),
+    );
+  }
+
+  Widget _installedFilterButton(List<SourceModule> allModules) =>
+      OutlinedButton(
+        key: const ValueKey('modules-filter-button'),
+        onPressed: _busy ? null : () => _openSourceFilter(allModules),
+        style: _installedToolStyle(height: 40, fontSize: 12.5),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Flexible(
+              child: Text(
+                _sourceFilterLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            const SizedBox(width: 2),
+            const Icon(Icons.expand_more_rounded, size: 18),
+          ],
+        ),
+      );
+
+  /// 图一（没分组）顶部：站点 Cookie | 管理分组 | 多选整理；没有「全部 ▾」，
+  /// 一键检测单独一行。图二（有分组）则是 站点 Cookie | 一键检测，
+  /// 搜索框下面才有 [全部 ▾][管理分组]（见 _installedGroupTools）。
   Widget _installedHeaderActions(List<SourceModule> allModules) {
     final colors = Theme.of(context).colorScheme;
-    final admin = _store.profile.admin && !_store.locked;
-    final hasGroups = _store.moduleGroupNames.isNotEmpty;
     const pillText = TextStyle(fontSize: 13, fontWeight: FontWeight.w600);
-    ButtonStyle toolStyle({double height = 40, double fontSize = 13}) =>
-        OutlinedButton.styleFrom(
-          minimumSize: Size.fromHeight(height),
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          shape: const StadiumBorder(),
-          side: BorderSide(color: colors.outlineVariant),
-          foregroundColor: colors.onSurface,
-          disabledForegroundColor: colors.onSurfaceVariant,
-          textStyle: TextStyle(fontSize: fontSize, fontWeight: FontWeight.w600),
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        );
+    final hasGroups = _store.moduleGroupNames.isNotEmpty;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1775,7 +1848,9 @@ class _ModulesPageState extends State<ModulesPage>
             const SizedBox(width: 8),
             OutlinedButton(
               key: const ValueKey('modules-batch-button'),
-              onPressed: _busy || !admin ? null : _startOrganize,
+              onPressed: _busy || !_store.profile.admin || _store.locked
+                  ? null
+                  : _startOrganize,
               style: OutlinedButton.styleFrom(
                 minimumSize: const Size(0, 38),
                 padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -1790,70 +1865,27 @@ class _ModulesPageState extends State<ModulesPage>
           ],
         ),
         const SizedBox(height: 6),
-        Row(
-          children: [
-            if (hasGroups) ...[
-              Expanded(
-                flex: 4,
-                child: OutlinedButton(
-                  key: const ValueKey('modules-filter-button'),
-                  onPressed: _busy ? null : () => _openSourceFilter(allModules),
-                  style: toolStyle(height: 40, fontSize: 12.5),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          _sourceFilterLabel,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      const SizedBox(width: 2),
-                      const Icon(Icons.expand_more_rounded, size: 18),
-                    ],
-                  ),
-                ),
-              ),
+        if (hasGroups)
+          Row(
+            children: [
+              Expanded(child: _installedCookieButton()),
               const SizedBox(width: 6),
+              Expanded(child: _installedCheckButton(allModules)),
             ],
-            Expanded(
-              flex: hasGroups ? 3 : 4,
-              child: OutlinedButton(
-                key: const ValueKey('modules-groups-button'),
-                onPressed: _busy ? null : _openGroupManager,
-                style: toolStyle(height: 40, fontSize: 12.5),
-                child: Text(tr('管理分组'), maxLines: 1),
-              ),
-            ),
-            const SizedBox(width: 6),
-            Expanded(
-              flex: 4,
-              child: OutlinedButton(
-                key: const ValueKey('modules-organize-top'),
-                onPressed: _busy || !admin ? null : _startOrganize,
-                style: toolStyle(height: 40, fontSize: 11.5),
-                child: Text(
-                  tr('多选整理全部模块'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        OutlinedButton(
-          key: const ValueKey('modules-check-all'),
-          onPressed: _speedChecking ? null : () => _probeModules(allModules),
-          style: toolStyle(height: 40),
-          child: _speedChecking
-              ? const SizedBox.square(
-                  dimension: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : Text(tr('一键检测')),
-        ),
+          )
+        else ...[
+          Row(
+            children: [
+              Expanded(child: _installedCookieButton()),
+              const SizedBox(width: 6),
+              Expanded(child: _installedGroupButton()),
+              const SizedBox(width: 6),
+              Expanded(child: _installedOrganizeButton()),
+            ],
+          ),
+          const SizedBox(height: 6),
+          _installedCheckButton(allModules),
+        ],
         if (_checks.isNotEmpty) ...[
           const SizedBox(height: 6),
           _checkSummary(allModules),
@@ -1861,6 +1893,17 @@ class _ModulesPageState extends State<ModulesPage>
       ],
     );
   }
+
+  /// 搜索框下方的那一行，只有存在自定义分组时才出现（图三的样子）。
+  Widget _installedGroupTools(List<SourceModule> allModules) => Row(
+    children: [
+      Expanded(flex: 4, child: _installedFilterButton(allModules)),
+      const SizedBox(width: 6),
+      Expanded(flex: 3, child: _installedGroupButton()),
+      const SizedBox(width: 6),
+      Expanded(flex: 4, child: _installedOrganizeButton()),
+    ],
+  );
 
   Future<void> _finishSorting(List<SourceModule> modules) async {
     final ids = [for (final module in modules) module.id];
@@ -2649,7 +2692,7 @@ class _ModulesPageState extends State<ModulesPage>
               Expanded(
                 child: SearchField(
                   controller: _moduleSearch,
-                  hint: tr('搜索已安装站源（支持拼音首字母）'),
+                  hint: tr('搜索已安装视频源'),
                   onSubmitted: (_) {},
                   onChanged: (_) => setState(() {}),
                 ),
@@ -2690,6 +2733,8 @@ class _ModulesPageState extends State<ModulesPage>
             onSubmitted: (_) {},
             onChanged: (_) => setState(() {}),
           ),
+        if (_store.moduleGroupNames.isNotEmpty)
+          _Spaced(6, _installedGroupTools(allModules)),
         SizedBox(
           height: 46,
           child: ListView(

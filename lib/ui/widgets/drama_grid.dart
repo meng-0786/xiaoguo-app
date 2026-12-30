@@ -174,6 +174,52 @@ class AdaptivePosterGridDelegate extends SliverGridDelegate {
       oldDelegate.landscape != landscape;
 }
 
+/// 固定列数的大卡网格（分类二级页按 X 图四：2 列、横版封面）。
+class _FixedDramaGridDelegate extends SliverGridDelegate {
+  const _FixedDramaGridDelegate({
+    required this.columns,
+    required this.textScaler,
+    required this.television,
+    required this.landscape,
+    this.columnsRef,
+  });
+  final int columns;
+  final TextScaler textScaler;
+  final bool television;
+  final bool landscape;
+  final GridColumnsRef? columnsRef;
+
+  @override
+  SliverGridLayout getLayout(SliverConstraints constraints) {
+    const spacing = 12.0;
+    const runSpacing = 20.0;
+    columnsRef?.value = columns;
+    final width = constraints.crossAxisExtent;
+    final tileWidth = math.max(0.0, width - spacing * (columns - 1)) / columns;
+    final mainExtent = DramaTile.extentForMetrics(
+      tileWidth,
+      textScaler: textScaler,
+      television: television,
+      landscape: landscape,
+    );
+    return SliverGridRegularTileLayout(
+      crossAxisCount: columns,
+      mainAxisStride: mainExtent + runSpacing,
+      crossAxisStride: tileWidth + spacing,
+      childMainAxisExtent: mainExtent,
+      childCrossAxisExtent: tileWidth,
+      reverseCrossAxis: axisDirectionIsReversed(constraints.crossAxisDirection),
+    );
+  }
+
+  @override
+  bool shouldRelayout(covariant _FixedDramaGridDelegate oldDelegate) =>
+      oldDelegate.columns != columns ||
+      oldDelegate.textScaler != textScaler ||
+      oldDelegate.television != television ||
+      oldDelegate.landscape != landscape;
+}
+
 KeyEventResult wrapGridRow(int index, int columns, int count, KeyEvent event) {
   if (event is KeyUpEvent) return KeyEventResult.ignored;
   final primary = FocusManager.instance.primaryFocus;
@@ -205,6 +251,8 @@ class DramaSliverGrid extends StatefulWidget {
     this.showScore = false,
     this.exploreBlur = false,
     this.moduleKey = '',
+    this.columnsOverride,
+    this.landscapeOverride,
   });
   // 横竖版按模块独立：短剧传站源 id，其余默认一份。
   final String moduleKey;
@@ -221,6 +269,10 @@ class DramaSliverGrid extends StatefulWidget {
   final Set<Object>? entered;
   final bool showScore;
 
+  /// 非空时固定列数（分类二级页按 X 图四用 2 列大卡）。
+  final int? columnsOverride;
+  final bool? landscapeOverride;
+
   @override
   State<DramaSliverGrid> createState() => _DramaSliverGridState();
 }
@@ -231,51 +283,63 @@ class _DramaSliverGridState extends State<DramaSliverGrid> {
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<bool>(
     valueListenable: coverLandscapeFor(widget.moduleKey),
-    builder: (context, landscape, _) => SliverGrid.builder(
-      addRepaintBoundaries: false,
-      gridDelegate: AdaptivePosterGridDelegate.drama(
-        context,
-        columnsRef: _columns,
-        landscape: landscape,
-      ),
-      itemCount: widget.items.length,
-      itemBuilder: (context, index) {
-        final drama = widget.items[index];
-        final tile = Focus(
-          key: ValueKey('${drama.source}\u0000${drama.id}'),
-          canRequestFocus: false,
-          skipTraversal: true,
-          onKeyEvent: (_, event) =>
-              wrapGridRow(index, _columns.value, widget.items.length, event),
-          child: DramaTile(
-            landscape: landscape,
-            drama: drama,
-            rank: widget.rankOf?.call(drama),
-            watched: widget.watchedOf?.call(drama) ?? false,
-            subtitle: widget.subtitleOf?.call(drama),
-            autofocus: widget.autofocus && index == 0,
-            showScore: widget.showScore,
-            exploreBlur: widget.exploreBlur,
-            onTap: () => widget.onOpen(drama),
-            onMore: widget.onMore == null
-                ? null
-                : () => widget.onMore!(context, drama),
-          ),
-        );
-        // 每格独立重绘层：滚动/按压缩放/封面淡入只重绘本格，
-        // 不牵连整面海报墙重绘。
-        final bounded = RepaintBoundary(child: tile);
-        final played = widget.entered;
-        if (played == null) return bounded;
-        return EnterOnce(
-          key: ValueKey('${drama.source}\u0000${drama.id}'),
-          id: drama.id,
-          played: played,
-          index: index,
-          child: bounded,
-        );
-      },
-    ),
+    builder: (context, landscape, _) {
+      final land = widget.landscapeOverride ?? landscape;
+      final columns = widget.columnsOverride;
+      return SliverGrid.builder(
+        addRepaintBoundaries: false,
+        gridDelegate: columns == null
+            ? AdaptivePosterGridDelegate.drama(
+                context,
+                columnsRef: _columns,
+                landscape: land,
+              )
+            : _FixedDramaGridDelegate(
+                columns: columns,
+                textScaler: MediaQuery.textScalerOf(context),
+                television: AppScope.of(context).television,
+                landscape: land,
+                columnsRef: _columns,
+              ),
+        itemCount: widget.items.length,
+        itemBuilder: (context, index) {
+          final drama = widget.items[index];
+          final tile = Focus(
+            key: ValueKey('${drama.source}\u0000${drama.id}'),
+            canRequestFocus: false,
+            skipTraversal: true,
+            onKeyEvent: (_, event) =>
+                wrapGridRow(index, _columns.value, widget.items.length, event),
+            child: DramaTile(
+              landscape: land,
+              drama: drama,
+              rank: widget.rankOf?.call(drama),
+              watched: widget.watchedOf?.call(drama) ?? false,
+              subtitle: widget.subtitleOf?.call(drama),
+              autofocus: widget.autofocus && index == 0,
+              showScore: widget.showScore,
+              exploreBlur: widget.exploreBlur,
+              onTap: () => widget.onOpen(drama),
+              onMore: widget.onMore == null
+                  ? null
+                  : () => widget.onMore!(context, drama),
+            ),
+          );
+          // 每格独立重绘层：滚动/按压缩放/封面淡入只重绘本格，
+          // 不牵连整面海报墙重绘。
+          final bounded = RepaintBoundary(child: tile);
+          final played = widget.entered;
+          if (played == null) return bounded;
+          return EnterOnce(
+            key: ValueKey('${drama.source}\u0000${drama.id}'),
+            id: drama.id,
+            played: played,
+            index: index,
+            child: bounded,
+          );
+        },
+      );
+    },
   );
 }
 

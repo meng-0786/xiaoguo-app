@@ -9,11 +9,9 @@ import '../../local_store.dart';
 import '../../models.dart';
 import '../app_scope.dart';
 import '../detail/detail_page.dart';
-import '../widgets/category_tabs.dart';
-import '../widgets/choice_panel.dart';
+import '../discovery/discovery_widgets.dart';
 import '../widgets/drama_grid.dart';
 import '../widgets/follow_button.dart';
-import '../widgets/page_header.dart';
 import '../widgets/pull_refresh.dart';
 import '../widgets/status_view.dart';
 
@@ -109,32 +107,148 @@ class _CategoryDetailPageState extends State<CategoryDetailPage> {
       FormFactor.pad || FormFactor.window => 32.0,
       FormFactor.television => 58.0,
     };
+    final p = HubPalette.of(context);
     return Scaffold(
-      appBar: GlassAppBar(
-        title: Align(alignment: Alignment.centerLeft, child: Text(widget.category.name)),
-      ),
+      backgroundColor: p.dark ? p.bg : const Color(0xFFF7F5F0),
       body: SafeArea(
         top: false,
         bottom: false,
-        child: Column(
-          children: [
-            CategoryTabs<String>(
-              startInset: inset,
-              options: [
-                for (final sort in widget.category.sorts)
-                  ChoiceOption(sort.id, sort.name),
+        child: ListenableBuilder(
+          listenable: _feed,
+          builder: (context, _) => Column(
+            children: [
+              _header(context),
+              Expanded(child: _body(form, inset)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openSortMenu(BuildContext anchor) async {
+    final sorts = widget.category.sorts;
+    if (sorts.isEmpty) return;
+    final p = HubPalette.of(anchor);
+    final picked = await showMenu<String>(
+      context: anchor,
+      color: p.s1,
+      surfaceTintColor: Colors.transparent,
+      elevation: 8,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      position: RelativeRect.fromLTRB(
+        MediaQuery.sizeOf(anchor).width - 12,
+        96,
+        12,
+        0,
+      ),
+      items: [
+        PopupMenuItem<String>(
+          enabled: false,
+          height: 30,
+          child: Text(
+            tr('排序方式'),
+            style: TextStyle(fontSize: 12.5, color: p.mut),
+          ),
+        ),
+        for (final sort in sorts)
+          PopupMenuItem<String>(
+            value: sort.id,
+            height: 42,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    sort.name,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: sort.id == _sortId
+                          ? FontWeight.w700
+                          : FontWeight.w500,
+                      color: p.on,
+                    ),
+                  ),
+                ),
+                if (sort.id == _sortId)
+                  Icon(Icons.check_rounded, size: 18, color: p.accent),
               ],
-              selected: _sortId,
-              onSelected: _selectSort,
             ),
-            Expanded(
-              child: ListenableBuilder(
-                listenable: _feed,
-                builder: (context, _) => _body(form, inset),
+          ),
+      ],
+    );
+    if (picked != null && mounted) _selectSort(picked);
+  }
+
+  Widget _header(BuildContext context) {
+    final p = HubPalette.of(context);
+    final sorts = widget.category.sorts;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 6, 14, 4),
+      child: Row(
+        children: [
+          IconButton(
+            key: const ValueKey('category-detail-back'),
+            tooltip: tr('返回'),
+            onPressed: () => Navigator.of(context).maybePop(),
+            icon: Icon(Icons.arrow_back_ios_new_rounded, size: 20, color: p.on),
+          ),
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: p.pc,
+              borderRadius: BorderRadius.circular(13),
+            ),
+            child: Icon(Icons.video_library_outlined, size: 20, color: p.onPc),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  widget.category.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 21,
+                    height: 1.15,
+                    fontWeight: FontWeight.w800,
+                    color: p.on,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  tr('已加载 {0} 部', [_feed.items.length]),
+                  key: const ValueKey('category-detail-count'),
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w500,
+                    color: p.mut,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (sorts.isNotEmpty)
+            Builder(
+              builder: (anchor) => Material(
+                color: p.s3,
+                shape: const CircleBorder(),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  key: const ValueKey('category-detail-sort'),
+                  customBorder: const CircleBorder(),
+                  onTap: () => _openSortMenu(anchor),
+                  child: SizedBox(
+                    width: 46,
+                    height: 46,
+                    child: Icon(Icons.sort_rounded, size: 22, color: p.on),
+                  ),
+                ),
               ),
             ),
-          ],
-        ),
+        ],
       ),
     );
   }
@@ -175,12 +289,14 @@ class _CategoryDetailPageState extends State<CategoryDetailPage> {
           padding: EdgeInsets.fromLTRB(inset, 12, inset, 0),
           sliver: DramaSliverGrid(
             moduleKey: widget.source.id,
+            // 图四：分类二级页是 2 列横版大卡（跟首页 3 列海报区分开）。
+            columnsOverride: 2,
+            landscapeOverride: true,
             items: feed.items,
             watchedOf: (drama) => widget.store.watched(drama.id) != null,
             showScore: true,
             exploreBlur: true,
-            onOpen: (drama) =>
-                openDramaDetail(context, widget.store, drama),
+            onOpen: (drama) => openDramaDetail(context, widget.store, drama),
             onMore: (tile, drama) => quickFollow(tile, widget.store, drama),
           ),
         ),

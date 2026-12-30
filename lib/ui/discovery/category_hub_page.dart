@@ -6,17 +6,22 @@ import '../../app_language.dart';
 import '../../core_bridge.dart';
 import '../../local_store.dart';
 import '../../models.dart';
+import '../detail/detail_page.dart';
 import '../explore/category_detail_page.dart';
 import '../explore/source_actions.dart';
 import '../shell/app_shell.dart';
+import '../widgets/cover_image.dart';
+import '../widgets/drama_tile.dart';
 import '../widgets/status_view.dart';
 import 'author_directory_page.dart';
 import 'discovery_feed_page.dart';
 import 'discovery_widgets.dart';
 import 'tag_directory_page.dart';
 
-/// 通用「分类」页（2026-12-30 HGhubX 风格）：标题 + 分类数 + 切换站源 +
-/// 标签/作者入口（仅模块声明对应能力时显示）+ 全部分类网格。
+/// 2026-12-31：分类页按 HGhubX「奶白圆润」风格重做：
+/// 顶部标题 + 频道/分类数 + 奶白来源胶囊（无白色横条背景）；
+/// 轮播大图、标签/作者小胶囊；全部分类可收起/展开；往下滑是各频道 2 列预览，
+/// 最后一行「已展示全部频道」。频道点「全部」进作品列表。
 class CategoryHubPage extends StatefulWidget {
   const CategoryHubPage({
     super.key,
@@ -35,16 +40,29 @@ class CategoryHubPage extends StatefulWidget {
 }
 
 class _CategoryHubPageState extends State<CategoryHubPage> {
+  static const _cream = Color(0xFFF7F5F0);
   late SourceSite _source = widget.source;
   List<CatalogCategory>? _categories;
   String _error = '';
   bool _loading = true;
+  bool _allExpanded = true;
+
+  final _heroController = PageController();
+  List<Drama> _hero = const [];
+  int _heroIndex = 0;
 
   @override
   void initState() {
     super.initState();
     _source = _resolveSource(widget.source.id) ?? widget.source;
     unawaited(_load());
+    unawaited(_loadHero());
+  }
+
+  @override
+  void dispose() {
+    _heroController.dispose();
+    super.dispose();
   }
 
   SourceSite? _resolveSource(String id) {
@@ -76,6 +94,20 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
     }
   }
 
+  Future<void> _loadHero() async {
+    final sourceId = _source.id;
+    try {
+      final page = await widget.repository.catalog(sourceId, page: 1);
+      if (!mounted || _source.id != sourceId) return;
+      setState(() {
+        _hero = page.items.take(8).toList();
+        _heroIndex = 0;
+      });
+    } catch (_) {
+      // 轮播只是点缀：拿不到就不显示，不挡分类页。
+    }
+  }
+
   Future<void> _switchSource() async {
     await pickSource(context, widget.store);
     if (!mounted) return;
@@ -84,8 +116,11 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
     setState(() {
       _source = next;
       _categories = null;
+      _hero = const [];
+      _heroIndex = 0;
     });
     await _load();
+    unawaited(_loadHero());
   }
 
   void _openCategory(CatalogCategory category) {
@@ -150,42 +185,123 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
     );
   }
 
+  bool _isChannel(CatalogCategory category) {
+    final id = category.id;
+    if (id.isEmpty || id == 'all') return false;
+    if (id.startsWith('tag:') || id.startsWith('tag-')) return false;
+    if (id.startsWith('local:')) return false;
+    return true;
+  }
+
+  String get _subtitle {
+    final items = _categories;
+    if (items == null) return '';
+    final channels = items.where(_isChannel).length;
+    if (channels > 0) {
+      return tr('{0} 个频道 · {1} 个分类', [channels, items.length]);
+    }
+    return tr('{0} 个分类', [items.length]);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final items = _categories ?? const <CatalogCategory>[];
-    final subtitle = _categories == null ? '' : tr('{0} 个分类', [items.length]);
     final p = HubPalette.of(context);
+    final bg = p.dark ? p.bg : _cream;
     return Scaffold(
-      backgroundColor: p.bg,
+      backgroundColor: bg,
       body: SafeArea(
         bottom: false,
         child: Column(
           children: [
-            HubHeader(
-              title: tr('分类'),
-              subtitle: subtitle,
-              showBack: !widget.embedded,
-              actions: [
-                Padding(
-                  padding: const EdgeInsets.only(right: 4),
-                  child: HubPill(
-                    label: widget.store.sourceLabel(_source.id),
-                    icon: Icons.layers_outlined,
-                    trailing: const Icon(Icons.expand_more_rounded, size: 18),
-                    onTap: _switchSource,
-                    selected: true,
-                  ),
-                ),
-              ],
-            ),
-            Expanded(child: _body(items)),
+            _topBar(context),
+            Expanded(child: _body(context)),
           ],
         ),
       ),
     );
   }
 
-  Widget _body(List<CatalogCategory> items) {
+  Widget _topBar(BuildContext context) {
+    final p = HubPalette.of(context);
+    final label = widget.store.sourceLabel(_source.id);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(widget.embedded ? 18 : 4, 10, 14, 4),
+      child: Row(
+        children: [
+          if (!widget.embedded)
+            IconButton(
+              key: const ValueKey('category-hub-back'),
+              tooltip: tr('返回'),
+              onPressed: () => Navigator.of(context).maybePop(),
+              icon: Icon(
+                Icons.arrow_back_ios_new_rounded,
+                size: 20,
+                color: p.on,
+              ),
+            ),
+          Text(
+            tr('分类'),
+            style: TextStyle(
+              fontSize: 24,
+              height: 1.1,
+              fontWeight: FontWeight.w800,
+              color: p.on,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              _subtitle,
+              key: const ValueKey('category-hub-counts'),
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w500,
+                color: p.mut,
+              ),
+            ),
+          ),
+          const Spacer(),
+          Material(
+            color: p.s1,
+            shape: StadiumBorder(side: BorderSide(color: p.edge)),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              key: const ValueKey('category-hub-source'),
+              onTap: _switchSource,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 7, 8, 7),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.layers_outlined, size: 16, color: p.on),
+                    const SizedBox(width: 6),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 110),
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: p.on,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    Icon(Icons.expand_more_rounded, size: 18, color: p.on),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _body(BuildContext context) {
     final p = HubPalette.of(context);
     if (_loading && _categories == null) {
       return const Center(child: CircularProgressIndicator());
@@ -199,13 +315,22 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
         onAction: () => _load(force: true),
       );
     }
-    final pad = 18 + MediaQuery.paddingOf(context).bottom;
+    final items = _categories ?? const <CatalogCategory>[];
+    final channels = items.where(_isChannel).toList();
+    final pad = 90 + MediaQuery.paddingOf(context).bottom;
     return RefreshIndicator(
-      onRefresh: () => _load(force: true),
+      onRefresh: () async {
+        await _load(force: true);
+        await _loadHero();
+      },
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.fromLTRB(18, 14, 18, 24 + pad),
+        padding: EdgeInsets.fromLTRB(16, 6, 16, pad),
         children: [
+          if (_hero.isNotEmpty) ...[
+            _heroCarousel(context),
+            const SizedBox(height: 16),
+          ],
           if (_source.tags || _source.authors) ...[
             Row(
               children: [
@@ -217,7 +342,7 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
                       onTap: _openTags,
                     ),
                   ),
-                if (_source.tags && _source.authors) const SizedBox(width: 10),
+                if (_source.tags && _source.authors) const SizedBox(width: 8),
                 if (_source.authors)
                   Expanded(
                     child: _HubEntryButton(
@@ -228,10 +353,10 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
                   ),
               ],
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 14),
           ],
-          HubSectionTitle(title: tr('全部分类')),
-          const SizedBox(height: 12),
+          _allCategoriesHeader(context, items.length),
+          const SizedBox(height: 8),
           if (items.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 18),
@@ -240,7 +365,7 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
                 style: TextStyle(fontSize: 13, color: p.mut),
               ),
             )
-          else
+          else if (_allExpanded)
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -252,7 +377,135 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
                   ),
               ],
             ),
+          if (channels.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            for (final channel in channels)
+              _CategoryChannelSection(
+                key: ValueKey('category-channel-${channel.id}'),
+                repository: widget.repository,
+                store: widget.store,
+                source: _source,
+                category: channel,
+                onOpenAll: () => _openCategory(channel),
+              ),
+            Padding(
+              padding: const EdgeInsets.only(top: 24),
+              child: Center(
+                child: Text(
+                  tr('— 已展示全部频道 —'),
+                  style: TextStyle(fontSize: 12.5, color: p.mut),
+                ),
+              ),
+            ),
+          ],
         ],
+      ),
+    );
+  }
+
+  Widget _heroCarousel(BuildContext context) {
+    final p = HubPalette.of(context);
+    final current = _hero[_heroIndex.clamp(0, _hero.length - 1)];
+    final meta = <String>[
+      if (current.category.trim().isNotEmpty) current.category.trim(),
+      if (current.episodes > 0) tr('全 {0} 集', [current.episodes]),
+    ].join(' · ');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          height: 168,
+          child: PageView.builder(
+            key: const ValueKey('category-hub-hero'),
+            controller: _heroController,
+            itemCount: _hero.length,
+            onPageChanged: (index) => setState(() => _heroIndex = index),
+            itemBuilder: (context, index) => Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 2),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(22),
+                child: DramaCover(
+                  drama: _hero[index],
+                  radius: 22,
+                  details: false,
+                  decodeWidth: 640,
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          current.title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 16.5,
+            fontWeight: FontWeight.w800,
+            color: p.on,
+          ),
+        ),
+        if (meta.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Text(meta, style: TextStyle(fontSize: 12.5, color: p.mut)),
+        ],
+        const SizedBox(height: 8),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            for (var i = 0; i < _hero.length; i++)
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                margin: const EdgeInsets.symmetric(horizontal: 3),
+                width: i == _heroIndex ? 16 : 6,
+                height: 6,
+                decoration: BoxDecoration(
+                  color: i == _heroIndex ? p.accent : p.s4,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _allCategoriesHeader(BuildContext context, int count) {
+    final p = HubPalette.of(context);
+    return InkWell(
+      key: const ValueKey('category-all-toggle'),
+      borderRadius: BorderRadius.circular(999),
+      onTap: () => setState(() => _allExpanded = !_allExpanded),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
+          children: [
+            Icon(
+              _allExpanded
+                  ? Icons.arrow_drop_down_rounded
+                  : Icons.arrow_right_rounded,
+              size: 26,
+              color: p.mut,
+            ),
+            Text(
+              tr('全部分类'),
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w800,
+                color: p.on,
+              ),
+            ),
+            const Spacer(),
+            Text(
+              tr('{0} 项', [count]),
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w500,
+                color: p.mut,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -273,29 +526,31 @@ class _HubEntryButton extends StatelessWidget {
     final p = HubPalette.of(context);
     return Material(
       color: p.s1,
-      borderRadius: BorderRadius.circular(22),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(22),
+        side: BorderSide(color: p.edge),
+      ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-          decoration: BoxDecoration(borderRadius: BorderRadius.circular(22)),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           child: Row(
             children: [
               Container(
-                width: 34,
-                height: 34,
+                width: 26,
+                height: 26,
                 decoration: BoxDecoration(
                   color: p.pc,
-                  borderRadius: BorderRadius.circular(11),
+                  borderRadius: BorderRadius.circular(9),
                 ),
-                child: Icon(icon, size: 18, color: p.onPc),
+                child: Icon(icon, size: 15, color: p.onPc),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 8),
               Text(
                 label,
                 style: TextStyle(
-                  fontSize: 14.5,
+                  fontSize: 13.5,
                   fontWeight: FontWeight.w700,
                   color: p.on,
                 ),
@@ -303,6 +558,158 @@ class _HubEntryButton extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// 分类页往下滑时出现的频道预览：2 列卡片，最多先显示 4 个，右上「全部 ›」。
+class _CategoryChannelSection extends StatefulWidget {
+  const _CategoryChannelSection({
+    super.key,
+    required this.repository,
+    required this.store,
+    required this.source,
+    required this.category,
+    required this.onOpenAll,
+  });
+  final AppRepository repository;
+  final LocalStore store;
+  final SourceSite source;
+  final CatalogCategory category;
+  final VoidCallback onOpenAll;
+
+  @override
+  State<_CategoryChannelSection> createState() =>
+      _CategoryChannelSectionState();
+}
+
+class _CategoryChannelSectionState extends State<_CategoryChannelSection> {
+  List<Drama>? _items;
+  String _error = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final page = await widget.repository.catalog(
+        widget.source.id,
+        page: 1,
+        category: widget.category.id,
+      );
+      if (!mounted) return;
+      setState(() {
+        _items = page.items.take(2).toList();
+        _error = '';
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _error = '$error');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = HubPalette.of(context);
+    final items = _items;
+    return Padding(
+      padding: const EdgeInsets.only(top: 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  widget.category.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: p.on,
+                  ),
+                ),
+              ),
+              InkWell(
+                key: ValueKey('category-channel-all-${widget.category.id}'),
+                borderRadius: BorderRadius.circular(999),
+                onTap: widget.onOpenAll,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 4,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        tr('全部'),
+                        style: TextStyle(fontSize: 13, color: p.mut),
+                      ),
+                      Icon(Icons.chevron_right_rounded, size: 18, color: p.mut),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (items == null && _error.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 24),
+              child: Center(
+                child: SizedBox.square(
+                  dimension: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
+            )
+          else if (_error.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Text(
+                tr('这一组暂时没加载出来，点右上「全部」重试'),
+                style: TextStyle(fontSize: 12.5, color: p.mut),
+              ),
+            )
+          else if (items == null || items.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Text(
+                tr('这里还没有内容'),
+                style: TextStyle(fontSize: 12.5, color: p.mut),
+              ),
+            )
+          else
+            LayoutBuilder(
+              builder: (context, constraints) {
+                const gap = 12.0;
+                final width = (constraints.maxWidth - gap) / 2;
+                return Wrap(
+                  spacing: gap,
+                  runSpacing: 18,
+                  children: [
+                    for (final drama in items)
+                      SizedBox(
+                        width: width,
+                        child: DramaTile(
+                          drama: drama,
+                          landscape: true,
+                          watched: widget.store.watched(drama.id) != null,
+                          onTap: () =>
+                              openDramaDetail(context, widget.store, drama),
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
+        ],
       ),
     );
   }

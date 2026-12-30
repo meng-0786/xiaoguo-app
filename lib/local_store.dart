@@ -769,6 +769,57 @@ class LocalStore extends ChangeNotifier {
     });
   }
 
+  /// 站点 Cookie（2026-12-31）：只保存在本机 settings，不进备份导出、不写日志。
+  /// 值格式就是手动粘贴的 `name=value; name2=value2`，上限 16 KB。
+  Map<String, ({String value, int updatedAt})> get siteCookies {
+    final out = <String, ({String value, int updatedAt})>{};
+    for (final entry in _map(_settings['siteCookies']).entries) {
+      final raw = entry.value;
+      if (raw is! Map) continue;
+      final value = raw['value'];
+      if (value is! String || value.trim().isEmpty) continue;
+      final at = raw['updatedAt'];
+      out[entry.key] = (value: value.trim(), updatedAt: at is int ? at : 0);
+    }
+    return out;
+  }
+
+  Future<void> setSiteCookie(String source, String value) {
+    if (!validSourceId(source)) {
+      return Future.error(StateError(tr('站源无效')));
+    }
+    final cookie = value.trim();
+    if (cookie.length > 16 * 1024) {
+      return Future.error(StateError(tr('Cookie 最多 16 KB')));
+    }
+    final epoch = _epoch;
+    return _queue(() async {
+      _requireAdmin();
+      if (epoch != _epoch) throw StateError(tr('当前用户已变更，请重试'));
+      final next = _map(_settings['siteCookies']);
+      if (cookie.isEmpty) {
+        next.remove(source);
+      } else {
+        next[source] = {
+          'value': cookie,
+          'updatedAt': DateTime.now().millisecondsSinceEpoch,
+        };
+      }
+      await _saveSettings({..._settings, 'siteCookies': next});
+    });
+  }
+
+  Future<void> removeSiteCookie(String source) {
+    final epoch = _epoch;
+    return _queue(() async {
+      _requireAdmin();
+      if (epoch != _epoch) throw StateError(tr('当前用户已变更，请重试'));
+      final next = _map(_settings['siteCookies'])..remove(source);
+      if (next.length == _map(_settings['siteCookies']).length) return;
+      await _saveSettings({..._settings, 'siteCookies': next});
+    });
+  }
+
   /// 归档：只从站源管理主列表（以及切换站源列表）里隐藏，不卸载、不动数据。
   Set<String> get archivedSources => {
     for (final id in _list(_settings['archivedSources']))

@@ -19,6 +19,7 @@ class NavigationDock extends StatefulWidget {
     required this.destinations,
     required this.selectedIndex,
     required this.onSelected,
+    this.trailing,
   });
 
   static double _barHeight(BuildContext context) =>
@@ -42,6 +43,9 @@ class NavigationDock extends StatefulWidget {
   final List<NavigationDestination> destinations;
   final int selectedIndex;
   final ValueChanged<int> onSelected;
+
+  /// 底栏右侧的独立圆钮（手机端的大号搜索）。
+  final Widget? trailing;
 
   @override
   State<NavigationDock> createState() => _NavigationDockState();
@@ -310,6 +314,18 @@ class _NavigationDockState extends State<NavigationDock>
     final Listenable? translation = widget.preview
         ? Scrollable.maybeOf(context, axis: Axis.vertical)?.position
         : widget.translation;
+    final trailing = widget.trailing;
+    final trailingWidth = trailing == null ? 0.0 : 52.0;
+    final trailingGap = trailing == null ? 0.0 : 8.0;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final available =
+        screenWidth -
+        (side + padding.left) -
+        (side + padding.right) -
+        trailingGap -
+        trailingWidth;
+    final wanted = count * NavigationDock._floatingItemWidth + 2 * _inset;
+    final dockWidth = wanted > available ? available : wanted;
     return MediaQuery.withClampedTextScaling(
       maxScaleFactor: 1.3,
       child: Padding(
@@ -321,63 +337,77 @@ class _NavigationDockState extends State<NavigationDock>
         ),
         child: Center(
           heightFactor: 1,
-          child: SizedBox(
-            width: count * NavigationDock._floatingItemWidth + 2 * _inset,
-            height: barHeight,
-            // 不再在整条底栏外套 RepaintBoundary：它缓存的图层
-            // 在底栏被平移出裁剪区再回来时不重绘背景采样，
-            // 背景变完全透明；按钮层在 DockGlass 内已有自己的边界。
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final width = constraints.maxWidth;
-                final pitch = (width - 2 * _inset) / count;
-                if (pitch < 12) return const SizedBox.shrink();
-                return Listener(
-                  behavior: HitTestBehavior.opaque,
-                  onPointerDown: (event) => _down(event, pitch),
-                  onPointerMove: (event) => _move(event, pitch),
-                  onPointerUp: (event) => _release(event, pitch),
-                  onPointerCancel: (event) => _release(event, pitch),
-                  child: AnimatedBuilder(
-                    // 所有材质都跟随隐藏/显现动画重建：只液态玻璃
-                    // 跟随的话，磨砂/纯色平移回来背景采样层不恢复，
-                    // 会完全透明到点一下才回来。
-                    animation: translation != null
-                        ? Listenable.merge([_motion, translation])
-                        : _motion,
-                    builder: (context, child) =>
-                        _glass(width, pitch, barHeight, _inset, child!),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(999),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: _inset,
-                          vertical: 3,
-                        ),
-                        child: Row(
-                          children: [
-                            for (final (index, item)
-                                in widget.destinations.indexed)
-                              Expanded(
-                                child: _DockButton(
-                                  key: item.key,
-                                  anchorId: item.key is ValueKey<String>
-                                      ? (item.key! as ValueKey<String>).value
-                                      : null,
-                                  item: item,
-                                  active: _highlighted == index,
-                                  selected: widget.selectedIndex == index,
-                                  onTap: () => widget.onSelected(index),
-                                ),
-                              ),
-                          ],
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                width: dockWidth,
+                height: barHeight,
+                // 不再在整条底栏外套 RepaintBoundary：它缓存的图层
+                // 在底栏被平移出裁剪区再回来时不重绘背景采样，
+                // 背景变完全透明；按钮层在 DockGlass 内已有自己的边界。
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final width = constraints.maxWidth;
+                    final pitch = (width - 2 * _inset) / count;
+                    if (pitch < 12) return const SizedBox.shrink();
+                    return Listener(
+                      behavior: HitTestBehavior.opaque,
+                      onPointerDown: (event) => _down(event, pitch),
+                      onPointerMove: (event) => _move(event, pitch),
+                      onPointerUp: (event) => _release(event, pitch),
+                      onPointerCancel: (event) => _release(event, pitch),
+                      child: AnimatedBuilder(
+                        // 所有材质都跟随隐藏/显现动画重建：只液态玻璃
+                        // 跟随的话，磨砂/纯色平移回来背景采样层不恢复，
+                        // 会完全透明到点一下才回来。
+                        animation: translation != null
+                            ? Listenable.merge([_motion, translation])
+                            : _motion,
+                        builder: (context, child) =>
+                            _glass(width, pitch, barHeight, _inset, child!),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(999),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: _inset,
+                              vertical: 3,
+                            ),
+                            child: Row(
+                              children: [
+                                for (final (index, item)
+                                    in widget.destinations.indexed)
+                                  Expanded(
+                                    child: _DockButton(
+                                      key: item.key,
+                                      anchorId: item.key is ValueKey<String>
+                                          ? (item.key! as ValueKey<String>)
+                                                .value
+                                          : null,
+                                      item: item,
+                                      active: _highlighted == index,
+                                      selected: widget.selectedIndex == index,
+                                      onTap: () => widget.onSelected(index),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                  ),
-                );
-              },
-            ),
+                    );
+                  },
+                ),
+              ),
+              if (trailing != null) ...[
+                SizedBox(width: trailingGap),
+                SizedBox(
+                  width: trailingWidth,
+                  height: trailingWidth,
+                  child: trailing,
+                ),
+              ],
+            ],
           ),
         ),
       ),
@@ -491,16 +521,16 @@ class _DockButtonState extends State<_DockButton> {
                     child: Transform.translate(
                       offset: Offset(0, widget.active ? -2 : 0),
                       child: TweenAnimationBuilder<Color?>(
-                    duration: duration,
-                    tween: ColorTween(end: color),
-                    builder: (context, value, child) => IconTheme(
-                      data: IconThemeData(
-                        color: value,
-                        size: 22,
-                        shadows: halo,
-                      ),
-                      child: child!,
-                    ),
+                        duration: duration,
+                        tween: ColorTween(end: color),
+                        builder: (context, value, child) => IconTheme(
+                          data: IconThemeData(
+                            color: value,
+                            size: 22,
+                            shadows: halo,
+                          ),
+                          child: child!,
+                        ),
                         child: widget.active
                             ? item.selectedIcon ?? item.icon
                             : item.icon,

@@ -7,6 +7,7 @@ import '../../app_language.dart';
 import '../../content_translation.dart';
 import '../../drama_details.dart';
 import '../../drama_feed.dart';
+import '../../dock_preferences.dart';
 import '../../explore_feed.dart';
 import '../../local_store.dart';
 import '../../models.dart';
@@ -280,7 +281,9 @@ class ExplorePageState extends State<ExplorePage> {
           sourceId: source.id,
           categories: desktop ? tabs : null,
           // 图五 X 的方式：手机端搜索圆钮放到底栏最右边，顶部不再重复放放大镜。
-          showSearch: form != FormFactor.phone,
+          showSearch:
+              form != FormFactor.phone ||
+              widget.store.dockPreferences.style == DockStyle.classic,
           searchController: _search,
           recentSearches: widget.store.recentSearches,
           onForgetSearch: (query) =>
