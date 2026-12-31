@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -15,7 +17,10 @@ String? decodedQrText(Iterable<Barcode> barcodes) {
 
 /// 让用户二选一：相机扫码或从相册选一张二维码图片。返回 null 表示取消，
 /// 不修改原有输入。图片和解码文本只在本机内存中流转，不上传也不写日志。
-Future<String?> scanSourceQrText(BuildContext context) async {
+Future<String?> scanSourceQrText(
+  BuildContext context, {
+  Future<List<String>> Function()? tvDeviceSearch,
+}) async {
   final choice = await showModalBottomSheet<_QrSource>(
     context: context,
     showDragHandle: true,
@@ -44,9 +49,12 @@ Future<String?> scanSourceQrText(BuildContext context) async {
   );
   if (choice == null || !context.mounted) return null;
   if (choice == _QrSource.camera) {
-    return Navigator.of(
-      context,
-    ).push<String>(MaterialPageRoute(builder: (_) => const _QrCameraPage()));
+    // rootNavigator: 扫码页要盖住 AppShell 的底部导航（X 的扫码页没有底栏）。
+    return Navigator.of(context, rootNavigator: true).push<String>(
+      MaterialPageRoute(
+        builder: (_) => _QrCameraPage(tvDeviceSearch: tvDeviceSearch),
+      ),
+    );
   }
   return _scanQrFromGallery(context);
 }
@@ -97,7 +105,8 @@ void _showNoResult(BuildContext context, String message) {
 }
 
 class _QrCameraPage extends StatefulWidget {
-  const _QrCameraPage();
+  const _QrCameraPage({this.tvDeviceSearch});
+  final Future<List<String>> Function()? tvDeviceSearch;
 
   @override
   State<_QrCameraPage> createState() => _QrCameraPageState();
@@ -110,6 +119,41 @@ class _QrCameraPageState extends State<_QrCameraPage> {
   );
   bool _returned = false;
   bool _torching = false;
+  bool _searchingTv = false;
+  String _tvStatus = '';
+
+  bool get _tvMode => widget.tvDeviceSearch != null;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_tvMode) unawaited(_refreshTv());
+  }
+
+  Future<void> _refreshTv() async {
+    final search = widget.tvDeviceSearch;
+    if (search == null || _searchingTv) return;
+    setState(() {
+      _searchingTv = true;
+      _tvStatus = tr('正在搜索同 Wi-Fi 电视…');
+    });
+    try {
+      final names = await search();
+      if (!mounted) return;
+      setState(() {
+        _searchingTv = false;
+        _tvStatus = names.isEmpty
+            ? tr('暂未发现可配对电视，请对准电视二维码')
+            : tr('已发现 {0} 台：{1}', [names.length, names.join('、')]);
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _searchingTv = false;
+        _tvStatus = tr('搜索失败，请确认和电视在同一个 Wi-Fi');
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -325,7 +369,7 @@ class _QrCameraPageState extends State<_QrCameraPage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          tr('扫描二维码'),
+                          _tvMode ? tr('同局域网电视') : tr('扫描二维码'),
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 13,
@@ -334,7 +378,7 @@ class _QrCameraPageState extends State<_QrCameraPage> {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          tr('将二维码放入框内，识别后会自动登录'),
+                          _tvMode ? _tvStatus : tr('将二维码放入框内，识别后会自动登录'),
                           style: TextStyle(
                             color: Colors.white.withValues(alpha: 0.86),
                             fontSize: 12,
@@ -344,16 +388,35 @@ class _QrCameraPageState extends State<_QrCameraPage> {
                       ],
                     ),
                   ),
-                  IconButton(
-                    tooltip: tr('相机补光'),
-                    onPressed: _toggleTorch,
-                    icon: Icon(
-                      _torching
-                          ? Icons.flashlight_on_rounded
-                          : Icons.flashlight_off_rounded,
-                      color: Colors.white,
+                  if (_tvMode)
+                    IconButton(
+                      key: const ValueKey('qr-tv-refresh'),
+                      tooltip: tr('刷新搜索'),
+                      onPressed: _searchingTv ? null : _refreshTv,
+                      icon: _searchingTv
+                          ? const SizedBox.square(
+                              dimension: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Icon(
+                              Icons.refresh_rounded,
+                              color: Colors.white,
+                            ),
+                    )
+                  else
+                    IconButton(
+                      tooltip: tr('相机补光'),
+                      onPressed: _toggleTorch,
+                      icon: Icon(
+                        _torching
+                            ? Icons.flashlight_on_rounded
+                            : Icons.flashlight_off_rounded,
+                        color: Colors.white,
+                      ),
                     ),
-                  ),
                 ],
               ),
             ),

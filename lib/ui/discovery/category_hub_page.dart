@@ -454,7 +454,7 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
               color: p.on,
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 6),
           Padding(
             padding: const EdgeInsets.only(top: 4),
             child: Text(
@@ -509,37 +509,37 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
                         borderRadius: BorderRadius.circular(999),
                         onTap: _switchSource,
                         child: Container(
-                          constraints: const BoxConstraints(minHeight: 36),
+                          constraints: const BoxConstraints(minHeight: 32),
                           alignment: Alignment.center,
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 6,
+                            horizontal: 10,
+                            vertical: 5,
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Icon(
                                 Icons.layers_outlined,
-                                size: 18,
+                                size: 16,
                                 color: p.on,
                               ),
-                              const SizedBox(width: 8),
+                              const SizedBox(width: 6),
                               Flexible(
                                 child: Text(
                                   label,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    fontSize: 13,
+                                    fontSize: 12.5,
                                     fontWeight: FontWeight.w600,
                                     color: p.on,
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: 4),
+                              const SizedBox(width: 2),
                               Icon(
                                 Icons.expand_more_rounded,
-                                size: 13,
+                                size: 12,
                                 color: p.on,
                               ),
                             ],

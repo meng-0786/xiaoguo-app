@@ -94,7 +94,13 @@ class MinePage extends StatelessWidget {
   void _openSettings(BuildContext context) => openSettings(context, store);
 
   Future<void> _scanTvQr(BuildContext context) async {
-    final text = await scanSourceQrText(context);
+    final repo = AppScope.of(context).repository;
+    final text = await scanSourceQrText(
+      context,
+      tvDeviceSearch: () async => [
+        for (final device in await repo.castDevices()) device.name,
+      ],
+    );
     if (text == null || !context.mounted) return;
     await showDialog<void>(
       context: context,
@@ -157,30 +163,30 @@ class MinePage extends StatelessWidget {
                   borderRadius: BorderRadius.circular(999),
                   onTap: () => pickSource(context, store),
                   child: Container(
-                    constraints: const BoxConstraints(minHeight: 36),
+                    constraints: const BoxConstraints(minHeight: 32),
                     alignment: Alignment.center,
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
+                      horizontal: 10,
+                      vertical: 5,
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.layers_outlined, size: 18, color: p.on),
-                        const SizedBox(width: 8),
+                        Icon(Icons.layers_outlined, size: 16, color: p.on),
+                        const SizedBox(width: 6),
                         Flexible(
                           child: Text(
                             label,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 13,
+                              fontSize: 12.5,
                               fontWeight: FontWeight.w600,
                               color: p.on,
                             ),
                           ),
                         ),
-                        const SizedBox(width: 4),
+                        const SizedBox(width: 2),
                         Icon(Icons.expand_more_rounded, size: 13, color: p.on),
                       ],
                     ),
