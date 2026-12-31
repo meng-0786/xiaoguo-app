@@ -140,8 +140,10 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
     }
   }
 
-  bool get _serialPreviews =>
-      const {'huangdou', 'haijiao', 'huangguo'}.contains(_source.id);
+  // 501 真机错误里其它源出现大量 `context canceled`（同一源多个预览同时发请求
+  // 被取消）；没法拿到 HGhubX 的 networkMode，所以可见板块统一串行加载。
+  // 现在只加载进入视口的板块，串行不会把全部分类页拖慢。
+  bool get _serialPreviews => true;
 
   /// HGhubX 的 browser 源预览串行：可见板块先入队，一次只跑一组。
   void _onChannelVisible(CatalogCategory channel) {
