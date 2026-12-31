@@ -146,6 +146,7 @@ class _AppBootstrapState extends State<AppBootstrap>
   LocalStore? _limitsStore;
   int? _sentCacheLimitMb;
   int? _sentLogLimitMb;
+  bool? _sentStrictSecurity;
 
   @override
   void initState() {
@@ -166,13 +167,23 @@ class _AppBootstrapState extends State<AppBootstrap>
   void _applyStorageLimits(LocalStore local, {bool force = false}) {
     final cache = local.cacheLimitMb;
     final log = local.logLimitMb;
-    if (!force && cache == _sentCacheLimitMb && log == _sentLogLimitMb) return;
+    final strict = local.strictSecurityMode;
+    if (!force &&
+        cache == _sentCacheLimitMb &&
+        log == _sentLogLimitMb &&
+        strict == _sentStrictSecurity) {
+      return;
+    }
     _sentCacheLimitMb = cache;
     _sentLogLimitMb = log;
+    _sentStrictSecurity = strict;
     unawaited(
       repository
           .setStorageLimits(cacheLimitMb: cache, logLimitMb: log)
           .catchError((Object _) {}),
+    );
+    unawaited(
+      repository.setStrictSecurity(strict).catchError((Object _) {}),
     );
   }
 

@@ -95,7 +95,10 @@ type proxyRoute struct {
 type proxySourceKey struct{}
 
 func withProxySource(ctx context.Context, source string) context.Context {
-	return context.WithValue(ctx, proxySourceKey{}, source)
+	ctx = context.WithValue(ctx, proxySourceKey{}, source)
+	// 严格安全模式：所有带站源的请求（模块 fetch/文本/播放列表、封面、
+	// 线路解析、预加载、流代理、下载、弹幕）统一走公网地址守卫。
+	return strictSecurityContext(ctx)
 }
 
 func proxyGroup(source string) string {

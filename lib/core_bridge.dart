@@ -325,6 +325,7 @@ abstract class AppRepository {
     int cacheLimitMb = 0,
     int logLimitMb = 0,
   }) async {}
+  Future<void> setStrictSecurity(bool enabled) async {}
   Future<void> clearCache() async => throw AppFailure(tr('当前环境不支持清理缓存'));
   Future<void> clearSourceCache(String source) async {}
   Future<List<String>> deleteAllData() async =>
@@ -820,6 +821,11 @@ class NativeRepository extends AppRepository {
       'cacheLimitMb': cacheLimitMb < 0 ? 0 : cacheLimitMb,
       'logLimitMb': logLimitMb < 0 ? 0 : logLimitMb,
     });
+  }
+
+  @override
+  Future<void> setStrictSecurity(bool enabled) async {
+    await _call({'action': 'setStrictSecurity', 'strictSecurity': enabled});
   }
 
   @override

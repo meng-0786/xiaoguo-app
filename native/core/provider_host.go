@@ -64,6 +64,12 @@ func (d *Downloader) ResolveRedirect(ctx context.Context, raw string) (string, e
 	if !IsProviderHTTPMediaURL(raw) {
 		return "", errors.New("请求地址无效")
 	}
+	if strictSecurityEnabled() {
+		if err := strictSecurityCheckURL(raw); err != nil {
+			return "", err
+		}
+		ctx = withPublicNetworkOnly(ctx)
+	}
 	client := *d.directClient()
 	client.Timeout = 8 * time.Second
 	client.Jar = nil
@@ -100,6 +106,15 @@ func (d *Downloader) ResolveRedirect(ctx context.Context, raw string) (string, e
 				return "", errors.New("重定向目标地址无效")
 			}
 			target := next.String()
+			if strictSecurityEnabled() {
+				if err := strictSecurityCheckURL(target); err != nil {
+					return "", err
+				}
+				if strings.EqualFold(request.URL.Scheme, "https") &&
+					strings.EqualFold(next.Scheme, "http") {
+					return "", errors.New("严格安全模式禁止 HTTPS 降级到 HTTP")
+				}
+			}
 			if !strings.EqualFold(next.Host, request.URL.Host) {
 				return target, nil
 			}
@@ -185,6 +200,12 @@ func (d *Downloader) Fetch(ctx context.Context, input HTTPRequest) (HTTPResponse
 			return HTTPResponse{}, errors.New("站源请求名额已失效")
 		}
 		defer release()
+	}
+	if strictSecurityEnabled() {
+		if err := strictSecurityCheckURL(input.URL); err != nil {
+			return HTTPResponse{}, err
+		}
+		ctx = withPublicNetworkOnly(ctx)
 	}
 	limit, timeout := input.Limit, input.Timeout
 	if limit <= 0 {
@@ -368,6 +389,9 @@ func (d *Downloader) directClient() *http.Client {
 		CheckRedirect: func(request *http.Request, via []*http.Request) error {
 			if len(via) >= 10 {
 				return errors.New("站源接口重定向次数过多")
+			}
+			if err := strictRedirectCheck(request, via); err != nil {
+				return err
 			}
 			return nil
 		},

@@ -656,6 +656,9 @@ func (p *jsProvider) allowedAddress(raw string) (bool, error) {
 	if err != nil || address.Scheme != "https" && address.Scheme != "http" || address.Hostname() == "" {
 		return false, errors.New("请求地址无效")
 	}
+	if err := strictSecurityCheckURL(raw); err != nil {
+		return false, err
+	}
 	if allowed, dynamic := p.module.allowsURL(address); allowed {
 		return dynamic, nil
 	}
@@ -734,6 +737,19 @@ func (p *jsProvider) redirectValidator() func(*http.Request, []*http.Request) er
 		if next == nil || next.URL == nil {
 			return errors.New("重定向目标地址无效")
 		}
+		if strictSecurityEnabled() {
+			if err := strictSecurityCheckURL(next.URL.String()); err != nil {
+				return err
+			}
+			if len(via) > 0 {
+				previous := via[len(via)-1].URL
+				if previous != nil && strings.EqualFold(previous.Scheme, "https") &&
+					strings.EqualFold(next.URL.Scheme, "http") {
+					return errors.New("严格安全模式禁止 HTTPS 降级到 HTTP")
+				}
+			}
+			*next = *next.WithContext(withPublicNetworkOnly(next.Context()))
+		}
 		startURL := ""
 		if len(via) > 0 && via[0].URL != nil {
 			startURL = via[0].URL.String()
@@ -770,6 +786,10 @@ func (p *jsProvider) redirectValidator() func(*http.Request, []*http.Request) er
 }
 
 func (p *jsProvider) fetchPlaylist(ctx context.Context, request jsPlaylistRequest) (jsPlaylist, error) {
+	if err := strictSecurityCheckURL(request.URL); err != nil {
+		return jsPlaylist{}, err
+	}
+	ctx = strictSecurityContext(ctx)
 	media := jsMedia{Credentials: request.Credentials}.providerMedia()
 	playlist, address, err := p.host.FetchPlaylist(ctx, request.URL, request.Referer, media.Credentials)
 	return jsPlaylist{Playlist: playlist, URL: address, DurationMS: M3u8Duration(playlist).Milliseconds()}, err

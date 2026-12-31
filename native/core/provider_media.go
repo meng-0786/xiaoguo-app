@@ -143,6 +143,7 @@ func retryOnTokenError[T any](ctx context.Context, call func() (T, error)) (T, e
 }
 
 func (d *Downloader) resolveProviderMedia(ctx context.Context, task Task) (ProviderMedia, error) {
+	ctx = strictSecurityContext(ctx)
 	chapter := task.Chapter
 	chapter.Source = canonicalProviderSource(chapter.Source)
 	if chapter.Source == "" {

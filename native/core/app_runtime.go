@@ -117,6 +117,7 @@ type nativeInput struct {
 	Clear           bool                    `json:"clear"`
 	CacheLimitMB    int                     `json:"cacheLimitMb"`
 	LogLimitMB      int                     `json:"logLimitMb"`
+	StrictSecurity  bool                    `json:"strictSecurity"`
 }
 
 type nativeCatalogResult struct {
@@ -361,6 +362,9 @@ func newNativeEngine(directory, cache, downloads string) (*nativeEngine, error) 
 			if len(via) >= 10 {
 				return errors.New("站源重定向次数过多")
 			}
+			if err := strictRedirectCheck(request, via); err != nil {
+				return err
+			}
 			if len(via) > 0 && !strings.EqualFold(request.URL.Host, via[0].URL.Host) {
 				request.Header.Del("X-Preview-Token")
 			}
@@ -509,6 +513,9 @@ func nativeDispatch(input nativeInput) (any, error) {
 		return engine.saveResourceSettings(input.Settings)
 	case "setStorageLimits":
 		engine.setStorageLimits(input.CacheLimitMB, input.LogLimitMB)
+		return true, nil
+	case "setStrictSecurity":
+		setStrictSecurityMode(input.StrictSecurity)
 		return true, nil
 	case "controlDownloadBatch":
 		return engine.downloads.controlBatch(ctx, input.JobIDs, input.Command)
@@ -883,6 +890,8 @@ func (engine *nativeEngine) nativeDetail(ctx context.Context, drama LibraryDrama
 }
 
 func (engine *nativeEngine) nativeResolve(ctx context.Context, input nativeInput) (nativePlan, error) {
+	// 严格安全模式：解析在线播放地址/后续媒体请求同样走公网地址守卫。
+	ctx = strictSecurityContext(ctx)
 	if _, _, valid := SplitProviderDramaID(input.Drama.ID); !valid {
 		return nativePlan{}, errors.New("剧集信息无效")
 	}
