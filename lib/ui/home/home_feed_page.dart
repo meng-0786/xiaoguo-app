@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../app_language.dart';
 import '../../core_bridge.dart';
@@ -9,6 +8,7 @@ import '../../local_store.dart';
 import '../../models.dart';
 import '../../picture_in_picture.dart';
 import '../app_scope.dart';
+import '../detail/detail_page.dart';
 import '../player/playback_handle.dart';
 import '../player/player_video.dart';
 import '../player/cast_page.dart';
@@ -16,27 +16,6 @@ import '../shell/app_shell.dart';
 import 'playback_settings_panel.dart';
 
 final _feedDetailFutures = <String, Future<DramaDetail>>{};
-int _immersiveFeedPages = 0;
-
-void _enterFeedImmersive() {
-  if (_immersiveFeedPages++ == 0) {
-    unawaited(
-      SystemChrome.setEnabledSystemUIMode(
-        SystemUiMode.immersiveSticky,
-      ).catchError((Object _) {}),
-    );
-  }
-}
-
-void _exitFeedImmersive() {
-  if (--_immersiveFeedPages > 0) return;
-  _immersiveFeedPages = 0;
-  unawaited(
-    SystemChrome.setEnabledSystemUIMode(
-      SystemUiMode.edgeToEdge,
-    ).catchError((Object _) {}),
-  );
-}
 
 Future<DramaDetail> _feedDetail(AppRepository repository, Drama drama) {
   final key = '${drama.source}:${drama.id}';
@@ -124,7 +103,6 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
     _source = widget.store.source;
     _homeVisible = homeFeedTabActive.value;
     homeFeedTabActive.addListener(_onHomeVisibility);
-    if (!widget.showTopBar) _enterFeedImmersive();
     if (widget.initialItems != null) {
       final original = widget.initialItems!;
       if (original.isEmpty) {
@@ -183,7 +161,6 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
     widget.store.removeListener(_onStore);
     homeFeedTabActive.removeListener(_onHomeVisibility);
     _page.dispose();
-    if (!widget.showTopBar) _exitFeedImmersive();
     super.dispose();
   }
 
@@ -488,6 +465,8 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
   bool _locked = false;
   String _continuousAdvancedKey = '';
   double? _seekPreview;
+  double _horizontalSeekStart = 0;
+  double _horizontalSeekDx = 0;
   String _error = '';
 
   @override
@@ -528,6 +507,8 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
     _handle = null;
     if (handle == null) return;
     handle.session.removeListener(_changed);
+    // dispose 是异步收尾（等 resolve/operations）；先立刻静音暂停，避免返回后还响。
+    handle.session.pause();
     handle.dispose();
   }
 
@@ -878,335 +859,390 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
         : (session.currentPosition / duration).clamp(0.0, 1.0);
     final shownProgress = _seekPreview ?? progress;
     final favourite = widget.store.isFavorite(drama.id);
-    // MediaQuery 的 bottom 已经包含底栏高度；之前再加 84 是把留白算了两遍。
-    final bottom = MediaQuery.paddingOf(context).bottom - 4;
-    return Column(
-      children: [
-        Expanded(
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: session.togglePlayback,
-            onVerticalDragEnd: (details) {
-              final velocity = details.primaryVelocity ?? 0;
-              if (velocity.abs() < 220) return;
-              if (velocity < 0) {
-                // 手指往上：先看划切集（默认开）。
-                if (_settings.swipeEpisode &&
-                    session.index + 1 < episodes.length) {
-                  unawaited(session.play(session.index + 1));
+    // 底部给系统手势/导航条留出空间：之前 immersive 时 padding 为 0，控件被裁掉。
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final bottom = bottomInset < 18 ? 22.0 : bottomInset + 6;
+    return PopScope(
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) _handle?.session.pause();
+      },
+      child: Column(
+        children: [
+          Expanded(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: session.togglePlayback,
+              onHorizontalDragStart: (details) {
+                if (session.loading || session.error != null) return;
+                _horizontalSeekStart = session.currentPosition;
+                _horizontalSeekDx = 0;
+              },
+              onHorizontalDragUpdate: (details) {
+                if (session.loading || session.error != null) return;
+                final total =
+                    session.player.state.duration.inMilliseconds / 1000;
+                if (total <= 0) return;
+                _horizontalSeekDx += details.primaryDelta ?? 0;
+                final width = MediaQuery.sizeOf(context).width;
+                final target =
+                    (_horizontalSeekStart + _horizontalSeekDx / width * total)
+                        .clamp(0.0, total);
+                setState(() => _seekPreview = (target / total).clamp(0.0, 1.0));
+              },
+              onHorizontalDragEnd: (_) {
+                final preview = _seekPreview;
+                if (preview == null) return;
+                final total =
+                    session.player.state.duration.inMilliseconds / 1000;
+                setState(() => _seekPreview = null);
+                if (total <= 0) return;
+                unawaited(
+                  session.seekTo(
+                    Duration(milliseconds: (preview * total * 1000).round()),
+                  ),
+                );
+              },
+              onHorizontalDragCancel: () {
+                if (_seekPreview != null) setState(() => _seekPreview = null);
+              },
+              onVerticalDragEnd: (details) {
+                final velocity = details.primaryVelocity ?? 0;
+                if (velocity.abs() < 220) return;
+                if (velocity < 0) {
+                  // 手指往上：先看划切集（默认开）。
+                  if (_settings.swipeEpisode &&
+                      session.index + 1 < episodes.length) {
+                    unawaited(session.play(session.index + 1));
+                  } else {
+                    widget.onNextVideo();
+                  }
                 } else {
-                  widget.onNextVideo();
+                  if (_settings.swipeEpisode && session.index > 0) {
+                    unawaited(session.play(session.index - 1));
+                  } else {
+                    widget.onPreviousVideo();
+                  }
                 }
-              } else {
-                if (_settings.swipeEpisode && session.index > 0) {
-                  unawaited(session.play(session.index - 1));
-                } else {
-                  widget.onPreviousVideo();
-                }
-              }
-            },
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                Positioned.fill(
-                  child: PlayerVideo(handle: handle, player: session.player),
-                ),
-                if (session.paused && !session.loading && session.error == null)
-                  const Center(
-                    child: Icon(
-                      Icons.play_arrow_rounded,
-                      size: 76,
-                      color: Colors.white70,
+              },
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Positioned.fill(
+                    child: PlayerVideo(handle: handle, player: session.player),
+                  ),
+                  if (session.paused &&
+                      !session.loading &&
+                      session.error == null)
+                    const Center(
+                      child: Icon(
+                        Icons.play_arrow_rounded,
+                        size: 76,
+                        color: Colors.white70,
+                      ),
+                    ),
+                  Positioned(
+                    right: 14,
+                    top: MediaQuery.paddingOf(context).top + 10,
+                    child: _FeedTag(text: _settings.quality),
+                  ),
+                  Positioned(
+                    right: 8,
+                    bottom: bottom + 82,
+                    child: Column(
+                      children: [
+                        _FeedAction(
+                          key: const ValueKey('feed-favorite'),
+                          icon: favourite
+                              ? Icons.bookmark_rounded
+                              : Icons.bookmark_border_rounded,
+                          label: favourite ? tr('已收藏') : tr('收藏'),
+                          active: favourite,
+                          onTap: () async {
+                            await widget.store.toggleFavorite(drama);
+                            if (mounted) setState(() {});
+                          },
+                        ),
+                        const SizedBox(height: 16),
+                        _FeedAction(
+                          key: const ValueKey('feed-more'),
+                          icon: Icons.more_horiz_rounded,
+                          label: tr('更多'),
+                          onTap: () => unawaited(_openSettings()),
+                        ),
+                      ],
                     ),
                   ),
-                Positioned(
-                  right: 14,
-                  top: MediaQuery.paddingOf(context).top + 10,
-                  child: _FeedTag(text: _settings.quality),
-                ),
-                Positioned(
-                  right: 8,
-                  bottom: bottom + 82,
-                  child: Column(
-                    children: [
-                      _FeedAction(
-                        key: const ValueKey('feed-favorite'),
-                        icon: favourite
-                            ? Icons.bookmark_rounded
-                            : Icons.bookmark_border_rounded,
-                        label: favourite ? tr('已收藏') : tr('收藏'),
-                        active: favourite,
-                        onTap: () async {
-                          await widget.store.toggleFavorite(drama);
-                          if (mounted) setState(() {});
-                        },
-                      ),
-                      const SizedBox(height: 16),
-                      _FeedAction(
-                        key: const ValueKey('feed-more'),
-                        icon: Icons.more_horiz_rounded,
-                        label: tr('更多'),
-                        onTap: () => unawaited(_openSettings()),
-                      ),
-                    ],
-                  ),
-                ),
-                Positioned(
-                  left: 16,
-                  right: 82,
-                  bottom: bottom + 70,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        drama.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 18,
-                          height: 1.3,
-                          fontWeight: FontWeight.w800,
-                          shadows: [
-                            Shadow(color: Colors.black54, blurRadius: 6),
-                          ],
-                        ),
-                      ),
-                      if (drama.tags.isNotEmpty) ...[
-                        const SizedBox(height: 5),
+                  Positioned(
+                    left: 16,
+                    right: 82,
+                    bottom: bottom + 70,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
                         Text(
-                          drama.tags.take(4).map((tag) => '#$tag').join('  '),
-                          maxLines: 1,
+                          drama.title,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            color: Colors.white70,
-                            fontSize: 12.5,
+                            color: Colors.white,
+                            fontSize: 18,
+                            height: 1.3,
+                            fontWeight: FontWeight.w800,
                             shadows: [
-                              Shadow(color: Colors.black54, blurRadius: 5),
+                              Shadow(color: Colors.black54, blurRadius: 6),
                             ],
                           ),
                         ),
+                        if (drama.tags.isNotEmpty) ...[
+                          const SizedBox(height: 5),
+                          Text(
+                            drama.tags.take(4).map((tag) => '#$tag').join('  '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 12.5,
+                              shadows: [
+                                Shadow(color: Colors.black54, blurRadius: 5),
+                              ],
+                            ),
+                          ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
-                ),
-                Positioned(
-                  left: 16,
-                  right: 16,
-                  bottom: bottom,
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Material(
-                          color: Colors.white.withValues(alpha: 0.12),
-                          shape: const StadiumBorder(),
-                          clipBehavior: Clip.antiAlias,
-                          child: InkWell(
-                            key: ValueKey('feed-episodes-${drama.id}'),
-                            onTap: _openEpisodes,
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 10,
-                              ),
-                              child: Row(
-                                children: [
-                                  const Icon(
-                                    Icons.format_list_numbered_rounded,
-                                    size: 19,
-                                    color: Colors.white,
-                                  ),
-                                  const SizedBox(width: 7),
-                                  Expanded(
-                                    child: Text(
-                                      tr('选集 · 第 {0} 集/共 {1} 集', [
-                                        episodes[session.index].number,
-                                        episodes.length,
-                                      ]),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w600,
+                  Positioned(
+                    left: 16,
+                    right: 16,
+                    bottom: bottom,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Material(
+                            color: Colors.white.withValues(alpha: 0.12),
+                            shape: const StadiumBorder(),
+                            clipBehavior: Clip.antiAlias,
+                            child: InkWell(
+                              key: ValueKey('feed-episodes-${drama.id}'),
+                              onTap: _openEpisodes,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 10,
+                                ),
+                                child: Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.format_list_numbered_rounded,
+                                      size: 19,
+                                      color: Colors.white,
+                                    ),
+                                    const SizedBox(width: 7),
+                                    Expanded(
+                                      child: Text(
+                                        tr('选集 · 第 {0} 集/共 {1} 集', [
+                                          episodes[session.index].number,
+                                          episodes.length,
+                                        ]),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w600,
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                  const Icon(
-                                    Icons.expand_less_rounded,
-                                    size: 19,
-                                    color: Colors.white70,
-                                  ),
-                                ],
+                                    const Icon(
+                                      Icons.expand_less_rounded,
+                                      size: 19,
+                                      color: Colors.white70,
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      _FeedControlButton(
-                        key: const ValueKey('feed-mute-control'),
-                        icon: _settings.muted
-                            ? Icons.volume_off_rounded
-                            : Icons.volume_up_rounded,
-                        active: _settings.muted,
-                        onTap: _toggleMute,
-                      ),
-                      const SizedBox(width: 8),
-                      _FeedControlButton(
-                        key: const ValueKey('feed-swipe-control'),
-                        icon: Icons.swap_vert_rounded,
-                        active: _settings.swipeEpisode,
-                        onTap: _toggleSwipeEpisode,
-                      ),
-                      const SizedBox(width: 8),
-                      _FeedControlButton(
-                        key: const ValueKey('feed-fullscreen-control'),
-                        icon: Icons.fullscreen_rounded,
-                        active: false,
-                        onTap: () => unawaited(_openFullscreen()),
-                      ),
-                    ],
+                        const SizedBox(width: 8),
+                        _FeedControlButton(
+                          key: const ValueKey('feed-mute-control'),
+                          icon: _settings.muted
+                              ? Icons.volume_off_rounded
+                              : Icons.volume_up_rounded,
+                          active: _settings.muted,
+                          onTap: _toggleMute,
+                        ),
+                        const SizedBox(width: 8),
+                        _FeedControlButton(
+                          key: const ValueKey('feed-swipe-control'),
+                          icon: Icons.swap_vert_rounded,
+                          active: _settings.swipeEpisode,
+                          onTap: _toggleSwipeEpisode,
+                        ),
+                        const SizedBox(width: 8),
+                        _FeedControlButton(
+                          key: const ValueKey('feed-fullscreen-control'),
+                          icon: Icons.fullscreen_rounded,
+                          active: false,
+                          onTap: () => unawaited(_openFullscreen()),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                Positioned(
-                  left: 4,
-                  right: 4,
-                  bottom: bottom + 36,
-                  child: SizedBox(
-                    height: 32,
-                    child: SliderTheme(
-                      data: SliderTheme.of(context).copyWith(
-                        trackHeight: 2,
-                        activeTrackColor: const Color(0xFFC9332B),
-                        inactiveTrackColor: Colors.white24,
-                        thumbColor: Colors.white,
-                        overlayColor: Colors.white12,
-                        thumbShape: const RoundSliderThumbShape(
-                          enabledThumbRadius: 5,
+                  Positioned(
+                    left: 4,
+                    right: 4,
+                    bottom: bottom + 36,
+                    child: SizedBox(
+                      height: 32,
+                      child: SliderTheme(
+                        data: SliderTheme.of(context).copyWith(
+                          trackHeight: 2,
+                          activeTrackColor: const Color(0xFFC9332B),
+                          inactiveTrackColor: Colors.white24,
+                          thumbColor: Colors.white,
+                          overlayColor: Colors.white12,
+                          thumbShape: const RoundSliderThumbShape(
+                            enabledThumbRadius: 5,
+                          ),
+                          overlayShape: const RoundSliderOverlayShape(
+                            overlayRadius: 14,
+                          ),
                         ),
-                        overlayShape: const RoundSliderOverlayShape(
-                          overlayRadius: 14,
-                        ),
-                      ),
-                      child: Slider(
-                        key: ValueKey('feed-progress-slider'),
-                        value: shownProgress.clamp(0.0, 1.0),
-                        onChanged: duration <= 0
-                            ? null
-                            : (value) => setState(() => _seekPreview = value),
-                        onChangeEnd: duration <= 0
-                            ? null
-                            : (value) {
-                                unawaited(
-                                  session.seekTo(
-                                    Duration(
-                                      milliseconds: (value * duration * 1000)
-                                          .round(),
+                        child: Slider(
+                          key: ValueKey('feed-progress-slider'),
+                          value: shownProgress.clamp(0.0, 1.0),
+                          onChanged: duration <= 0
+                              ? null
+                              : (value) => setState(() => _seekPreview = value),
+                          onChangeEnd: duration <= 0
+                              ? null
+                              : (value) {
+                                  unawaited(
+                                    session.seekTo(
+                                      Duration(
+                                        milliseconds: (value * duration * 1000)
+                                            .round(),
+                                      ),
                                     ),
-                                  ),
-                                );
-                                setState(() => _seekPreview = null);
-                              },
+                                  );
+                                  setState(() => _seekPreview = null);
+                                },
+                        ),
                       ),
                     ),
                   ),
-                ),
-                if (session.loading || session.error != null)
-                  Positioned.fill(
-                    child: ColoredBox(
-                      color: Colors.black54,
-                      child: Center(
-                        child: session.error != null
-                            ? Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 28,
-                                ),
-                                child: Column(
+                  if (session.loading || session.error != null)
+                    Positioned.fill(
+                      child: ColoredBox(
+                        color: Colors.black54,
+                        child: Center(
+                          child: session.error != null
+                              ? Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 28,
+                                  ),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        tr('播放失败：{0}', [session.error!]),
+                                        textAlign: TextAlign.center,
+                                        maxLines: 4,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          color: Colors.white70,
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 12),
+                                      FilledButton(
+                                        key: const ValueKey(
+                                          'feed-playback-retry',
+                                        ),
+                                        onPressed: _retryPlayback,
+                                        child: Text(tr('重试')),
+                                      ),
+                                      TextButton(
+                                        key: const ValueKey(
+                                          'feed-open-old-player',
+                                        ),
+                                        onPressed: () => unawaited(
+                                          openDramaDetail(
+                                            context,
+                                            widget.store,
+                                            widget.drama,
+                                            autoplay: true,
+                                          ),
+                                        ),
+                                        child: Text(tr('用原播放器打开')),
+                                      ),
+                                    ],
+                                  ),
+                                )
+                              : Column(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Text(
-                                      tr('播放失败：{0}', [session.error!]),
-                                      textAlign: TextAlign.center,
-                                      maxLines: 4,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
+                                    const SizedBox(
+                                      width: 30,
+                                      height: 30,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2.6,
                                         color: Colors.white70,
-                                        fontSize: 13,
                                       ),
                                     ),
                                     const SizedBox(height: 12),
-                                    FilledButton(
-                                      key: const ValueKey(
-                                        'feed-playback-retry',
+                                    Text(
+                                      tr('正在加载播放地址…'),
+                                      style: const TextStyle(
+                                        color: Colors.white70,
+                                        fontSize: 12.5,
                                       ),
-                                      onPressed: _retryPlayback,
-                                      child: Text(tr('重试')),
                                     ),
                                   ],
                                 ),
-                              )
-                            : Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const SizedBox(
-                                    width: 30,
-                                    height: 30,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2.6,
-                                      color: Colors.white70,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 12),
-                                  Text(
-                                    tr('正在加载播放地址…'),
-                                    style: const TextStyle(
-                                      color: Colors.white70,
-                                      fontSize: 12.5,
-                                    ),
-                                  ),
-                                ],
-                              ),
+                        ),
                       ),
                     ),
-                  ),
-                if (_locked)
-                  Positioned.fill(
-                    child: GestureDetector(
-                      key: const ValueKey('feed-locked-overlay'),
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => setState(() => _locked = false),
-                      child: ColoredBox(
-                        color: Colors.black45,
-                        child: Center(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(
-                                Icons.lock_rounded,
-                                color: Colors.white,
-                                size: 38,
-                              ),
-                              const SizedBox(height: 10),
-                              Text(
-                                tr('屏幕已锁定 · 点击解锁'),
-                                style: const TextStyle(
+                  if (_locked)
+                    Positioned.fill(
+                      child: GestureDetector(
+                        key: const ValueKey('feed-locked-overlay'),
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => setState(() => _locked = false),
+                        child: ColoredBox(
+                          color: Colors.black45,
+                          child: Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.lock_rounded,
                                   color: Colors.white,
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w600,
+                                  size: 38,
                                 ),
-                              ),
-                            ],
+                                const SizedBox(height: 10),
+                                Text(
+                                  tr('屏幕已锁定 · 点击解锁'),
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

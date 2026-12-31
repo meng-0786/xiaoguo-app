@@ -6,6 +6,7 @@ import '../../models.dart';
 import '../../source_modules.dart';
 import '../../watch_history.dart';
 import '../app_scope.dart';
+import '../explore/source_actions.dart';
 import '../home/home_feed_page.dart';
 import '../sections/section_switcher.dart';
 import '../settings/settings_rows.dart';
@@ -221,6 +222,22 @@ class _HistoryPageState extends State<HistoryPage> {
   );
 
   List<Widget> _browseActions(_View view, {bool icons = true}) => [
+    TextButton.icon(
+      key: const ValueKey('history-search-video'),
+      onPressed: () => openSearch(
+        context,
+        widget.store,
+        SourceSite.byId(widget.store.source),
+      ),
+      icon: const Icon(Icons.search_rounded, size: 18),
+      label: Text(tr('搜视频')),
+      style: TextButton.styleFrom(
+        visualDensity: VisualDensity.compact,
+        minimumSize: const Size(0, 36),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        shape: const StadiumBorder(),
+      ),
+    ),
     _textButton(
       tr('编辑'),
       view.shown.isEmpty ? null : _startEditing,
