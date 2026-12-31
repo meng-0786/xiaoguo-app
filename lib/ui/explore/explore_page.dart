@@ -13,6 +13,7 @@ import '../../local_store.dart';
 import '../../models.dart';
 import '../../vpn/subscription_manager.dart';
 import '../app_scope.dart';
+import '../home/home_feed_page.dart';
 import '../shell/app_shell.dart';
 import '../theme/motion.dart';
 import '../shell/page_transition.dart';
@@ -683,7 +684,12 @@ class ExplorePageState extends State<ExplorePage> {
                 television && hero == null && ShellForeground.of(context),
             showScore: tab.id != recommendTab.id,
             exploreBlur: true,
-            onOpen: _open,
+            onOpen: (drama) => openFeedPlayer(
+              context,
+              widget.store,
+              items,
+              items.indexOf(drama),
+            ),
             onMore: (tile, drama) => quickFollow(tile, widget.store, drama),
           ),
         ),
