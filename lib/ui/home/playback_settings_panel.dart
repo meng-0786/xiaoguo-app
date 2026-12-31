@@ -210,6 +210,83 @@ class _FeedPlaybackSettingsPanelState
     setState(() {});
   }
 
+  String _trackLabel(Object track) {
+    final dynamic value = track;
+    final id = value.id as String;
+    if (id == 'auto') return tr('自动');
+    if (id == 'no') return tr('关闭');
+    final title = (value.title as String?)?.trim() ?? '';
+    final language = (value.language as String?)?.trim() ?? '';
+    final name = title.isNotEmpty
+        ? title
+        : (language.isNotEmpty ? language : 'und');
+    return '$name ($id)';
+  }
+
+  Future<void> _openTracks() async {
+    final audio = session.audioTracks;
+    final subtitles = session.subtitleTracks;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheet) => SafeArea(
+        top: false,
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+          children: [
+            Text(
+              tr('音轨、字幕与章节'),
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 8),
+            Text(tr('音轨'), style: const TextStyle(fontWeight: FontWeight.w700)),
+            if (audio.isEmpty)
+              ListTile(dense: true, title: Text(tr('没有可选音轨')))
+            else
+              for (final track in audio)
+                ListTile(
+                  dense: true,
+                  title: Text(_trackLabel(track)),
+                  trailing: track.id == session.currentAudioTrack.id
+                      ? const Icon(Icons.check_rounded)
+                      : null,
+                  onTap: () {
+                    Navigator.pop(sheet);
+                    unawaited(session.setAudioTrack(track));
+                  },
+                ),
+            const Divider(),
+            Text(tr('字幕'), style: const TextStyle(fontWeight: FontWeight.w700)),
+            if (subtitles.isEmpty)
+              ListTile(dense: true, title: Text(tr('没有内封字幕')))
+            else
+              for (final track in subtitles)
+                ListTile(
+                  dense: true,
+                  title: Text(_trackLabel(track)),
+                  trailing: track.id == session.currentSubtitleTrack.id
+                      ? const Icon(Icons.check_rounded)
+                      : null,
+                  onTap: () {
+                    Navigator.pop(sheet);
+                    unawaited(session.setSubtitleTrack(track));
+                  },
+                ),
+            const Divider(),
+            Text(tr('章节'), style: const TextStyle(fontWeight: FontWeight.w700)),
+            ListTile(dense: true, title: Text(tr('该源没有章节信息'))),
+          ],
+        ),
+      ),
+    );
+    if (mounted) setState(() {});
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
@@ -423,7 +500,7 @@ class _FeedPlaybackSettingsPanelState
               'lock',
               Icons.lock_outline_rounded,
               tr('锁定屏幕'),
-              onTap: () => _toast(tr('锁定屏幕下一步接')),
+              onTap: () => Navigator.pop(context, 'lock'),
             ),
           ]),
           sectionTitle(tr('画质')),
@@ -442,8 +519,10 @@ class _FeedPlaybackSettingsPanelState
               Switch(
                 key: const ValueKey('feed-setting-prefer-hd'),
                 value: s.preferHighDefinition,
-                onChanged: (value) =>
-                    setState(() => s.preferHighDefinition = value),
+                onChanged: (value) {
+                  setState(() => s.preferHighDefinition = value);
+                  unawaited(_setQuality(value ? '高清' : '标清'));
+                },
               ),
             ],
           ),
@@ -471,7 +550,7 @@ class _FeedPlaybackSettingsPanelState
             dense: true,
             title: Text(tr('音轨、字幕与章节'), style: const TextStyle(fontSize: 14.5)),
             trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => _toast(tr('音轨字幕章节下一步接')),
+            onTap: () => unawaited(_openTracks()),
           ),
           sectionTitle(tr('倍速')),
           SingleChildScrollView(

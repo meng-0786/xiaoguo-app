@@ -433,6 +433,7 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
   final _settings = feedPlaybackSettings;
   bool _loading = false;
   bool _started = false;
+  bool _locked = false;
   String _error = '';
 
   @override
@@ -568,6 +569,9 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
       widget.store.setFeedPlaybackSettings(feedPlaybackSettings.toJson()),
     );
     if (result == 'episodes') await _openEpisodes();
+    if (result == 'lock' && mounted) {
+      setState(() => _locked = true);
+    }
     if (mounted) setState(() {});
   }
 
@@ -986,6 +990,38 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
                                   ),
                                 ],
                               ),
+                      ),
+                    ),
+                  ),
+                if (_locked)
+                  Positioned.fill(
+                    child: GestureDetector(
+                      key: const ValueKey('feed-locked-overlay'),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => setState(() => _locked = false),
+                      child: ColoredBox(
+                        color: Colors.black45,
+                        child: Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.lock_rounded,
+                                color: Colors.white,
+                                size: 38,
+                              ),
+                              const SizedBox(height: 10),
+                              Text(
+                                tr('屏幕已锁定 · 点击解锁'),
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                   ),
