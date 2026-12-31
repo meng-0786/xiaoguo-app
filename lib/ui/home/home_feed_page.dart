@@ -7,6 +7,7 @@ import '../../app_language.dart';
 import '../../core_bridge.dart';
 import '../../local_store.dart';
 import '../../models.dart';
+import '../../picture_in_picture.dart';
 import '../app_scope.dart';
 import '../player/playback_handle.dart';
 import '../player/player_video.dart';
@@ -454,6 +455,8 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
     if (handle != null) {
       if (widget.active) {
         handle.session.setPlaying(true);
+        PictureInPicture.instance.onAction = _pipAction;
+        _syncPip();
       } else {
         handle.session.pause();
       }
@@ -479,6 +482,7 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
   void _changed() {
     if (!mounted) return;
     setState(() {});
+    _syncPip();
     final handle = _handle;
     if (handle == null ||
         !widget.active ||
@@ -509,6 +513,38 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
     } else if (session.sleepAtEpisodeEnd) {
       // 休眠定时被本设置占用过；切回「仅同剧 / 连续播放」时清掉它。
       session.setSleepTimer();
+    }
+  }
+
+  void _syncPip() {
+    final handle = _handle;
+    if (handle == null) return;
+    final session = handle.session;
+    PictureInPicture.instance.update(
+      aspectRatio: session.aspectRatio,
+      playing: !session.paused && session.player.state.playing,
+      hasPrevious: session.hasPrevious,
+      hasNext: session.hasNext,
+      autoEnter: false,
+    );
+  }
+
+  void _pipAction(String action) {
+    if (!mounted) return;
+    final handle = _handle;
+    if (handle == null) return;
+    final session = handle.session;
+    switch (action) {
+      case 'play':
+        session.setPlaying(true);
+      case 'pause':
+        session.setPlaying(false);
+      case 'toggle':
+        session.togglePlayback();
+      case 'previous':
+        unawaited(session.previous());
+      case 'next':
+        unawaited(session.next());
     }
   }
 
@@ -581,6 +617,10 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
         _loading = false;
       });
       _applyAutoplay();
+      if (widget.active) {
+        PictureInPicture.instance.onAction = _pipAction;
+        _syncPip();
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -608,6 +648,28 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
     }
     if (mounted) setState(() {});
     if (mounted) _applyAutoplay();
+    if (result == 'pip' && mounted) {
+      final pip = PictureInPicture.instance;
+      if (!pip.available) {
+        ScaffoldMessenger.maybeOf(
+          context,
+        )?.showSnackBar(SnackBar(content: Text(tr('当前设备不支持小窗播放'))));
+      } else {
+        try {
+          _syncPip();
+          await pip.enter(
+            handle.session.aspectRatio,
+            frame: widget.store.miniWindow,
+          );
+        } catch (_) {
+          if (mounted) {
+            ScaffoldMessenger.maybeOf(
+              context,
+            )?.showSnackBar(SnackBar(content: Text(tr('小窗播放打开失败'))));
+          }
+        }
+      }
+    }
   }
 
   Future<void> _openFullscreen() async {

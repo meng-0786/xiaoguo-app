@@ -494,7 +494,7 @@ class _FeedPlaybackSettingsPanelState
               'pip',
               Icons.picture_in_picture_alt_rounded,
               tr('小窗播放'),
-              onTap: () => _toast(tr('小窗播放下一步接')),
+              onTap: () => Navigator.pop(context, 'pip'),
             ),
             quickTile(
               'lock',
