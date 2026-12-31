@@ -164,7 +164,6 @@ class MinePage extends StatelessWidget {
                   onTap: () => pickSource(context, store),
                   child: Container(
                     constraints: const BoxConstraints(minHeight: 32),
-                    alignment: Alignment.center,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 10,
                       vertical: 5,

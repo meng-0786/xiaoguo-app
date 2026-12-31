@@ -164,16 +164,19 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
     if (_previewDraining) return;
     _previewDraining = true;
     final sourceId = _source.id;
-    try {
+    Future<void> worker() async {
       while (_previewQueue.isNotEmpty && _source.id == sourceId) {
         final channel = _previewQueue.removeAt(0);
         _queuedPreviewIds.remove(channel.id);
         if (_previews.containsKey(channel.id)) continue;
         await _loadChannel(channel);
-        if (_previewQueue.isNotEmpty) {
-          await Future<void>.delayed(const Duration(milliseconds: 160));
-        }
       }
+    }
+
+    try {
+      // 一次只 1 个会等很久（6 组每组几秒）；1 个时出现 context canceled 是
+      // 6 组同时发。限 2 路取中间值，既快也避免同源请求取消。
+      await Future.wait([worker(), worker()]);
     } finally {
       _previewDraining = false;
       if (_previewQueue.isNotEmpty && _source.id == sourceId) {
@@ -510,7 +513,6 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
                         onTap: _switchSource,
                         child: Container(
                           constraints: const BoxConstraints(minHeight: 32),
-                          alignment: Alignment.center,
                           padding: const EdgeInsets.symmetric(
                             horizontal: 10,
                             vertical: 5,
