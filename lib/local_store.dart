@@ -1007,6 +1007,48 @@ class LocalStore extends ChangeNotifier {
   Future<void> setLanAllowPairedDevices(bool value) =>
       _setting('lanAllowPairedDevices', value);
 
+  String get defaultLanDeviceName => Platform.isAndroid
+      ? '小果影视 Android'
+      : Platform.isIOS
+      ? '小果影视 iPhone'
+      : '小果影视桌面';
+
+  String get lanDeviceName {
+    final value = _settings['lanDeviceName'];
+    if (value is String && value.trim().isNotEmpty) return value.trim();
+    return defaultLanDeviceName;
+  }
+
+  Future<void> setLanDeviceName(String value) {
+    final name = value.trim();
+    return _setting(
+      'lanDeviceName',
+      name.length > 24 ? name.substring(0, 24) : name,
+    );
+  }
+
+  List<String> get lanPairedDeviceIds {
+    final raw = _settings['lanPairedDeviceIds'];
+    if (raw is! List) return const [];
+    return [
+      for (final item in raw)
+        if (item is String && item.trim().isNotEmpty) item.trim(),
+    ];
+  }
+
+  Future<void> addLanPairedDevice(String id) {
+    final value = id.trim();
+    if (value.isEmpty) return Future.value();
+    final current = lanPairedDeviceIds;
+    if (current.contains(value)) return Future.value();
+    return _setting('lanPairedDeviceIds', [...current, value]);
+  }
+
+  Future<void> removeLanPairedDevice(String id) => _setting(
+    'lanPairedDeviceIds',
+    [for (final item in lanPairedDeviceIds) if (item != id) item],
+  );
+
   bool get strictSecurityMode {
     final value = _settings['strictSecurityMode'];
     return value is bool ? value : true;

@@ -28,6 +28,7 @@ import 'appearance_settings.dart';
 import 'backup_actions.dart';
 import 'data_card.dart';
 import 'diary_view.dart';
+import 'lan_interconnect_page.dart';
 import 'settings_rows.dart';
 import 'player_bindings_settings.dart';
 import 'storage_view.dart';
@@ -881,29 +882,10 @@ class SettingsSection extends StatelessWidget {
           SettingsTile(
             key: const ValueKey('settings-lan-interconnect'),
             title: tr('局域网互联'),
-            subtitle: tr('Android 手机 · 在线'),
-            onTap: () => showDialog<void>(
-              context: context,
-              builder: (dialog) => AlertDialog(
-                title: Text(tr('局域网互联')),
-                content: Text(tr('请让另一台设备也打开「局域网互联」，并连接同一 Wi-Fi。')),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(dialog),
-                    child: Text(tr('关闭')),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          SwitchTile(
-            key: const ValueKey('settings-lan-allow-paired'),
-            title: tr('允许已配对设备随时连接'),
-            subtitle: tr('关闭时仅打开本页可被发现和连接；开启后已配对设备可直接同步或投送播放'),
-            value: store.lanAllowPairedDevices,
-            onChanged: (value) => saveSetting(
-              context,
-              () => store.setLanAllowPairedDevices(value),
+            subtitle: tr('设备：{0}', [store.lanDeviceName]),
+            onTap: () => open(
+              tr('局域网互联'),
+              (_) => LanInterconnectPage(store: store),
             ),
           ),
           SettingsTile(

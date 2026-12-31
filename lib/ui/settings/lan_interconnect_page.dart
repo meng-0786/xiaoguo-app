@@ -1,0 +1,313 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+
+import '../../app_language.dart';
+import '../../lan_interconnect.dart';
+import '../../local_store.dart';
+import '../app_scope.dart';
+
+/// 设置 → 网络与安全 → 局域网互联。
+/// 打开本页即可被同一 Wi-Fi 的其他小果设备发现；点「配对」后记住对方。
+class LanInterconnectPage extends StatefulWidget {
+  const LanInterconnectPage({super.key, required this.store});
+  final LocalStore store;
+
+  @override
+  State<LanInterconnectPage> createState() => _LanInterconnectPageState();
+}
+
+class _LanInterconnectPageState extends State<LanInterconnectPage> {
+  LanInterconnectService get _service => LanInterconnectService.instance;
+  bool _started = false;
+  bool _starting = true;
+  bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.store.addListener(_onStore);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    unawaited(_start());
+  }
+
+  Future<void> _start() async {
+    try {
+      final repository = AppScope.of(context).repository;
+      final id = await repository.installId();
+      final ok = await _service.start(
+        id: id,
+        name: widget.store.lanDeviceName,
+        onPeerPaired: _onPairedByPeer,
+      );
+      if (mounted) {
+        setState(() {
+          _starting = false;
+          _failed = !ok;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _starting = false;
+          _failed = true;
+        });
+      }
+    }
+  }
+
+  void _onPairedByPeer(String id) {
+    unawaited(widget.store.addLanPairedDevice(id));
+  }
+
+  void _onStore() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    widget.store.removeListener(_onStore);
+    // 关闭本页 = 不再可被发现；只有开启「允许已配对设备随时连接」且已有
+    // 配对设备时才保持监听。
+    final keep =
+        widget.store.lanAllowPairedDevices &&
+        widget.store.lanPairedDeviceIds.isNotEmpty;
+    if (!keep) unawaited(_service.stop());
+    super.dispose();
+  }
+
+  Future<void> _rename() async {
+    final controller = TextEditingController(text: widget.store.lanDeviceName);
+    final next = await showDialog<String>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(tr('修改设备名称')),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 24,
+          decoration: InputDecoration(hintText: tr('例如：小埋的手机')),
+          onSubmitted: (value) => Navigator.pop(dialog, value),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: Text(tr('取消')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, controller.text),
+            child: Text(tr('保存')),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (next == null || !mounted) return;
+    await widget.store.setLanDeviceName(next);
+    _service.rename(widget.store.lanDeviceName);
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _pair(LanPeer peer) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(tr('与 {0} 配对？', [peer.name])),
+        content: Text(tr('配对后两台设备会被记住；对方打开本页时即可发现并配对。')),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: Text(tr('取消')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: Text(tr('配对')),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final paired = await _service.pair(peer);
+    if (paired) await widget.store.addLanPairedDevice(peer.id);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          paired ? tr('已与 {0} 配对', [peer.name]) : tr('配对失败：请确认对方也打开了「局域网互联」'),
+        ),
+      ),
+    );
+    setState(() {});
+  }
+
+  Future<void> _unpair(LanPeer peer) async {
+    await widget.store.removeLanPairedDevice(peer.id);
+    if (mounted) setState(() {});
+  }
+
+  void _help() {
+    showDialog<void>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(tr('找不到设备？')),
+        content: Text(
+          tr(
+            '1. 两台设备要连同一个 Wi-Fi（访客网络、AP 隔离会互相看不到）\n'
+            '2. 另一台设备也要打开「局域网互联」本页\n'
+            '3. 关掉手机上的 VPN / 分流后再试，或确认路由器没有禁止局域网广播\n'
+            '4. 杀掉两边 App 重开，再进本页',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: Text(tr('知道了')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final name = widget.store.lanDeviceName;
+    final platformLabel = Platform.isAndroid
+        ? tr('Android 手机')
+        : Platform.isIOS
+        ? tr('iPhone')
+        : tr('桌面设备');
+    final status = _starting
+        ? tr('正在启动…')
+        : _failed
+        ? tr('离线（局域网端口监听失败，可能被其他应用占用）')
+        : tr('在线');
+    return Scaffold(
+      appBar: AppBar(title: Text(tr('局域网互联'))),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+        children: [
+          Card(
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.smartphone_rounded),
+                  title: Text(tr('设备')),
+                  subtitle: Text('$name · $platformLabel'),
+                  trailing: TextButton(
+                    onPressed: _rename,
+                    child: Text(tr('修改名称')),
+                  ),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: Icon(
+                    _failed ? Icons.wifi_off_rounded : Icons.wifi_rounded,
+                    color: _failed ? scheme.error : null,
+                  ),
+                  title: Text(tr('状态')),
+                  subtitle: Text(status),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text(
+                tr('请让另一台设备也打开「局域网互联」，并连接同一 Wi-Fi。'),
+                style: TextStyle(color: scheme.onSurfaceVariant),
+              ),
+            ),
+          ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: _help,
+              child: Text(tr('找不到设备？')),
+            ),
+          ),
+          ValueListenableBuilder<List<LanPeer>>(
+            valueListenable: _service.peers,
+            builder: (context, peers, _) {
+              final pairedIds = widget.store.lanPairedDeviceIds;
+              return Card(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+                      child: Text(
+                        tr('发现的设备（{0}）', [peers.length]),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 15,
+                        ),
+                      ),
+                    ),
+                    if (peers.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 18),
+                        child: Text(
+                          tr('暂未发现其他设备；请让对方也打开这个页面，并保持同一 Wi-Fi。'),
+                          style: TextStyle(color: scheme.onSurfaceVariant),
+                        ),
+                      )
+                    else
+                      for (final peer in peers)
+                        ListTile(
+                          key: ValueKey('lan-peer-${peer.id}'),
+                          leading: Icon(
+                            pairedIds.contains(peer.id)
+                                ? Icons.link_rounded
+                                : Icons.devices_other_rounded,
+                          ),
+                          title: Text(peer.name),
+                          subtitle: Text(
+                            '${peer.address} · ${pairedIds.contains(peer.id) ? tr('已配对') : tr('未配对')}',
+                          ),
+                          trailing: pairedIds.contains(peer.id)
+                              ? TextButton(
+                                  onPressed: () => _unpair(peer),
+                                  child: Text(tr('取消配对')),
+                                )
+                              : FilledButton(
+                                  onPressed: () => _pair(peer),
+                                  child: Text(tr('配对')),
+                                ),
+                        ),
+                  ],
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 12),
+          Card(
+            child: SwitchListTile(
+              key: const ValueKey('lan-page-allow-paired'),
+              title: Text(tr('允许已配对设备随时连接')),
+              subtitle: Text(
+                tr('关闭时仅打开本页可被发现和连接；开启后已配对设备可直接同步或投送播放'),
+              ),
+              value: widget.store.lanAllowPairedDevices,
+              onChanged: (value) => widget.store.setLanAllowPairedDevices(value),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            tr('当前版本已支持：同一 Wi-Fi 下互相发现、配对被记住；离开本页后，只有「允许已配对设备随时连接」开启且存在已配对设备时才会继续监听。'),
+            style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12.5),
+          ),
+        ],
+      ),
+    );
+  }
+}

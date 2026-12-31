@@ -15,6 +15,7 @@ import 'core_bridge.dart';
 import 'diary_service.dart';
 import 'explore_feed.dart';
 import 'local_files.dart';
+import 'lan_interconnect.dart';
 import 'local_store.dart';
 import 'mini_edge_snap.dart';
 import 'picture_in_picture.dart';
@@ -199,6 +200,24 @@ class _AppBootstrapState extends State<AppBootstrap>
       local.addListener(_onLimitsStoreChanged);
     }
     _applyStorageLimits(local, force: true);
+    _ensureLanBackground(local);
+  }
+
+  /// 「允许已配对设备随时连接」开启且已有配对设备时，App 启动就恢复
+  /// 局域网发现监听（进程活着期间）；关闭或没有配对设备时不开。
+  void _ensureLanBackground(LocalStore local) {
+    if (!local.lanAllowPairedDevices || local.lanPairedDeviceIds.isEmpty) return;
+    unawaited(() async {
+      try {
+        final id = await repository.installId();
+        await LanInterconnectService.instance.start(
+          id: id,
+          name: local.lanDeviceName,
+          onPeerPaired: (peerId) =>
+              unawaited(local.addLanPairedDevice(peerId)),
+        );
+      } catch (_) {}
+    }());
   }
 
   @override
