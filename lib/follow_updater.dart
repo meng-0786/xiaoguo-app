@@ -141,8 +141,20 @@ class FollowUpdater extends ChangeNotifier {
     // 后台追更检查只在 app 前台时跑：切后台/退出后不经节点
     // 消耗订阅流量（用户要求非播放不耗流量，封面预加载除外）。
     // 回前台时 app_shell 会 trigger 补查，手动刷新不受影响。
-    final state = WidgetsBinding.instance.lifecycleState;
-    if (state != null && state != AppLifecycleState.resumed) return;
+    AppLifecycleState? state;
+    try {
+      state = WidgetsBinding.instance.lifecycleState;
+    } catch (_) {
+      // 纯 Dart 单元测试没有初始化 WidgetsBinding；不能因此跳过追更。
+      state = null;
+    }
+    // 测试/部分桌面环境初始可能是 detached，不能因此把种子追更检查吞掉；
+    // 只明确处于不可见状态才跳过。
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.hidden) {
+      return;
+    }
     unawaited(run().catchError((Object _) {}));
   }
 

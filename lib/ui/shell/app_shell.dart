@@ -40,6 +40,9 @@ import '../widgets/motion/motion_widgets.dart';
 import '../widgets/notice_bar.dart';
 import '../widgets/source_bar.dart';
 
+/// 当前 AppShell 是否正在显示首页 Feed（离开首页时 Feed 必须暂停）。
+final ValueNotifier<bool> homeFeedTabActive = ValueNotifier<bool>(true);
+
 enum AppTab {
   explore('首页', Icons.home_outlined, Icons.home_rounded),
   anime('动漫', Icons.animation_outlined, Icons.animation_rounded),
@@ -209,6 +212,12 @@ class AppShellState extends State<AppShell>
         (_tab == AppTab.manga || _tab == AppTab.anime)) {
       _tab = AppTab.explore;
       _visitedTabs.add(_tab);
+      final homeNow = _tab == AppTab.explore;
+      if (homeFeedTabActive.value != homeNow) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) homeFeedTabActive.value = _tab == AppTab.explore;
+        });
+      }
     }
     setState(() {});
   }

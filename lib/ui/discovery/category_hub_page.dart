@@ -86,7 +86,14 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
       _error = '';
     });
     try {
-      final items = await widget.repository.categories(sourceId, force: force);
+      final allItems = await widget.repository.categories(
+        sourceId,
+        force: force,
+      );
+      final items = [
+        for (final item in allItems)
+          if (!_isHiddenCategory(item)) item,
+      ];
       if (!mounted || _source.id != sourceId) return;
       setState(() {
         _categories = items;
@@ -112,10 +119,37 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
   /// 像 X：进入分类页就按顺序提前拿每个频道第一页（最多 20 条）。
   /// 失败自动隔 700ms 重试一次，再失败才显示本组的「重试」。
   Future<void> _primePreviews(List<CatalogCategory> channels) async {
-    for (final channel in channels) {
-      if (_previews.containsKey(channel.id)) continue;
-      await _loadChannel(channel);
+    // 以前是一条一条 await：第一个慢/超时后面全排队，整页很多组都失败。
+    // 现在限并发 3 个，同时保留每组的自动重试一次。
+    final sourceId = _source.id;
+    Future<void> runPool(List<CatalogCategory> targets) async {
+      var next = 0;
+      Future<void> worker() async {
+        while (next < targets.length) {
+          final channel = targets[next++];
+          if (_previews.containsKey(channel.id)) continue;
+          await _loadChannel(channel);
+        }
+      }
+
+      await Future.wait([
+        for (var i = 0; i < 3 && i < targets.length; i++) worker(),
+      ]);
     }
+
+    await runPool(channels);
+    if (!mounted || _source.id != sourceId) return;
+    final failed = [
+      for (final channel in channels)
+        if (_previewFailed.contains(channel.id)) channel,
+    ];
+    if (failed.isEmpty) return;
+    await Future<void>.delayed(const Duration(milliseconds: 900));
+    if (!mounted || _source.id != sourceId) return;
+    for (final channel in failed) {
+      _previewRetried.remove(channel.id);
+    }
+    await runPool(failed);
   }
 
   Future<void> _loadChannel(CatalogCategory channel) async {
@@ -128,9 +162,13 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
         category: channel.id,
       );
       if (!mounted || _source.id != sourceId) return;
+      final playable = [
+        for (final drama in page.items)
+          if (!isImageOnlyDrama(drama)) drama,
+      ];
       setState(() {
         _previewFailed.remove(channel.id);
-        _previews[channel.id] = List.of(page.items);
+        _previews[channel.id] = playable;
       });
       _rebuildHero();
     } catch (_) {
@@ -306,6 +344,14 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
       if (key.startsWith('cate_')) return false;
     }
     return true;
+  }
+
+  bool _isHiddenCategory(CatalogCategory category) {
+    final name = category.name.trim();
+    return name == '新闻' ||
+        name == '新聞' ||
+        name.contains('图文') ||
+        name.contains('圖文');
   }
 
   String get _subtitle {

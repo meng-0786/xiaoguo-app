@@ -57,6 +57,12 @@ Future<DramaDetail> _feedDetail(AppRepository repository, Drama drama) {
   return future;
 }
 
+/// 海角社区等站源的图文帖子（不是视频）：解析后只会黑屏，统一在 Feed/频道预览里过滤。
+bool isImageOnlyDrama(Drama drama) {
+  final text = '${drama.badge} ${drama.category} ${drama.tags.join(' ')}';
+  return text.contains('图文帖子') || text.contains('图文');
+}
+
 /// 2026-12-31：抖音式首页 Feed（MVP）。
 /// 首页 tab 改成竖滑全屏 Feed；原「发现」页通过左上角「发现频道」仍可进入。
 /// 每个视频按需拉详情 + 创建现有 PlaybackHandle，复用现有播放内核；
@@ -98,12 +104,13 @@ class HomeFeedPage extends StatefulWidget {
 }
 
 class _HomeFeedPageState extends State<HomeFeedPage> {
-  final _page = PageController();
+  late final PageController _page;
   late AppRepository _repository;
   List<Drama>? _items;
   String _error = '';
   bool _loading = true;
   int _index = 0;
+  bool _homeVisible = homeFeedTabActive.value;
   String _source = '';
   bool _started = false;
   int _generation = 0;
@@ -115,12 +122,45 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
   void initState() {
     super.initState();
     _source = widget.store.source;
+    _homeVisible = homeFeedTabActive.value;
+    homeFeedTabActive.addListener(_onHomeVisibility);
     if (!widget.showTopBar) _enterFeedImmersive();
     if (widget.initialItems != null) {
-      _items = widget.initialItems;
-      _index = widget.initialIndex.clamp(0, widget.initialItems!.length - 1);
+      final original = widget.initialItems!;
+      if (original.isEmpty) {
+        _items = const [];
+        _loading = false;
+        _page = PageController();
+        return;
+      }
+      final targetIndex = widget.initialIndex.clamp(0, original.length - 1);
+      final filtered = [
+        for (final drama in original)
+          if (!isImageOnlyDrama(drama)) drama,
+      ];
+      _items = filtered;
+      final foundTarget = filtered.indexWhere(
+        (drama) =>
+            drama.id == original[targetIndex].id &&
+            drama.source == original[targetIndex].source,
+      );
+      _index = filtered.isEmpty
+          ? 0
+          : foundTarget >= 0
+          ? foundTarget
+          : targetIndex.clamp(0, filtered.length - 1);
       _loading = false;
     }
+    // 从列表点进来时必须直接从 initialIndex 开始（之前 PageController 固定 0，
+    // 导致点第 2 条却从第 1 条开始，且第 1 条 inactive 一直转圈）。
+    _page = PageController(initialPage: _index);
+  }
+
+  void _onHomeVisibility() {
+    if (!mounted) return;
+    final visible = homeFeedTabActive.value;
+    if (visible == _homeVisible) return;
+    setState(() => _homeVisible = visible);
   }
 
   @override
@@ -141,6 +181,7 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
   @override
   void dispose() {
     widget.store.removeListener(_onStore);
+    homeFeedTabActive.removeListener(_onHomeVisibility);
     _page.dispose();
     if (!widget.showTopBar) _exitFeedImmersive();
     super.dispose();
@@ -176,9 +217,13 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
       try {
         final cached = await _repository.cached(source);
         if (!mounted || generation != _generation) return;
-        if (cached.items.isNotEmpty) {
+        final cachedItems = [
+          for (final drama in cached.items)
+            if (!isImageOnlyDrama(drama)) drama,
+        ];
+        if (cachedItems.isNotEmpty) {
           setState(() {
-            _items = cached.items;
+            _items = cachedItems;
             _loading = false;
             _pageNumber = cached.page > 0 ? cached.page : 1;
             _hasMore = true;
@@ -190,8 +235,12 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
     try {
       final page = await _repository.catalog(source, page: 1);
       if (!mounted || generation != _generation) return;
+      final pageItems = [
+        for (final drama in page.items)
+          if (!isImageOnlyDrama(drama)) drama,
+      ];
       setState(() {
-        _items = page.items;
+        _items = pageItems;
         _loading = false;
         _pageNumber = page.page > 0 ? page.page : 1;
         _hasMore = page.hasMore;
@@ -229,6 +278,7 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
       };
       final fresh = <Drama>[];
       for (final drama in page.items) {
+        if (isImageOnlyDrama(drama)) continue;
         if (existing.add('${drama.source}:${drama.id}')) fresh.add(drama);
       }
       setState(() {
@@ -310,7 +360,7 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
                       ),
                       drama: items[index],
                       store: widget.store,
-                      active: index == _index,
+                      active: index == _index && _homeVisible,
                       playlist: items,
                       playlistIndex: index,
                       onNextVideo: () {
@@ -437,6 +487,7 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
   bool _started = false;
   bool _locked = false;
   String _continuousAdvancedKey = '';
+  double? _seekPreview;
   String _error = '';
 
   @override
@@ -825,6 +876,7 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
     final progress = duration <= 0
         ? 0.0
         : (session.currentPosition / duration).clamp(0.0, 1.0);
+    final shownProgress = _seekPreview ?? progress;
     final favourite = widget.store.isFavorite(drama.id);
     // MediaQuery 的 bottom 已经包含底栏高度；之前再加 84 是把留白算了两遍。
     final bottom = MediaQuery.paddingOf(context).bottom - 4;
@@ -1018,20 +1070,44 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
                   ),
                 ),
                 Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: bottom + 58,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(999),
-                      child: LinearProgressIndicator(
-                        value: progress,
-                        minHeight: 2,
-                        backgroundColor: Colors.white24,
-                        valueColor: const AlwaysStoppedAnimation(
-                          Color(0xFFC9332B),
+                  left: 4,
+                  right: 4,
+                  bottom: bottom + 36,
+                  child: SizedBox(
+                    height: 32,
+                    child: SliderTheme(
+                      data: SliderTheme.of(context).copyWith(
+                        trackHeight: 2,
+                        activeTrackColor: const Color(0xFFC9332B),
+                        inactiveTrackColor: Colors.white24,
+                        thumbColor: Colors.white,
+                        overlayColor: Colors.white12,
+                        thumbShape: const RoundSliderThumbShape(
+                          enabledThumbRadius: 5,
                         ),
+                        overlayShape: const RoundSliderOverlayShape(
+                          overlayRadius: 14,
+                        ),
+                      ),
+                      child: Slider(
+                        key: ValueKey('feed-progress-slider'),
+                        value: shownProgress.clamp(0.0, 1.0),
+                        onChanged: duration <= 0
+                            ? null
+                            : (value) => setState(() => _seekPreview = value),
+                        onChangeEnd: duration <= 0
+                            ? null
+                            : (value) {
+                                unawaited(
+                                  session.seekTo(
+                                    Duration(
+                                      milliseconds: (value * duration * 1000)
+                                          .round(),
+                                    ),
+                                  ),
+                                );
+                                setState(() => _seekPreview = null);
+                              },
                       ),
                     ),
                   ),
