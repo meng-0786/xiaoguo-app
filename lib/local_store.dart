@@ -1002,7 +1002,18 @@ class LocalStore extends ChangeNotifier {
     return value is bool ? value : true;
   }
 
-  Future<void> setStartMuted(bool value) => _setting('startMuted', value);
+  Future<void> setStartMuted(bool value) async {
+    await _setting('startMuted', value);
+    if (!value) {
+      // 用户关掉“启动时静音”时，把上次遗留的 muted=true 清掉并持久化；
+      // 否则重启后 startMuted=false 会沿用上次被强制静音的旧状态，仍没声音。
+      final current = feedPlaybackSettings;
+      if (current['muted'] != false) {
+        await setFeedPlaybackSettings({...current, 'muted': false});
+      }
+    }
+  }
+
   static const startPageLabels = <String, String>{
     'home': '首页',
     'search': '搜索',

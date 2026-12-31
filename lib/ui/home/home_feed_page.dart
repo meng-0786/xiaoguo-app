@@ -171,7 +171,9 @@ class _HomeFeedPageState extends State<HomeFeedPage>
     // 首页 tab：设置「启动时静音」开启时默认静音；关闭则沿用上次的静音状态。
     // 从分类/搜索等推入的 Feed 默认不静音。
     if (widget.showTopBar) {
-      if (widget.store.startMuted) feedPlaybackSettings.muted = true;
+      // 关闭「启动时静音」后，启动首页必须不静音——即使旧版曾把 muted=true
+      // 持久化过（515 之前默认强制的）。不要沿用那个旧状态。
+      feedPlaybackSettings.muted = widget.store.startMuted;
     } else {
       feedPlaybackSettings.muted = false;
     }
