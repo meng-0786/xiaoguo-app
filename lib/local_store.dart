@@ -1002,6 +1002,21 @@ class LocalStore extends ChangeNotifier {
     return value is bool ? value : true;
   }
 
+  int get cacheLimitMb {
+    final value = _settings['cacheLimitMb'];
+    return value is int && value >= 0 ? value : 1024;
+  }
+
+  int get logLimitMb {
+    final value = _settings['logLimitMb'];
+    return value is int && value >= 0 ? value : 4;
+  }
+
+  Future<void> setCacheLimitMb(int value) =>
+      _setting('cacheLimitMb', value < 0 ? 0 : value);
+  Future<void> setLogLimitMb(int value) =>
+      _setting('logLimitMb', value < 0 ? 0 : value);
+
   int get defaultIntroSkipSeconds {
     final value = _settings['defaultIntroSkipSeconds'];
     return value is int ? value.clamp(0, 3600) : 0;

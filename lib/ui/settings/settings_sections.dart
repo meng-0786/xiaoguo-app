@@ -795,6 +795,40 @@ class SettingsSection extends StatelessWidget {
 
   List<Widget> _storage(BuildContext context) => [
     if (store.canDownload) StorageView(store: store),
+    SettingsCard(
+      children: [
+        ValueTile<int>(
+          key: const ValueKey('settings-cache-limit'),
+          title: tr('缓存上限'),
+          subtitle: tr('清理缓存时可释放的空间上限'),
+          options: const {
+            128: '128 MB',
+            256: '256 MB',
+            512: '512 MB',
+            1024: '1 GB',
+            0: '无上限',
+          },
+          value: store.cacheLimitMb,
+          onChanged: (value) =>
+              saveSetting(context, () => store.setCacheLimitMb(value)),
+        ),
+        ValueTile<int>(
+          key: const ValueKey('settings-log-limit'),
+          title: tr('日志上限'),
+          subtitle: tr('超出后自动覆盖最早的日志'),
+          options: const {
+            4: '4 MB',
+            8: '8 MB',
+            16: '16 MB',
+            32: '32 MB',
+            0: '无上限',
+          },
+          value: store.logLimitMb,
+          onChanged: (value) =>
+              saveSetting(context, () => store.setLogLimitMb(value)),
+        ),
+      ],
+    ),
     DataCard(store: store),
   ];
 
