@@ -630,7 +630,10 @@ class LocalStore extends ChangeNotifier {
   List<SourceSite> get sources {
     _ensureSourceCacheCurrent();
     return _cachedSources ??= List.unmodifiable(
-      SourceSite.values.where((site) => allowsSource(site.id)),
+      // 用户已删除内置红果：源全局列表也不再返回它（搜索指定源/切换源等一致）。
+      SourceSite.values.where(
+        (site) => site.id != 'hongguo' && allowsSource(site.id),
+      ),
     );
   }
 

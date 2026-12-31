@@ -303,18 +303,30 @@ class _FeedPlaybackSettingsPanelState
         Material(
           key: key,
           color: active ? selectedBg : chipBg,
-          shape: const StadiumBorder(),
+          shape: StadiumBorder(
+            side: BorderSide(
+              color: colors.outlineVariant.withValues(alpha: .6),
+              width: .8,
+            ),
+          ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-              child: Text(
-                text,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                  color: active ? selectedFg : colors.onSurface,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 28, minHeight: 34),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+                child: Text(
+                  text,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: active ? selectedFg : colors.onSurface,
+                  ),
                 ),
               ),
             ),
@@ -380,7 +392,7 @@ class _FeedPlaybackSettingsPanelState
     Widget quickRow(List<Widget> tiles) => Row(
       children: [
         for (var i = 0; i < tiles.length; i++) ...[
-          if (i > 0) const SizedBox(width: 6),
+          if (i > 0) const SizedBox(width: 8),
           Expanded(child: tiles[i]),
         ],
       ],
@@ -433,7 +445,7 @@ class _FeedPlaybackSettingsPanelState
                   tr('播放设置'),
                   style: const TextStyle(
                     fontSize: 18,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
@@ -591,11 +603,24 @@ class _FeedPlaybackSettingsPanelState
             prefix: 'feed-setting-sleep',
           ),
           const SizedBox(height: 14),
-          OutlinedButton.icon(
-            key: const ValueKey('feed-setting-cast'),
-            onPressed: () => Navigator.pop(context, 'cast'),
-            icon: const Icon(Icons.cast_rounded, size: 18),
-            label: Text(tr('投送到其他设备')),
+          SizedBox(
+            height: 46,
+            child: OutlinedButton.icon(
+              key: const ValueKey('feed-setting-cast'),
+              style: OutlinedButton.styleFrom(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  side: BorderSide(color: colors.outlineVariant),
+                ),
+                textStyle: const TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              onPressed: () => Navigator.pop(context, 'cast'),
+              icon: const Icon(Icons.cast_rounded, size: 18),
+              label: Text(tr('投送到其他设备')),
+            ),
           ),
         ],
       ),
