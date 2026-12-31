@@ -541,6 +541,13 @@ class AppShellState extends State<AppShell>
     if (!_inSection && !tabs.contains(_tab)) _tab = home;
     if (_tab == AppTab.explore && !widget.store.canBrowse) _tab = home;
     _visitedTabs.add(_tab);
+    // 首页 Feed 的暂停/恢复靠这个值：tab 切换后必须同步（之前只插到了 restricted 分支）。
+    final homeNow = _tab == AppTab.explore;
+    if (homeFeedTabActive.value != homeNow) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) homeFeedTabActive.value = _tab == AppTab.explore;
+      });
+    }
     // 从别的 tab 切回首页（或刚切换过站源）时，把以前上滑隐藏的底栏拉回来。
     if (_tab == AppTab.explore && _bars.value != 0) {
       WidgetsBinding.instance.addPostFrameCallback((_) {

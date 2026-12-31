@@ -5390,7 +5390,7 @@ class SourceVerifyDialogState extends State<SourceVerifyDialog> {
       if (!mounted) return;
       final url = config?.webLoginUrl ?? '';
       if (!sourceSupportsWebLogin(widget.site.id, webLoginUrl: url)) {
-        setState(() => _cookieMessage = '这个站源没有可用的网页登录');
+        setState(() => _cookieMessage = '该站源没有网页登录地址；请用站源账号密码登录');
         return;
       }
       final account = await Navigator.of(context).push<SourceAccount>(

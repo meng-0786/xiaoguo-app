@@ -129,12 +129,14 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
           final channel = targets[next++];
           if (_previews.containsKey(channel.id)) continue;
           await _loadChannel(channel);
+          if (next < targets.length) {
+            await Future<void>.delayed(const Duration(milliseconds: 120));
+          }
         }
       }
 
-      await Future.wait([
-        for (var i = 0; i < 3 && i < targets.length; i++) worker(),
-      ]);
+      // 海角等站源并发请求容易返回接口失败 1；改为一次只取一组、间隔 120ms。
+      await Future.wait([worker()]);
     }
 
     await runPool(channels);

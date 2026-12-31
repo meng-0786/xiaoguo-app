@@ -140,6 +140,9 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
     if (!mounted) return;
     final visible = homeFeedTabActive.value;
     if (visible == _homeVisible) return;
+    if (!visible) {
+      unawaited(AppDevice.setPlayerOrientation(PlayerOrientation.portrait));
+    }
     setState(() => _homeVisible = visible);
   }
 
@@ -733,27 +736,15 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
   }
 
   Future<void> _openFullscreen() async {
-    final handle = _handle;
-    if (handle == null) return;
-    handle.session.pause();
-    // 全屏 = 横屏模式；返回后恢复竖屏。
-    await AppDevice.setPlayerOrientation(PlayerOrientation.lockedLandscape);
-    if (!mounted) {
-      await AppDevice.setPlayerOrientation(PlayerOrientation.portrait);
-      return;
-    }
-    await Navigator.of(context, rootNavigator: true).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => HomeFeedPage(
-          store: widget.store,
-          initialItems: List.of(widget.playlist),
-          initialIndex: widget.playlistIndex,
-          showTopBar: false,
-        ),
-      ),
+    if (_handle == null) return;
+    // 竖向 <-> 横屏就地切换，不再推新页面：不重建 PlaybackHandle、不重新加载播放器。
+    final isLandscape =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
+    await AppDevice.setPlayerOrientation(
+      isLandscape
+          ? PlayerOrientation.portrait
+          : PlayerOrientation.lockedLandscape,
     );
-    await AppDevice.setPlayerOrientation(PlayerOrientation.portrait);
-    if (mounted && widget.active) handle.session.setPlaying(true);
   }
 
   void _retryPlayback() {
@@ -1005,6 +996,7 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
     return PopScope(
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) {
+          unawaited(AppDevice.setPlayerOrientation(PlayerOrientation.portrait));
           _handle?.session.pause();
           if (!PictureInPicture.instance.systemWindowActive) {
             PictureInPicture.instance.clear();
