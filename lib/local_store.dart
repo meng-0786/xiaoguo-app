@@ -997,6 +997,12 @@ class LocalStore extends ChangeNotifier {
   }
 
   bool get televisionKeyboard => _backupFlag('televisionKeyboard');
+  bool get startMuted {
+    final value = _settings['startMuted'];
+    return value is bool ? value : true;
+  }
+
+  Future<void> setStartMuted(bool value) => _setting('startMuted', value);
   static const startPageLabels = <String, String>{
     'home': '首页',
     'search': '搜索',

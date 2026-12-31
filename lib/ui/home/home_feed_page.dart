@@ -168,8 +168,13 @@ class _HomeFeedPageState extends State<HomeFeedPage>
     if (_started) return;
     _started = true;
     feedPlaybackSettings.applyJson(widget.store.feedPlaybackSettings);
-    // 只有首页 tab 默认静音；从分类/搜索等推入的 Feed 默认不静音。
-    feedPlaybackSettings.muted = widget.showTopBar;
+    // 首页 tab：设置「启动时静音」开启时默认静音；关闭则沿用上次的静音状态。
+    // 从分类/搜索等推入的 Feed 默认不静音。
+    if (widget.showTopBar) {
+      if (widget.store.startMuted) feedPlaybackSettings.muted = true;
+    } else {
+      feedPlaybackSettings.muted = false;
+    }
     _repository = AppScope.of(context).repository;
     widget.store.addListener(_onStore);
     if (_items == null) {

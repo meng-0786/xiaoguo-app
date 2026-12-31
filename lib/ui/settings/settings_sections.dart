@@ -191,6 +191,14 @@ class SettingsSection extends StatelessWidget {
     return [
       SettingsCard(
         children: [
+          SwitchTile(
+            key: const ValueKey('settings-start-muted'),
+            title: tr('启动时静音'),
+            subtitle: tr('默认开启，每次启动均静音；关闭后记住上次静音状态，下次启动生效'),
+            value: store.startMuted,
+            onChanged: (value) =>
+                saveSetting(context, () => store.setStartMuted(value)),
+          ),
           if (television)
             ValueTile<double>(
               title: tr('默认倍速'),
