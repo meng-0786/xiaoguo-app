@@ -156,11 +156,11 @@ void main() {
       ModuleIndexEntry(id: 'alpha-guoapp', name: '阿尔法', version: '1.2.0'),
       ModuleIndexEntry(id: 'beta', name: '贝塔旧版', version: '1.0.0'),
       ModuleIndexEntry(id: 'beta-guoapp', name: '贝塔新版', version: '2.0.0'),
-      ModuleIndexEntry(id: 'hongguo', name: '红果', version: '1.0.0'),
+      ModuleIndexEntry(id: 'alpha2', name: '红果', version: '1.0.0'),
     ];
     final result = matchRestoredModules(
-      wanted: ['hongguo', 'alpha', 'alpha-guoapp', 'beta-guoapp', 'nowhere'],
-      installed: ['hongguo'],
+      wanted: ['alpha2', 'alpha', 'alpha-guoapp', 'beta-guoapp', 'nowhere'],
+      installed: ['alpha2'],
       index: index,
     );
     expect(result.entries.map((e) => e.id), ['alpha-guoapp', 'beta-guoapp']);
@@ -190,7 +190,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     SourceSite.install(const [
-      SourceSite('hongguo', '红果站源', ''),
+      SourceSite('alpha2', '阿尔法站源', ''),
       SourceSite('beta', '贝塔站源', ''),
       SourceSite('gamma', '伽马站源', '', adult: true),
       SourceSite('disabled', '停用站源', ''),
@@ -199,7 +199,7 @@ void main() {
     restrictedEnabled.value = true;
     addTearDown(() => restrictedEnabled.value = false);
     final repository = _ModulesRepository(const [
-      SourceModule(id: 'hongguo', name: '红果站源', version: '1.0.0'),
+      SourceModule(id: 'alpha2', name: '阿尔法站源', version: '1.0.0'),
       SourceModule(id: 'beta', name: '贝塔站源', version: '1.0.0'),
       SourceModule(id: 'gamma', name: '伽马站源', version: '1.0.0', adult: true),
       SourceModule(id: 'disabled', name: '停用站源', version: '1.0.0'),
@@ -212,8 +212,8 @@ void main() {
     ]);
     final indexCache = jsonEncode([
       const ModuleIndexEntry(
-        id: 'hongguo',
-        name: '红果站源',
+        id: 'alpha2',
+        name: '阿尔法站源',
         version: '1.0.0',
         bundled: true,
       ).toJson(),
@@ -228,7 +228,7 @@ void main() {
           home: ModulesPage(
             store: store,
             updateSource: () async => const [
-              ModuleIndexEntry(id: 'hongguo', name: '红果站源', version: '9.0.0'),
+              ModuleIndexEntry(id: 'alpha2', name: '阿尔法站源', version: '9.0.0'),
             ],
           ),
         ),
@@ -263,13 +263,13 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('modules-update-all')));
     await tester.pumpAndSettle();
     expect(find.text('更新全部 1 个模块？'), findsOneWidget);
-    expect(find.text('红果站源  9.0.0'), findsOneWidget);
+    expect(find.text('阿尔法站源  9.0.0'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('modules-update-all-confirm')));
     await tester.pumpAndSettle();
-    expect(repository.prepared, ['hongguo']);
-    expect(repository.installedTokens, ['token-hongguo']);
-    expect(repository.clearedSources, ['hongguo']);
-    expect(repository.moduleUpdates.latestSource, 'hongguo');
+    expect(repository.prepared, ['alpha2']);
+    expect(repository.installedTokens, ['token-alpha2']);
+    expect(repository.clearedSources, ['alpha2']);
+    expect(repository.moduleUpdates.latestSource, 'alpha2');
     expect(find.text('有更新 (0)'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('module-filter-all')));
     await tester.pumpAndSettle();
@@ -279,7 +279,7 @@ void main() {
     await tester.enterText(find.byType(TextField).first, 'bt');
     await tester.pump();
     expect(find.text('贝塔站源'), findsWidgets);
-    expect(find.text('红果站源'), findsNothing);
+    expect(find.text('阿尔法站源'), findsNothing);
     await tester.enterText(find.byType(TextField).first, '');
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('module-filter-disabled')));
@@ -318,7 +318,7 @@ void main() {
     // 顶部「一键检测」作用于全部已安装站源（普通 + 限制级），结果直接留在卡片上。
     await tester.tap(find.byKey(const ValueKey('modules-check-all')));
     await tester.pumpAndSettle();
-    expect(repository.probes, containsAll(['hongguo', 'beta', 'gamma']));
+    expect(repository.probes, containsAll(['alpha2', 'beta', 'gamma']));
     expect(find.text('站源测速排行'), findsNothing);
     expect(find.byKey(const ValueKey('modules-check-summary')), findsOneWidget);
     expect(
@@ -428,16 +428,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('拖动调整顺序'), findsNothing);
 
-    // 在线仓库目录在这个分支已清空且不再联网；内置只留下红果。
+    // 用户要求：内置 tab 和红果都删了，只剩已安装 / 在线仓库两个 tab。
+    expect(find.text('内置'), findsNothing);
     await tester.tap(find.text('在线仓库'));
     await tester.pumpAndSettle();
     expect(repository.indexCalls, 0);
     expect(find.byKey(const ValueKey('module-card-beta')), findsNothing);
-    await tester.tap(find.text('内置'));
-    await tester.pumpAndSettle();
-    expect(find.text('红果站源'), findsOneWidget);
-    expect(find.text('禁漫天堂'), findsNothing);
-    expect(find.text('Hanime1'), findsNothing);
+    expect(find.text('红果'), findsNothing);
     // 回到已安装继续后面的手动导入断言。
     await tester.tap(
       find.descendant(of: find.byType(TabBar), matching: find.text('已安装')),

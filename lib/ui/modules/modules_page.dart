@@ -92,7 +92,7 @@ List<SourceModule> _arranged(List<SourceModule> modules, List<String> order) {
   return [for (final id in order) ?byId.remove(id), ...byId.values];
 }
 
-List<String> get _tabLabels => [tr('已安装'), tr('在线仓库'), tr('内置')];
+List<String> get _tabLabels => [tr('已安装'), tr('在线仓库')];
 
 class _ModulesPageState extends State<ModulesPage>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
@@ -2602,10 +2602,13 @@ class _ModulesPageState extends State<ModulesPage>
   Widget _installedTab() {
     final allModules = switch (_modules) {
       final loaded? => _arranged(
-        // 限制级没开：模块页只显示红果。
-        restrictedEnabled.value
-            ? loaded
-            : loaded.where((m) => m.id == hongguoSourceId).toList(),
+        // 用户要求：模块页不再显示内置的红果。
+        [
+          for (final module in loaded)
+            if (module.id != hongguoSourceId &&
+                (restrictedEnabled.value || module.id == hongguoSourceId))
+              module,
+        ],
         _moving ?? [for (final site in SourceSite.allValues) site.id],
       ),
       null => null,
@@ -3384,11 +3387,10 @@ class _ModulesPageState extends State<ModulesPage>
       Expanded(
         child: TabBarView(
           controller: _tabs,
-          children: [
-            _installedTab(),
-            _catalogTab(bundled: false),
-            _catalogTab(bundled: true),
-          ],
+            children: [
+              _installedTab(),
+              _catalogTab(bundled: false),
+            ],
         ),
       ),
     ],
