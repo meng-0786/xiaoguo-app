@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../app_language.dart';
 import '../../lan_interconnect.dart';
+import '../../lan_sync.dart';
 import '../../local_store.dart';
 import '../../webdav_sync_data.dart';
 import '../app_scope.dart';
@@ -70,24 +71,65 @@ class _LanInterconnectPageState extends State<LanInterconnectPage> {
   }
 
   /// 对方发来同步快照：和本机合并（收藏、追剧状态、观看记录、最近搜索），
+  LanSyncPayload _outgoing(SyncSnapshot snapshot) => LanSyncPayload(
+    snapshot: snapshot,
+    blockTaggedContent: widget.store.blockTaggedContent,
+    hideUntaggedContent: widget.store.hideUntaggedContent,
+    blockedTags: widget.store.blockedTags,
+  );
+
+  Future<void> _applyContentPrefs({
+    required bool blockTaggedContent,
+    required bool hideUntaggedContent,
+    required List<String> blockedTags,
+  }) async {
+    final store = widget.store;
+    if (store.blockedTags.join('\u0001') != blockedTags.join('\u0001')) {
+      await store.setBlockedTags(blockedTags);
+    }
+    if (store.blockTaggedContent != blockTaggedContent) {
+      await store.setBlockTaggedContent(blockTaggedContent);
+    }
+    if (store.hideUntaggedContent != hideUntaggedContent) {
+      await store.setHideUntaggedContent(hideUntaggedContent);
+    }
+  }
+
   /// 把合并结果落地并把合并后的快照回给对方。
   Future<String> _mergeIncoming(String incoming) async {
     final local = await widget.store.exportSyncSnapshot();
-    final remote = SyncSnapshot.decode(incoming);
-    final merged = mergeSyncSnapshots(local, remote, now: DateTime.now());
+    final outgoing = _outgoing(local);
+    final remote = LanSyncPayload.decode(incoming);
+    final merged = mergeSyncSnapshots(
+      local,
+      remote.snapshot,
+      now: DateTime.now(),
+    );
     if (merged.localChanged) {
       await widget.store.applySyncSnapshot(
         merged.merged,
         epoch: widget.store.profileEpoch,
       );
     }
-    return merged.merged.encode();
+    final prefs = LanSyncPayload.mergePrefs(outgoing, remote);
+    await _applyContentPrefs(
+      blockTaggedContent: prefs.blockTaggedContent,
+      hideUntaggedContent: prefs.hideUntaggedContent,
+      blockedTags: prefs.blockedTags,
+    );
+    return LanSyncPayload(
+      snapshot: merged.merged,
+      blockTaggedContent: prefs.blockTaggedContent,
+      hideUntaggedContent: prefs.hideUntaggedContent,
+      blockedTags: prefs.blockedTags,
+    ).encode();
   }
 
   Future<void> _sync(LanPeer peer) async {
     if (!widget.store.lanPairedDeviceIds.contains(peer.id)) return;
     final local = await widget.store.exportSyncSnapshot();
-    final mergedContent = await _service.syncWith(peer, local.encode());
+    final outgoing = _outgoing(local);
+    final mergedContent = await _service.syncWith(peer, outgoing.encode());
     if (mergedContent == null) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -96,17 +138,29 @@ class _LanInterconnectPageState extends State<LanInterconnectPage> {
       }
       return;
     }
-    final remote = SyncSnapshot.decode(mergedContent);
-    final merged = mergeSyncSnapshots(local, remote, now: DateTime.now());
+    final remote = LanSyncPayload.decode(mergedContent);
+    final merged = mergeSyncSnapshots(
+      local,
+      remote.snapshot,
+      now: DateTime.now(),
+    );
     if (merged.localChanged) {
       await widget.store.applySyncSnapshot(
         merged.merged,
         epoch: widget.store.profileEpoch,
       );
     }
+    final prefs = LanSyncPayload.mergePrefs(outgoing, remote);
+    await _applyContentPrefs(
+      blockTaggedContent: prefs.blockTaggedContent,
+      hideUntaggedContent: prefs.hideUntaggedContent,
+      blockedTags: prefs.blockedTags,
+    );
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(tr('已与 {0} 同步收藏、观看记录和追剧状态', [peer.name]))),
+      SnackBar(
+        content: Text(tr('已与 {0} 同步收藏、观看记录、追剧状态和内容偏好', [peer.name])),
+      ),
     );
     setState(() {});
   }
@@ -357,7 +411,7 @@ class _LanInterconnectPageState extends State<LanInterconnectPage> {
           ),
           const SizedBox(height: 8),
           Text(
-            tr('当前版本已支持：同一 Wi-Fi 下互相发现、配对；已配对设备间点「同步」可双向合并收藏、观看记录、追剧状态和最近搜索。模块/设置同步与投送播放暂未接入。离开本页后，只有「允许已配对设备随时连接」开启且存在已配对设备时才会继续监听。'),
+            tr('当前版本已支持：同一 Wi-Fi 下互相发现、配对；已配对设备间点「同步」可双向合并收藏、观看记录、追剧状态、最近搜索和内容屏蔽偏好；在播放页的「投屏/投送」里可选已配对的局域网设备投送当前剧集。模块及其它设置同步、投送后的精确续播还在完善。离开本页后，只有「允许已配对设备随时连接」开启且存在已配对设备时才会继续监听。'),
             style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12.5),
           ),
         ],

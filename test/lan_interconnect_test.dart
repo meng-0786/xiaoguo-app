@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:duanju_app/lan_interconnect.dart';
+import 'package:duanju_app/lan_sync.dart';
+import 'package:duanju_app/webdav_sync_data.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fakes.dart';
@@ -92,6 +94,38 @@ void main() {
       await service.stop();
       HttpOverrides.global = previousOverrides;
     }
+  });
+
+  test('LAN sync payload carries content preferences and merges them', () {
+    final payload = LanSyncPayload(
+      snapshot: SyncSnapshot.empty(),
+      blockTaggedContent: true,
+      hideUntaggedContent: true,
+      blockedTags: const ['恐怖'],
+    );
+    final encoded = payload.encode();
+    final decoded = LanSyncPayload.decode(encoded);
+    expect(decoded.blockedTags, ['恐怖']);
+    expect(decoded.blockTaggedContent, isTrue);
+    expect(decoded.hideUntaggedContent, isTrue);
+    expect(decoded.snapshot.favorites, isEmpty);
+
+    final remote = LanSyncPayload(
+      snapshot: SyncSnapshot.empty(),
+      blockTaggedContent: false,
+      hideUntaggedContent: false,
+      blockedTags: const ['恐怖', '惊悚'],
+    );
+    final merged = LanSyncPayload.mergePrefs(payload, remote);
+    expect(merged.blockTaggedContent, isTrue);
+    expect(merged.hideUntaggedContent, isTrue);
+    expect(merged.blockedTags, ['恐怖', '惊悚']);
+
+    // 535 的旧纯 SyncSnapshot 内容也能解码（偏好取默认）。
+    final legacy = LanSyncPayload.decode(SyncSnapshot.empty().encode());
+    expect(legacy.blockTaggedContent, isTrue);
+    expect(legacy.hideUntaggedContent, isFalse);
+    expect(legacy.blockedTags, isEmpty);
   });
 
   test('beacon round trip and validation', () {
