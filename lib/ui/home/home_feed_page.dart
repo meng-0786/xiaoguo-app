@@ -520,6 +520,10 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
     handle.session.removeListener(_changed);
     // dispose 是异步收尾（等 resolve/operations）；先立刻静音暂停，避免返回后还响。
     handle.session.pause();
+    // 清掉 PiP 的 autoEnter 状态，返回/离开 Feed 时不要自动弹小窗。
+    if (!PictureInPicture.instance.systemWindowActive) {
+      PictureInPicture.instance.clear();
+    }
     handle.dispose();
   }
 
@@ -885,7 +889,12 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
     final bottom = bottomInset < 18 ? 22.0 : bottomInset + 6;
     return PopScope(
       onPopInvokedWithResult: (didPop, _) {
-        if (didPop) _handle?.session.pause();
+        if (didPop) {
+          _handle?.session.pause();
+          if (!PictureInPicture.instance.systemWindowActive) {
+            PictureInPicture.instance.clear();
+          }
+        }
       },
       child: Column(
         children: [
