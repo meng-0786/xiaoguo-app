@@ -12,7 +12,6 @@ import '../../models.dart';
 import '../app_scope.dart';
 import '../home/home_feed_page.dart';
 import '../explore/category_detail_page.dart';
-import '../explore/explore_page.dart';
 import '../explore/source_actions.dart';
 import '../sections/section_switcher.dart' show coverLandscapeFor;
 import '../shell/app_shell.dart';
@@ -265,9 +264,6 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
     );
   }
 
-  Future<void> _openDiscover() =>
-      openPage<void>(context, (_) => ExplorePage(store: widget.store));
-
   void _openTags() {
     unawaited(
       openPage<void>(
@@ -382,14 +378,6 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
             ),
           ),
           const Spacer(),
-          IconButton(
-            key: const ValueKey('category-hub-discover'),
-            tooltip: tr('发现频道'),
-            visualDensity: VisualDensity.compact,
-            onPressed: _openDiscover,
-            icon: Icon(Icons.explore_outlined, size: 21, color: p.on),
-          ),
-          const SizedBox(width: 2),
           // 对齐 HGhubX .ios-source-pill：radius 999、min-height 36、
           // padding 6/12、字号 13、gap 8、max-width min(180, 46vw)。
           ConstrainedBox(

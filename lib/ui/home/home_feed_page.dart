@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../app_language.dart';
 import '../../core_bridge.dart';
@@ -13,6 +14,27 @@ import '../shell/app_shell.dart';
 import 'playback_settings_panel.dart';
 
 final _feedDetailFutures = <String, Future<DramaDetail>>{};
+int _immersiveFeedPages = 0;
+
+void _enterFeedImmersive() {
+  if (_immersiveFeedPages++ == 0) {
+    unawaited(
+      SystemChrome.setEnabledSystemUIMode(
+        SystemUiMode.immersiveSticky,
+      ).catchError((Object _) {}),
+    );
+  }
+}
+
+void _exitFeedImmersive() {
+  if (--_immersiveFeedPages > 0) return;
+  _immersiveFeedPages = 0;
+  unawaited(
+    SystemChrome.setEnabledSystemUIMode(
+      SystemUiMode.edgeToEdge,
+    ).catchError((Object _) {}),
+  );
+}
 
 Future<DramaDetail> _feedDetail(AppRepository repository, Drama drama) {
   final key = '${drama.source}:${drama.id}';
@@ -91,6 +113,7 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
   void initState() {
     super.initState();
     _source = widget.store.source;
+    if (!widget.showTopBar) _enterFeedImmersive();
     if (widget.initialItems != null) {
       _items = widget.initialItems;
       _index = widget.initialIndex.clamp(0, widget.initialItems!.length - 1);
@@ -117,6 +140,7 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
   void dispose() {
     widget.store.removeListener(_onStore);
     _page.dispose();
+    if (!widget.showTopBar) _exitFeedImmersive();
     super.dispose();
   }
 
@@ -285,6 +309,8 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
                       drama: items[index],
                       store: widget.store,
                       active: index == _index,
+                      playlist: items,
+                      playlistIndex: index,
                       onNextVideo: () {
                         if (index + 1 < items.length) {
                           unawaited(
@@ -385,12 +411,16 @@ class _FeedVideoPage extends StatefulWidget {
     required this.drama,
     required this.store,
     required this.active,
+    required this.playlist,
+    required this.playlistIndex,
     required this.onNextVideo,
     required this.onPreviousVideo,
   });
   final Drama drama;
   final LocalStore store;
   final bool active;
+  final List<Drama> playlist;
+  final int playlistIndex;
   final VoidCallback onNextVideo;
   final VoidCallback onPreviousVideo;
 
@@ -507,7 +537,11 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
       if (_settings.muted && handle.session.player.state.volume > 0) {
         handle.session.toggleMute();
       }
-      if (!widget.active) handle.session.pause();
+      if (widget.active) {
+        handle.session.setPlaying(true);
+      } else {
+        handle.session.pause();
+      }
       setState(() {
         _handle = handle;
         _loading = false;
@@ -535,6 +569,30 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
     );
     if (result == 'episodes') await _openEpisodes();
     if (mounted) setState(() {});
+  }
+
+  Future<void> _openFullscreen() async {
+    final handle = _handle;
+    if (handle == null) return;
+    handle.session.pause();
+    await Navigator.of(context, rootNavigator: true).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => HomeFeedPage(
+          store: widget.store,
+          initialItems: List.of(widget.playlist),
+          initialIndex: widget.playlistIndex,
+          showTopBar: false,
+        ),
+      ),
+    );
+    if (mounted && widget.active) handle.session.setPlaying(true);
+  }
+
+  void _retryPlayback() {
+    final handle = _handle;
+    if (handle == null) return;
+    final session = handle.session;
+    unawaited(session.play(session.index, position: session.currentPosition));
   }
 
   Future<void> _openEpisodes() async {
@@ -696,7 +754,7 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
                 Positioned.fill(
                   child: PlayerVideo(handle: handle, player: session.player),
                 ),
-                if (session.paused)
+                if (session.paused && !session.loading && session.error == null)
                   const Center(
                     child: Icon(
                       Icons.play_arrow_rounded,
@@ -844,6 +902,13 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
                         active: _settings.swipeEpisode,
                         onTap: _toggleSwipeEpisode,
                       ),
+                      const SizedBox(width: 8),
+                      _FeedControlButton(
+                        key: const ValueKey('feed-fullscreen-control'),
+                        icon: Icons.fullscreen_rounded,
+                        active: false,
+                        onTap: () => unawaited(_openFullscreen()),
+                      ),
                     ],
                   ),
                 ),
@@ -866,6 +931,64 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
                     ),
                   ),
                 ),
+                if (session.loading || session.error != null)
+                  Positioned.fill(
+                    child: ColoredBox(
+                      color: Colors.black54,
+                      child: Center(
+                        child: session.error != null
+                            ? Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 28,
+                                ),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      tr('播放失败：{0}', [session.error!]),
+                                      textAlign: TextAlign.center,
+                                      maxLines: 4,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: Colors.white70,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    FilledButton(
+                                      key: const ValueKey(
+                                        'feed-playback-retry',
+                                      ),
+                                      onPressed: _retryPlayback,
+                                      child: Text(tr('重试')),
+                                    ),
+                                  ],
+                                ),
+                              )
+                            : Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const SizedBox(
+                                    width: 30,
+                                    height: 30,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2.6,
+                                      color: Colors.white70,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  Text(
+                                    tr('正在加载播放地址…'),
+                                    style: const TextStyle(
+                                      color: Colors.white70,
+                                      fontSize: 12.5,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -920,11 +1043,11 @@ class _FeedControlButton extends StatelessWidget {
     child: InkWell(
       onTap: onTap,
       child: SizedBox(
-        width: 44,
-        height: 44,
+        width: 38,
+        height: 38,
         child: Icon(
           icon,
-          size: 22,
+          size: 18,
           color: active ? const Color(0xFFE9A23B) : Colors.white,
         ),
       ),
