@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui' as ui;
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -26,6 +27,7 @@ import '../shell/app_shell.dart';
 import '../settings/settings_page.dart';
 import '../settings/appearance_settings.dart' show themeModes;
 import '../settings/source_account_view.dart';
+import '../settings/source_qr_scan.dart';
 import '../discovery/discovery_widgets.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/drama_tile.dart';
@@ -90,6 +92,107 @@ class MinePage extends StatelessWidget {
       openPage<void>(context, (_) => ModulesPage(store: store));
 
   void _openSettings(BuildContext context) => openSettings(context, store);
+
+  Future<void> _scanTvQr(BuildContext context) async {
+    final text = await scanSourceQrText(context);
+    if (text == null || !context.mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(tr('扫一扫')),
+        content: SingleChildScrollView(child: SelectableText(text)),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: text));
+              Navigator.pop(dialog);
+            },
+            child: Text(tr('复制内容')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: Text(tr('关闭')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _mineSourcePill(BuildContext context, SourceSite source) {
+    final p = HubPalette.of(context);
+    final label = store.sourceLabel(source.id);
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxWidth: math.min(MediaQuery.sizeOf(context).width * 0.62, 240),
+      ),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(999),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x1A101624),
+              blurRadius: 14,
+              offset: Offset(0, 4),
+            ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(999),
+          child: BackdropFilter(
+            filter: ui.ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0xD1FFFFFF), Color(0x8FFFFFFF)],
+                ),
+                border: Border.all(color: const Color(0x1F121826)),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  key: const ValueKey('mine-source-pill'),
+                  borderRadius: BorderRadius.circular(999),
+                  onTap: () => pickSource(context, store),
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 36),
+                    alignment: Alignment.center,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.layers_outlined, size: 18, color: p.on),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: p.on,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Icon(Icons.expand_more_rounded, size: 13, color: p.on),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   // 入口说具体事：下载带实时数量，不再是光秃秃三个名字排排站。
   Widget _entries(BuildContext context) => ListenableBuilder(
@@ -208,6 +311,24 @@ class MinePage extends StatelessWidget {
               color: p.s1,
               shape: CircleBorder(side: BorderSide(color: p.edge)),
               child: IconButton(
+                key: const ValueKey('mine-scan'),
+                tooltip: tr('扫一扫'),
+                iconSize: 20,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(
+                  width: 42,
+                  height: 42,
+                ),
+                color: p.on,
+                onPressed: () => _scanTvQr(context),
+                icon: const Icon(Icons.qr_code_scanner_rounded),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Material(
+              color: p.s1,
+              shape: CircleBorder(side: BorderSide(color: p.edge)),
+              child: IconButton(
                 tooltip: tr('设置'),
                 iconSize: 20,
                 padding: EdgeInsets.zero,
@@ -227,12 +348,7 @@ class MinePage extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
           child: Align(
             alignment: Alignment.centerLeft,
-            child: HubPill(
-              label: store.sourceLabel(source.id),
-              icon: Icons.layers_outlined,
-              trailing: Icon(Icons.expand_more_rounded, size: 18, color: p.mut),
-              onTap: () => pickSource(context, store),
-            ),
+            child: _mineSourcePill(context, source),
           ),
         ),
         Padding(
