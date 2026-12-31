@@ -326,7 +326,9 @@ class _LiveSdkViewState extends State<_LiveSdkView> {
   @override
   void dispose() {
     try {
-      unawaited(_controller.runJavaScript('window.__guoLiveDestroy && window.__guoLiveDestroy()'));
+      _controller
+          .runJavaScript('window.__guoLiveDestroy && window.__guoLiveDestroy()')
+          .catchError((Object _) {});
     } catch (_) {}
     final server = _server;
     _server = null;
