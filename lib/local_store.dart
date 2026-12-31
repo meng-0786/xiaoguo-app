@@ -1002,6 +1002,41 @@ class LocalStore extends ChangeNotifier {
     return value is bool ? value : true;
   }
 
+  bool get blockTaggedContent {
+    final value = _settings['blockTaggedContent'];
+    return value is bool ? value : true;
+  }
+
+  bool get hideUntaggedContent => _settings['hideUntaggedContent'] == true;
+
+  List<String> get blockedTags {
+    final raw = _settings['blockedTags'];
+    if (raw is! List) return const [];
+    return [
+      for (final item in raw)
+        if (item is String && item.trim().isNotEmpty) item.trim(),
+    ];
+  }
+
+  Future<void> setBlockTaggedContent(bool value) =>
+      _setting('blockTaggedContent', value);
+  Future<void> setHideUntaggedContent(bool value) =>
+      _setting('hideUntaggedContent', value);
+  Future<void> setBlockedTags(List<String> tags) => _setting('blockedTags', [
+    for (final tag in tags)
+      if (tag.trim().isNotEmpty) tag.trim(),
+  ]);
+
+  /// 内容屏蔽：按完整标签匹配（不分大小写/首尾空白）；不影响收藏和观看记录。
+  bool isDramaBlockedByTags(Drama drama) {
+    final tags = [for (final tag in drama.tags) tag.trim().toLowerCase()];
+    if (tags.isEmpty) return hideUntaggedContent;
+    if (!blockTaggedContent) return false;
+    final blocked = {for (final tag in blockedTags) tag.toLowerCase()};
+    if (blocked.isEmpty) return false;
+    return tags.any(blocked.contains);
+  }
+
   Future<void> setStartMuted(bool value) async {
     await _setting('startMuted', value);
     if (!value) {

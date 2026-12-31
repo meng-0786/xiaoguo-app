@@ -154,6 +154,7 @@ class SettingsSection extends StatelessWidget {
     final preferences = store.playbackPreferences;
     void savePreferences(PlaybackPreferences next) =>
         saveSetting(context, () => store.setPlaybackPreferences(next));
+
     return [
       SettingsCard(
         children: [
@@ -197,6 +198,30 @@ class SettingsSection extends StatelessWidget {
             value: store.startMuted,
             onChanged: (value) =>
                 saveSetting(context, () => store.setStartMuted(value)),
+          ),
+          SwitchTile(
+            key: const ValueKey('settings-block-tag-content'),
+            title: tr('内容屏蔽'),
+            subtitle: tr('自动隐藏含已屏蔽标签的内容，不删除收藏和观看记录'),
+            value: store.blockTaggedContent,
+            onChanged: (value) =>
+                saveSetting(context, () => store.setBlockTaggedContent(value)),
+          ),
+          SwitchTile(
+            key: const ValueKey('settings-hide-untagged'),
+            title: tr('隐藏无标签视频'),
+            subtitle: tr('同时隐藏未标注标签的内容'),
+            value: store.hideUntaggedContent,
+            onChanged: (value) =>
+                saveSetting(context, () => store.setHideUntaggedContent(value)),
+          ),
+          SettingsTile(
+            key: const ValueKey('settings-blocked-tags'),
+            title: tr('已屏蔽标签（{0}）', [store.blockedTags.length]),
+            subtitle: store.blockedTags.isEmpty
+                ? tr('点击添加要屏蔽的标签')
+                : store.blockedTags.join('、'),
+            onTap: () => _editBlockedTagsDialog(context, store),
           ),
           // 用户要求去掉默认倍速的调节条，改成 HGhubX 的选项胶囊。
           ValueTile<double>(
@@ -1203,4 +1228,41 @@ class _SourceChecklistTile extends StatelessWidget {
       );
     },
   );
+}
+
+Future<void> _editBlockedTagsDialog(
+  BuildContext context,
+  LocalStore store,
+) async {
+  final controller = TextEditingController(text: store.blockedTags.join('、'));
+  final raw = await showDialog<String>(
+    context: context,
+    builder: (dialog) => AlertDialog(
+      title: Text(tr('已屏蔽标签')),
+      content: TextField(
+        key: const ValueKey('settings-blocked-tags-input'),
+        controller: controller,
+        maxLines: 3,
+        decoration: InputDecoration(hintText: tr('输入完整标签，用逗号或顿号分隔，例如：恐怖、猎奇')),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialog),
+          child: Text(tr('取消')),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(dialog, controller.text),
+          child: Text(tr('保存')),
+        ),
+      ],
+    ),
+  );
+  if (raw == null || !context.mounted) return;
+  final tags = raw
+      .split(RegExp(r'[,，、\n]'))
+      .map((tag) => tag.trim())
+      .where((tag) => tag.isNotEmpty)
+      .toSet()
+      .toList();
+  await saveSetting(context, () => store.setBlockedTags(tags));
 }

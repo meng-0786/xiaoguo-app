@@ -225,7 +225,9 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
       if (!mounted || _source.id != sourceId) return;
       final playable = [
         for (final drama in page.items)
-          if (!isImageOnlyDrama(drama)) drama,
+          if (!isImageOnlyDrama(drama) &&
+              !widget.store.isDramaBlockedByTags(drama))
+            drama,
       ];
       setState(() {
         _previewFailed.remove(channel.id);

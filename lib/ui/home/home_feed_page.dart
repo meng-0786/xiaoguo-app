@@ -121,7 +121,9 @@ class _HomeFeedPageState extends State<HomeFeedPage>
       final targetIndex = widget.initialIndex.clamp(0, original.length - 1);
       final filtered = [
         for (final drama in original)
-          if (!isImageOnlyDrama(drama)) drama,
+          if (!isImageOnlyDrama(drama) &&
+              !widget.store.isDramaBlockedByTags(drama))
+            drama,
       ];
       _items = filtered;
       final foundTarget = filtered.indexWhere(
@@ -228,7 +230,9 @@ class _HomeFeedPageState extends State<HomeFeedPage>
         if (!mounted || generation != _generation) return;
         final cachedItems = [
           for (final drama in cached.items)
-            if (!isImageOnlyDrama(drama)) drama,
+            if (!isImageOnlyDrama(drama) &&
+                !widget.store.isDramaBlockedByTags(drama))
+              drama,
         ];
         if (cachedItems.isNotEmpty) {
           setState(() {
@@ -246,7 +250,9 @@ class _HomeFeedPageState extends State<HomeFeedPage>
       if (!mounted || generation != _generation) return;
       final pageItems = [
         for (final drama in page.items)
-          if (!isImageOnlyDrama(drama)) drama,
+          if (!isImageOnlyDrama(drama) &&
+              !widget.store.isDramaBlockedByTags(drama))
+            drama,
       ];
       setState(() {
         _items = pageItems;
