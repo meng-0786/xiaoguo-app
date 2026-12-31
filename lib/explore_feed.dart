@@ -54,6 +54,7 @@ class ExploreFeed extends ChangeNotifier {
   String? _resumeSource;
   String? _resumeTab;
   int _resumeRevision = -1;
+  String _resumeFilter = '';
   WatchEntry? _resumeEntry;
   bool _disposed = false;
 
@@ -85,6 +86,7 @@ class ExploreFeed extends ChangeNotifier {
       resume?.drama.episodes,
       resume?.drama.title,
       resume?.drama.cover,
+      store.contentFilterSignature,
       SourceSite.values,
     );
   }
@@ -118,27 +120,47 @@ class ExploreFeed extends ChangeNotifier {
     final source = this.source;
     if (source == null || tab.id != tabs.first.id) return null;
     final revision = store.libraryRevision;
+    final filter = store.contentFilterSignature;
     if (_resumeSource == source.id &&
         _resumeTab == tab.id &&
-        _resumeRevision == revision) {
+        _resumeRevision == revision &&
+        _resumeFilter == filter) {
       return _resumeEntry;
     }
     _resumeSource = source.id;
     _resumeTab = tab.id;
     _resumeRevision = revision;
-    return _resumeEntry = store.history
-        .where((entry) => entry.drama.source == source.id)
-        .firstOrNull;
+    _resumeFilter = filter;
+    for (final entry in store.history) {
+      if (entry.drama.source != source.id) continue;
+      if (store.isDramaBlockedByTags(entry.drama)) continue;
+      return _resumeEntry = entry;
+    }
+    return _resumeEntry = null;
   }
 
-  Drama? featuredIn(CatalogCategory tab) =>
-      store.exploreBanner && tab.id == recommendTab.id && resumeIn(tab) == null
-      ? _feeds[tab.id]?.items.firstOrNull
-      : null;
+  Drama? featuredIn(CatalogCategory tab) {
+    if (!store.exploreBanner ||
+        tab.id != recommendTab.id ||
+        resumeIn(tab) != null) {
+      return null;
+    }
+    for (final drama in _feeds[tab.id]?.items ?? const <Drama>[]) {
+      if (!store.isDramaBlockedByTags(drama)) return drama;
+    }
+    return null;
+  }
 
   List<Drama> itemsIn(CatalogCategory tab) {
     final items = _feeds[tab.id]?.items ?? const <Drama>[];
-    return featuredIn(tab) == null ? items : items.skip(1).toList();
+    final visible = store.visibleDramas(items);
+    final featured = featuredIn(tab);
+    if (featured == null) return visible;
+    final at = visible.indexWhere(
+      (drama) => drama.id == featured.id && drama.source == featured.source,
+    );
+    if (at < 0) return visible;
+    return [...visible.sublist(0, at), ...visible.sublist(at + 1)];
   }
 
   void select(String id) {

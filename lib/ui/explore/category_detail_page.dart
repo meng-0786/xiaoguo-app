@@ -40,14 +40,24 @@ class _CategoryDetailPageState extends State<CategoryDetailPage> {
   final _feeds = <String, DramaFeed>{};
   late String _sortId;
   late DramaFeed _feed;
+  String _filterSignature = '';
 
   @override
   void initState() {
     super.initState();
     _sortId = widget.category.sorts.first.id;
+    _filterSignature = widget.store.contentFilterSignature;
     _feed = _createFeed(_sortId);
     unawaited(_feed.reload());
     widget.repository.moduleUpdates.addListener(_moduleUpdated);
+    widget.store.addListener(_onStore);
+  }
+
+  void _onStore() {
+    final signature = widget.store.contentFilterSignature;
+    if (signature == _filterSignature || !mounted) return;
+    _filterSignature = signature;
+    setState(() {});
   }
 
   DramaFeed _createFeed(String sort) {
@@ -92,6 +102,7 @@ class _CategoryDetailPageState extends State<CategoryDetailPage> {
   @override
   void dispose() {
     widget.repository.moduleUpdates.removeListener(_moduleUpdated);
+    widget.store.removeListener(_onStore);
     _scroll.dispose();
     for (final feed in _feeds.values) {
       feed.dispose();
@@ -219,7 +230,9 @@ class _CategoryDetailPageState extends State<CategoryDetailPage> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  tr('已加载 {0} 部', [_feed.items.length]),
+                  tr('已加载 {0} 部', [
+                    widget.store.visibleDramas(_feed.items).length,
+                  ]),
                   key: const ValueKey('category-detail-count'),
                   style: TextStyle(
                     fontSize: 12.5,
@@ -255,13 +268,14 @@ class _CategoryDetailPageState extends State<CategoryDetailPage> {
 
   Widget _body(FormFactor form, double inset) {
     final feed = _feed;
-    if (feed.items.isEmpty && feed.loading) {
+    final visible = widget.store.visibleDramas(feed.items);
+    if (visible.isEmpty && feed.loading) {
       return DramaGridSkeleton(
         moduleKey: widget.source.id,
         padding: EdgeInsets.fromLTRB(inset, 12, inset, 0),
       );
     }
-    if (feed.items.isEmpty && feed.error.isNotEmpty) {
+    if (visible.isEmpty && feed.error.isNotEmpty) {
       return StatusView(
         title: tr('暂时无法加载'),
         message: feed.error,
@@ -270,7 +284,7 @@ class _CategoryDetailPageState extends State<CategoryDetailPage> {
         onAction: () => feed.reload(force: true),
       );
     }
-    if (feed.items.isEmpty && !feed.loading) {
+    if (visible.isEmpty && !feed.loading) {
       return StatusView(
         title: tr('这里还没有剧'),
         message: tr('换一个分类看看'),
@@ -279,7 +293,6 @@ class _CategoryDetailPageState extends State<CategoryDetailPage> {
         onAction: () => feed.reload(force: true),
       );
     }
-    final visible = feed.items;
     final list = CustomScrollView(
       controller: _scroll,
       dragStartBehavior: AppScope.dragStartOf(context),

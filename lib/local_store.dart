@@ -1080,6 +1080,17 @@ class LocalStore extends ChangeNotifier {
     return tags.any(blocked.contains);
   }
 
+  /// 筛选规则变化标识：列表页用它判断设置变化后要重新过滤。
+  String get contentFilterSignature =>
+      '${blockTaggedContent ? 1 : 0}|${hideUntaggedContent ? 1 : 0}|'
+      '${blockedTags.join('\u0001')}';
+
+  /// 浏览列表统一用：去掉命中内容屏蔽的条目（只影响展示，不删收藏/记录）。
+  List<Drama> visibleDramas(Iterable<Drama> dramas) => [
+    for (final drama in dramas)
+      if (!isDramaBlockedByTags(drama)) drama,
+  ];
+
   Future<void> setStartMuted(bool value) async {
     await _setting('startMuted', value);
     if (!value) {

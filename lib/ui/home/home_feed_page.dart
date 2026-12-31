@@ -104,6 +104,7 @@ class _HomeFeedPageState extends State<HomeFeedPage>
   bool _hasMore = false;
   bool _loadingMore = false;
   bool _appVisible = true;
+  String _filterSignature = '';
 
   @override
   void initState() {
@@ -174,6 +175,7 @@ class _HomeFeedPageState extends State<HomeFeedPage>
     super.didChangeDependencies();
     if (_started) return;
     _started = true;
+    _filterSignature = widget.store.contentFilterSignature;
     feedPlaybackSettings.applyJson(widget.store.feedPlaybackSettings);
     // 首页 tab：设置「启动时静音」开启时默认静音；关闭则沿用上次的静音状态。
     // 从分类/搜索等推入的 Feed 默认不静音。
@@ -205,6 +207,40 @@ class _HomeFeedPageState extends State<HomeFeedPage>
 
   void _onStore() {
     if (!mounted) return;
+    final signature = widget.store.contentFilterSignature;
+    if (signature != _filterSignature) {
+      _filterSignature = signature;
+      if (widget.initialItems == null) {
+        unawaited(_load());
+        return;
+      }
+      final filtered = [
+        for (final drama in widget.initialItems!)
+          if (!isImageOnlyDrama(drama) &&
+              !widget.store.isDramaBlockedByTags(drama))
+            drama,
+      ];
+      final current = _items != null && _index < _items!.length
+          ? _items![_index]
+          : null;
+      var nextIndex = current == null
+          ? 0
+          : filtered.indexWhere(
+              (drama) =>
+                  drama.id == current.id && drama.source == current.source,
+            );
+      if (nextIndex < 0) nextIndex = 0;
+      setState(() {
+        _items = filtered;
+        _index = filtered.isEmpty ? 0 : nextIndex.clamp(0, filtered.length - 1);
+      });
+      if (_page.hasClients) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _page.hasClients) _page.jumpToPage(_index);
+        });
+      }
+      return;
+    }
     if (widget.initialItems == null &&
         widget.store.source.isNotEmpty &&
         widget.store.source != _source) {
@@ -299,6 +335,7 @@ class _HomeFeedPageState extends State<HomeFeedPage>
       final fresh = <Drama>[];
       for (final drama in page.items) {
         if (isImageOnlyDrama(drama)) continue;
+        if (widget.store.isDramaBlockedByTags(drama)) continue;
         if (existing.add('${drama.source}:${drama.id}')) fresh.add(drama);
       }
       setState(() {

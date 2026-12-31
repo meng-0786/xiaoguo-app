@@ -43,20 +43,31 @@ class _DiscoveryFeedPageState extends State<DiscoveryFeedPage> {
   final _refreshKey = GlobalKey<PullRefreshState>();
   late final DramaFeed _feed;
   String _sortId = 'default';
+  String _filterSignature = '';
 
   @override
   void initState() {
     super.initState();
+    _filterSignature = widget.store.contentFilterSignature;
     _feed = DramaFeed(load: widget.load)..addListener(_changed);
     unawaited(_feed.reload());
+    widget.store.addListener(_onStore);
   }
 
   void _changed() {
     if (mounted) setState(() {});
   }
 
+  void _onStore() {
+    final signature = widget.store.contentFilterSignature;
+    if (signature == _filterSignature || !mounted) return;
+    _filterSignature = signature;
+    setState(() {});
+  }
+
   @override
   void dispose() {
+    widget.store.removeListener(_onStore);
     _feed.removeListener(_changed);
     _feed.dispose();
     _scroll.dispose();
@@ -127,7 +138,9 @@ class _DiscoveryFeedPageState extends State<DiscoveryFeedPage> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  tr('已加载 {0} 部', [_feed.items.length]),
+                  tr('已加载 {0} 部', [
+                    widget.store.visibleDramas(_feed.items).length,
+                  ]),
                   key: const ValueKey('discovery-feed-count'),
                   style: TextStyle(
                     fontSize: 12.5,
@@ -256,13 +269,14 @@ class _DiscoveryFeedPageState extends State<DiscoveryFeedPage> {
 
   Widget _body(FormFactor form, double inset) {
     final feed = _feed;
-    if (feed.items.isEmpty && feed.loading) {
+    final visible = _sortedItems(widget.store.visibleDramas(feed.items));
+    if (visible.isEmpty && feed.loading) {
       return DramaGridSkeleton(
         moduleKey: widget.source.id,
         padding: EdgeInsets.fromLTRB(inset, 12, inset, 0),
       );
     }
-    if (feed.items.isEmpty && feed.error.isNotEmpty) {
+    if (visible.isEmpty && feed.error.isNotEmpty) {
       return StatusView(
         title: tr('暂时无法加载'),
         message: feed.error,
@@ -271,7 +285,7 @@ class _DiscoveryFeedPageState extends State<DiscoveryFeedPage> {
         onAction: () => feed.reload(force: true),
       );
     }
-    if (feed.items.isEmpty && !feed.loading) {
+    if (visible.isEmpty && !feed.loading) {
       return StatusView(
         title: tr('这里还没有内容'),
         message: tr('换一个标签看看'),
@@ -280,7 +294,6 @@ class _DiscoveryFeedPageState extends State<DiscoveryFeedPage> {
         onAction: () => feed.reload(force: true),
       );
     }
-    final visible = _sortedItems(feed.items);
     final list = CustomScrollView(
       controller: _scroll,
       dragStartBehavior: AppScope.dragStartOf(context),

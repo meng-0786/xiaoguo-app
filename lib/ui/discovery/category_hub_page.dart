@@ -58,6 +58,7 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
   String _error = '';
   bool _loading = true;
   bool _allExpanded = true;
+  String _filterSignature = '';
 
   double _heroDrag = 0;
   List<_HeroSlide> _hero = const [];
@@ -69,7 +70,22 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
   void initState() {
     super.initState();
     _source = _resolveSource(widget.source.id) ?? widget.source;
+    _filterSignature = widget.store.contentFilterSignature;
+    widget.store.addListener(_onStore);
     unawaited(_load());
+  }
+
+  void _onStore() {
+    final signature = widget.store.contentFilterSignature;
+    if (signature == _filterSignature || !mounted) return;
+    _filterSignature = signature;
+    setState(() {
+      for (final entry in _previews.entries) {
+        _previews[entry.key] = widget.store.visibleDramas(entry.value);
+      }
+    });
+    // 重新拉一遍，取消屏蔽时才能把之前被过滤掉的频道内容找回来。
+    unawaited(_load(force: true));
   }
 
   @override
@@ -96,6 +112,7 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
 
   @override
   void dispose() {
+    widget.store.removeListener(_onStore);
     super.dispose();
   }
 

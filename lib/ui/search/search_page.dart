@@ -669,9 +669,10 @@ class _SearchPageState extends State<SearchPage> {
   }
 
   void _open(Drama drama) {
-    final list = _globalResults.isNotEmpty
-        ? _globalResults
-        : (_results?.items ?? const <Drama>[]);
+    final global = widget.store.visibleDramas(_globalResults);
+    final list = global.isNotEmpty
+        ? global
+        : widget.store.visibleDramas(_results?.items ?? const <Drama>[]);
     if (list.isEmpty) {
       openDramaDetail(context, widget.store, drama);
       return;
@@ -872,45 +873,76 @@ class _SearchPageState extends State<SearchPage> {
     return ListenableBuilder(
       key: ValueKey(('results', _submitted, _category)),
       listenable: widget.store,
-      builder: (context, _) => AutoLoadMore(
-        feed: results,
-        child: CustomScrollView(
-          scrollCacheExtent: const ScrollCacheExtent.pixels(1000),
-          dragStartBehavior: AppScope.dragStartOf(context),
-          slivers: [
-            SliverPadding(
-              padding: EdgeInsets.fromLTRB(
-                inset,
-                television ? 16 : 8,
-                inset,
-                0,
+      builder: (context, _) {
+        final visible = widget.store.visibleDramas(results.items);
+        if (visible.isEmpty) {
+          if (results.loading) {
+            return StatusView.loading(
+              key: const ValueKey('loading'),
+              title: tr('正在搜索'),
+            );
+          }
+          if (results.error.isNotEmpty) {
+            return StatusView(
+              key: const ValueKey('error'),
+              title: tr('搜索失败'),
+              message: results.error,
+              icon: Icons.cloud_off_rounded,
+              action: tr('重试'),
+              onAction: () => results.reload(),
+            );
+          }
+          return StatusView(
+            key: const ValueKey('empty'),
+            title: tr('没有找到「{0}」', [_submitted]),
+            message: tr('换个关键词试试'),
+            icon: Icons.search_off_rounded,
+          );
+        }
+        return AutoLoadMore(
+          feed: results,
+          child: CustomScrollView(
+            scrollCacheExtent: const ScrollCacheExtent.pixels(1000),
+            dragStartBehavior: AppScope.dragStartOf(context),
+            slivers: [
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(
+                  inset,
+                  television ? 16 : 8,
+                  inset,
+                  0,
+                ),
+                sliver: DramaSliverGrid(
+                  moduleKey: _source.id,
+                  items: visible,
+                  watchedOf: (drama) => widget.store.watched(drama.id) != null,
+                  autofocus: television,
+                  onOpen: _open,
+                  onMore: (tile, drama) =>
+                      quickFollow(tile, widget.store, drama),
+                ),
               ),
-              sliver: DramaSliverGrid(
-                moduleKey: _source.id,
-                items: results.items,
-                watchedOf: (drama) => widget.store.watched(drama.id) != null,
-                autofocus: television,
-                onOpen: _open,
-                onMore: (tile, drama) => quickFollow(tile, widget.store, drama),
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(
+                  inset,
+                  8,
+                  inset,
+                  television ? 27 : 16,
+                ),
+                sliver: SliverToBoxAdapter(child: FeedFooter(feed: results)),
               ),
-            ),
-            SliverPadding(
-              padding: EdgeInsets.fromLTRB(
-                inset,
-                8,
-                inset,
-                television ? 27 : 16,
-              ),
-              sliver: SliverToBoxAdapter(child: FeedFooter(feed: results)),
-            ),
-          ],
-        ),
-      ),
+            ],
+          ),
+        );
+      },
     );
   }
 
   Future<void> _openAggregate(Drama primary) async {
-    final members = aggregateMembers(primary);
+    final members = [
+      for (final member in aggregateMembers(primary))
+        if (!widget.store.isDramaBlockedByTags(member)) member,
+    ];
     if (members.length <= 1) {
       _open(members.isEmpty ? primary : members.first);
       return;
@@ -995,7 +1027,13 @@ class _SearchPageState extends State<SearchPage> {
 
   Widget _globalBody(BuildContext context) {
     final television = AppScope.of(context).television;
-    if (_globalResults.isEmpty && !_globalSearching) {
+    final visibleResults = widget.store.visibleDramas(_globalResults);
+    final visibleGroups = <String, List<Drama>>{};
+    for (final entry in _globalGroups.entries) {
+      final visible = widget.store.visibleDramas(entry.value);
+      if (visible.isNotEmpty) visibleGroups[entry.key] = visible;
+    }
+    if (visibleResults.isEmpty && !_globalSearching) {
       return StatusView(
         key: const ValueKey('global-empty'),
         title: tr('没有找到「{0}」', [_submitted]),
@@ -1010,10 +1048,7 @@ class _SearchPageState extends State<SearchPage> {
         : AppScope.formFactorOf(context) == FormFactor.phone
         ? 16.0
         : 24.0;
-    final nonEmptyGroups = [
-      for (final entry in _globalGroups.entries)
-        if (entry.value.isNotEmpty) entry,
-    ];
+    final nonEmptyGroups = visibleGroups.entries.toList();
     final rawCount = nonEmptyGroups.fold<int>(
       0,
       (sum, entry) => sum + entry.value.length,
@@ -1109,7 +1144,7 @@ class _SearchPageState extends State<SearchPage> {
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
             sliver: SliverToBoxAdapter(child: _modeBar(context)),
           ),
-          if (_globalResults.isEmpty)
+          if (visibleResults.isEmpty)
             SliverPadding(
               padding: const EdgeInsets.symmetric(vertical: 48),
               sliver: SliverToBoxAdapter(
@@ -1150,7 +1185,7 @@ class _SearchPageState extends State<SearchPage> {
               const SliverToBoxAdapter(child: SizedBox(height: 8)),
             ]
           else
-            cards(_globalResults, false),
+            cards(visibleResults, false),
           const SliverToBoxAdapter(child: SizedBox(height: 24)),
         ],
       ),
@@ -1235,6 +1270,7 @@ class _SearchPageState extends State<SearchPage> {
     }
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final hot = widget.store.visibleDramas(_hotVideos);
     final tagStart = _hotTags.isEmpty ? 0 : _hotTagOffset % _hotTags.length;
     final shownTags = <CatalogTag>[];
     for (var i = 0; i < _hotTags.length && shownTags.length < 8; i++) {
@@ -1294,12 +1330,12 @@ class _SearchPageState extends State<SearchPage> {
                     label: Text(tr('刷新')),
                   ),
                 ),
-                if (_hotLoading && _hotVideos.isEmpty)
+                if (_hotLoading && hot.isEmpty)
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 20),
                     child: Center(child: CircularProgressIndicator()),
                   )
-                else if (_hotError.isNotEmpty && _hotVideos.isEmpty)
+                else if (_hotError.isNotEmpty && hot.isEmpty)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 8),
                     child: Row(
@@ -1322,7 +1358,7 @@ class _SearchPageState extends State<SearchPage> {
                       ],
                     ),
                   )
-                else if (_hotVideos.isEmpty)
+                else if (hot.isEmpty)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 10),
                     child: Text(
@@ -1331,18 +1367,14 @@ class _SearchPageState extends State<SearchPage> {
                     ),
                   )
                 else
-                  for (var i = 0; i < _hotVideos.length; i++)
+                  for (var i = 0; i < hot.length; i++)
                     Material(
                       color: Colors.transparent,
                       child: InkWell(
                         key: ValueKey('search-hot-$i'),
                         borderRadius: BorderRadius.circular(14),
-                        onTap: () => openFeedPlayer(
-                          context,
-                          widget.store,
-                          _hotVideos,
-                          i,
-                        ),
+                        onTap: () =>
+                            openFeedPlayer(context, widget.store, hot, i),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(vertical: 10),
                           child: Row(
@@ -1362,7 +1394,7 @@ class _SearchPageState extends State<SearchPage> {
                               ),
                               Expanded(
                                 child: Text(
-                                  _hotVideos[i].title,
+                                  hot[i].title,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(

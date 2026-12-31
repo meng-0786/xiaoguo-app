@@ -41,11 +41,13 @@ class _AuthorPageState extends State<AuthorPage> {
   late AuthorProfile _profile;
   late final DramaFeed _feed;
   String _profileError = '';
+  String _filterSignature = '';
 
   @override
   void initState() {
     super.initState();
     _profile = widget.initial;
+    _filterSignature = widget.store.contentFilterSignature;
     _feed = DramaFeed(
       cached: () => widget.repository.authorPage(
         widget.source.id,
@@ -62,6 +64,14 @@ class _AuthorPageState extends State<AuthorPage> {
     unawaited(_loadProfile());
     unawaited(_feed.reload());
     widget.repository.moduleUpdates.addListener(_moduleUpdated);
+    widget.store.addListener(_onStore);
+  }
+
+  void _onStore() {
+    final signature = widget.store.contentFilterSignature;
+    if (signature == _filterSignature || !mounted) return;
+    _filterSignature = signature;
+    setState(() {});
   }
 
   Future<void> _loadProfile({bool force = false}) async {
@@ -97,6 +107,7 @@ class _AuthorPageState extends State<AuthorPage> {
   @override
   void dispose() {
     widget.repository.moduleUpdates.removeListener(_moduleUpdated);
+    widget.store.removeListener(_onStore);
     _feed.dispose();
     _scroll.dispose();
     super.dispose();
@@ -145,7 +156,7 @@ class _AuthorPageState extends State<AuthorPage> {
 
   Widget _list(FormFactor form, double inset, double bottom) {
     final feed = _feed;
-    final items = feed.items;
+    final items = widget.store.visibleDramas(feed.items);
     return CustomScrollView(
       controller: _scroll,
       dragStartBehavior: AppScope.dragStartOf(context),
