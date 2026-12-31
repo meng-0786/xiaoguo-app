@@ -392,8 +392,8 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
             ),
           ),
           const Spacer(),
-          // 对齐 HGhubX .ios-source-pill：radius 999、min-height 36、
-          // padding 6/12、字号 13、gap 8、max-width min(180, 46vw)。
+          // 对齐 HGhubX .ios-source-pill 的浅色液态玻璃：
+          // 999 / 36 / padding 6×12 / 13w600 / gap 8 / 图标18 / chevron13。
           ConstrainedBox(
             constraints: BoxConstraints(
               maxWidth: (MediaQuery.sizeOf(context).width * 0.46).clamp(
@@ -401,40 +401,76 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
                 180.0,
               ),
             ),
-            child: Material(
-              color: p.s1,
-              shape: StadiumBorder(side: BorderSide(color: p.edge)),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                key: const ValueKey('category-hub-source'),
-                onTap: _switchSource,
-                child: Container(
-                  constraints: const BoxConstraints(minHeight: 36),
-                  alignment: Alignment.center,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(999),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x1A101624),
+                    blurRadius: 14,
+                    offset: Offset(0, 4),
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.layers_outlined, size: 16, color: p.on),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: p.on,
+                ],
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(999),
+                child: BackdropFilter(
+                  filter: ui.ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Color(0xD1FFFFFF), Color(0x8FFFFFFF)],
+                      ),
+                      border: Border.all(color: const Color(0x1F121826)),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        key: const ValueKey('category-hub-source'),
+                        borderRadius: BorderRadius.circular(999),
+                        onTap: _switchSource,
+                        child: Container(
+                          constraints: const BoxConstraints(minHeight: 36),
+                          alignment: Alignment.center,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.layers_outlined,
+                                size: 18,
+                                color: p.on,
+                              ),
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    color: p.on,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              Icon(
+                                Icons.expand_more_rounded,
+                                size: 13,
+                                color: p.on,
+                              ),
+                            ],
                           ),
                         ),
                       ),
-                      const SizedBox(width: 4),
-                      Icon(Icons.expand_more_rounded, size: 18, color: p.on),
-                    ],
+                    ),
                   ),
                 ),
               ),
