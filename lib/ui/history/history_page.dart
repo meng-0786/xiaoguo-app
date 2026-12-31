@@ -6,7 +6,7 @@ import '../../models.dart';
 import '../../source_modules.dart';
 import '../../watch_history.dart';
 import '../app_scope.dart';
-import '../detail/detail_page.dart';
+import '../home/home_feed_page.dart';
 import '../sections/section_switcher.dart';
 import '../settings/settings_rows.dart';
 import '../theme/motion.dart';
@@ -625,6 +625,7 @@ class _HistoryPageState extends State<HistoryPage> {
                           context,
                           entry,
                           view.selection,
+                          entries,
                           focusNode: entry == first ? _firstPoster : null,
                         ),
                       ),
@@ -649,7 +650,8 @@ class _HistoryPageState extends State<HistoryPage> {
   Widget _poster(
     BuildContext context,
     WatchEntry entry,
-    Set<String>? selection, {
+    Set<String>? selection,
+    List<WatchEntry> playlist, {
     FocusNode? focusNode,
   }) {
     final drama = entry.drama;
@@ -667,7 +669,9 @@ class _HistoryPageState extends State<HistoryPage> {
       tag: SourceSite.byId(drama.source).name,
       selected: selection?.contains(drama.id),
       onTap: selection == null
-          ? () => openDramaDetail(context, widget.store, drama)
+          ? () => openFeedPlayer(context, widget.store, [
+              for (final item in playlist) item.drama,
+            ], playlist.indexOf(entry))
           : () => _toggle(drama.id),
       onMore: selection == null
           ? () => setState(() => _selection = {drama.id})

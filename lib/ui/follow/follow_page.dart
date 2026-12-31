@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../app_language.dart';
+import '../home/home_feed_page.dart';
 import '../../follow_list.dart';
 import '../../follow_updater.dart';
 import '../../local_store.dart';
@@ -152,12 +153,19 @@ class _FollowPageState extends State<FollowPage> {
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
-  void _open(FollowEntry entry) {
+  void _open(FollowEntry entry, {List<FollowEntry>? playlist}) {
     if (entry.hasUpdates) {
       saveSetting(
         context,
         () => widget.store.markUpdatesReadBatch(entry.followedIds),
       );
+    }
+    if (playlist != null && playlist.isNotEmpty) {
+      final index = playlist.indexOf(entry);
+      openFeedPlayer(context, widget.store, [
+        for (final item in playlist) item.displayDrama,
+      ], index < 0 ? 0 : index);
+      return;
     }
     openDramaDetail(context, widget.store, entry.displayDrama);
   }
@@ -741,6 +749,7 @@ class _FollowPageState extends State<FollowPage> {
                         context,
                         entry,
                         view.selection,
+                        dramas,
                         focusNode: entry == first ? widget.entryFocus : null,
                       ),
                     ),
@@ -767,7 +776,8 @@ class _FollowPageState extends State<FollowPage> {
   Widget _poster(
     BuildContext context,
     FollowEntry entry,
-    Set<String>? selection, {
+    Set<String>? selection,
+    List<FollowEntry> playlist, {
     FocusNode? focusNode,
   }) {
     final drama = entry.displayDrama;
@@ -804,7 +814,9 @@ class _FollowPageState extends State<FollowPage> {
       badge: entry.updateBadge,
       cornerBadge: cornerBadge,
       selected: selection?.contains(entry.key),
-      onTap: selection == null ? () => _open(entry) : () => _toggle(entry.key),
+      onTap: selection == null
+          ? () => _open(entry, playlist: playlist)
+          : () => _toggle(entry.key),
       onMore: selection == null
           ? () => setState(() => _selection = {entry.key})
           : null,
