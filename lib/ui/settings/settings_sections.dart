@@ -223,6 +223,41 @@ class SettingsSection extends StatelessWidget {
                 : store.blockedTags.join('、'),
             onTap: () => _editBlockedTagsDialog(context, store),
           ),
+          ValueTile<int>(
+            key: const ValueKey('settings-default-intro-skip'),
+            title: tr('跳过片头'),
+            subtitle: tr('新剧默认开播跳过，单剧自定义优先；0 秒为关闭'),
+            options: const {
+              0: '关',
+              30: '30秒',
+              60: '60秒',
+              90: '90秒',
+              120: '120秒',
+            },
+            value: store.defaultIntroSkipSeconds,
+            onChanged: (value) => saveSetting(
+              context,
+              () => store.setDefaultIntroSkipSeconds(value),
+            ),
+          ),
+          ValueTile<int>(
+            key: const ValueKey('settings-default-outro-skip'),
+            title: tr('跳过片尾'),
+            subtitle: tr('距结尾自动切下一集，单剧自定义优先；0 秒为关闭'),
+            options: const {
+              0: '关',
+              30: '30秒',
+              60: '60秒',
+              90: '90秒',
+              120: '120秒',
+            },
+            value: store.defaultOutroSkipSeconds,
+            onChanged: (value) => saveSetting(
+              context,
+              () => store.setDefaultOutroSkipSeconds(value),
+            ),
+          ),
+          // 用户要求去掉默认倍速的调节条，改成 HGhubX 的选项胶囊。
           // 用户要求去掉默认倍速的调节条，改成 HGhubX 的选项胶囊。
           ValueTile<double>(
             key: const ValueKey('settings-default-speed'),

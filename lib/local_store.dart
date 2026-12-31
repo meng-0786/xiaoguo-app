@@ -1002,6 +1002,21 @@ class LocalStore extends ChangeNotifier {
     return value is bool ? value : true;
   }
 
+  int get defaultIntroSkipSeconds {
+    final value = _settings['defaultIntroSkipSeconds'];
+    return value is int ? value.clamp(0, 3600) : 0;
+  }
+
+  int get defaultOutroSkipSeconds {
+    final value = _settings['defaultOutroSkipSeconds'];
+    return value is int ? value.clamp(0, 3600) : 0;
+  }
+
+  Future<void> setDefaultIntroSkipSeconds(int value) =>
+      _setting('defaultIntroSkipSeconds', value.clamp(0, 3600));
+  Future<void> setDefaultOutroSkipSeconds(int value) =>
+      _setting('defaultOutroSkipSeconds', value.clamp(0, 3600));
+
   bool get blockTaggedContent {
     final value = _settings['blockTaggedContent'];
     return value is bool ? value : true;
@@ -1270,14 +1285,20 @@ class LocalStore extends ChangeNotifier {
 
   DramaSkipRange dramaSkip(String dramaId) {
     if (locked || dramaId.isEmpty) return DramaSkipRange.none;
+    final fallback = DramaSkipRange(
+      introSeconds: defaultIntroSkipSeconds,
+      outroSeconds: defaultOutroSkipSeconds,
+    );
     final raw = _userSettings['dramaSkips'];
-    if (raw is! Map) return DramaSkipRange.none;
+    if (raw is! Map) return fallback;
     final entry = raw[dramaId];
-    if (entry is! Map) return DramaSkipRange.none;
+    if (entry is! Map) return fallback;
     try {
-      return DramaSkipRange.fromJson(Map<String, dynamic>.from(entry));
+      final saved = DramaSkipRange.fromJson(Map<String, dynamic>.from(entry));
+      // 已有单剧自定义优先；但 0/0 的旧“已关闭”不等于全局默认关闭。
+      return saved.isEmpty ? fallback : saved;
     } catch (_) {
-      return DramaSkipRange.none;
+      return fallback;
     }
   }
 
