@@ -83,7 +83,8 @@ class HomeFeedPage extends StatefulWidget {
   State<HomeFeedPage> createState() => _HomeFeedPageState();
 }
 
-class _HomeFeedPageState extends State<HomeFeedPage> {
+class _HomeFeedPageState extends State<HomeFeedPage>
+    with WidgetsBindingObserver {
   late final PageController _page;
   late AppRepository _repository;
   List<Drama>? _items;
@@ -97,10 +98,12 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
   int _pageNumber = 1;
   bool _hasMore = false;
   bool _loadingMore = false;
+  bool _appVisible = true;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _source = widget.store.source;
     // 推入的 Feed（从分类/搜索点进来，showTopBar:false）不属于首页 tab，
     // 不能受 homeFeedTabActive=false 影响，否则从分类点视频会一直加载不出来。
@@ -140,6 +143,7 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
 
   void _onHomeVisibility() {
     if (!mounted || !widget.showTopBar) return;
+    if (homeFeedTabActive.value) feedPlaybackSettings.muted = true;
     final visible = homeFeedTabActive.value;
     if (visible == _homeVisible) return;
     if (!visible) {
@@ -153,13 +157,20 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final visible = state == AppLifecycleState.resumed;
+    if (visible == _appVisible || !mounted) return;
+    setState(() => _appVisible = visible);
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_started) return;
     _started = true;
     feedPlaybackSettings.applyJson(widget.store.feedPlaybackSettings);
-    // 每次进入 Feed 默认静音（用户要求）；可在本页内取消静音。
-    feedPlaybackSettings.muted = true;
+    // 只有首页 tab 默认静音；从分类/搜索等推入的 Feed 默认不静音。
+    feedPlaybackSettings.muted = widget.showTopBar;
     _repository = AppScope.of(context).repository;
     widget.store.addListener(_onStore);
     if (_items == null) {
@@ -171,6 +182,7 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     widget.store.removeListener(_onStore);
     homeFeedTabActive.removeListener(_onHomeVisibility);
     PictureInPicture.instance.removeListener(_onPipVisibility);
@@ -352,9 +364,10 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
                       ),
                       drama: items[index],
                       store: widget.store,
-                      active: index == _index && _homeVisible,
+                      active: index == _index && _homeVisible && _appVisible,
                       playlist: items,
                       playlistIndex: index,
+                      defaultMuted: widget.showTopBar,
                       onNextVideo: () {
                         if (index + 1 < items.length) {
                           unawaited(
@@ -457,6 +470,7 @@ class _FeedVideoPage extends StatefulWidget {
     required this.active,
     required this.playlist,
     required this.playlistIndex,
+    required this.defaultMuted,
     required this.onNextVideo,
     required this.onPreviousVideo,
   });
@@ -465,6 +479,7 @@ class _FeedVideoPage extends StatefulWidget {
   final bool active;
   final List<Drama> playlist;
   final int playlistIndex;
+  final bool defaultMuted;
   final VoidCallback onNextVideo;
   final VoidCallback onPreviousVideo;
 
@@ -501,6 +516,11 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
     final handle = _handle;
     if (handle != null) {
       if (widget.active) {
+        if (widget.defaultMuted &&
+            _settings.muted &&
+            handle.session.player.state.volume > 0) {
+          handle.session.toggleMute();
+        }
         handle.session.setPlaying(true);
         // 某些机型切回 tab 后第一下 setPlaying 可能被随后到达的 sync 盖掉；
         // 250ms 后再确认一次（仍未离开本页才播）。
@@ -646,18 +666,9 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
         });
         return;
       }
-      final watched = widget.store.watched(widget.drama.id);
-      var index = 0;
-      var position = 0.0;
-      if (watched != null && !watched.finished) {
-        final found = detail.episodes.indexWhere(
-          (episode) => episode.number == watched.episode,
-        );
-        if (found >= 0) {
-          index = found;
-          position = watched.position;
-        }
-      }
+      // 用户要求：Feed 不记进度，自动重头开始（第 1 集 0 秒）。
+      const index = 0;
+      const position = 0.0;
       final handle = PlaybackHandle(
         repository: repository,
         store: widget.store,

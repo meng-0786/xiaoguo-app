@@ -597,19 +597,6 @@ class _FeedPlaybackSettingsPanelState
             icon: const Icon(Icons.cast_rounded, size: 18),
             label: Text(tr('投送到其他设备')),
           ),
-          const SizedBox(height: 8),
-          TextButton.icon(
-            key: const ValueKey('feed-clear-watch-progress'),
-            onPressed: () async {
-              await session.store.clearHistory();
-              await session.play(0, position: 0);
-              if (!mounted) return;
-              _toast(tr('观看进度已清除，将从第 1 集重新开始'));
-              setState(() {});
-            },
-            icon: const Icon(Icons.history_toggle_off_rounded, size: 18),
-            label: Text(tr('清除播放进度（全部从头开始）')),
-          ),
         ],
       ),
     );
