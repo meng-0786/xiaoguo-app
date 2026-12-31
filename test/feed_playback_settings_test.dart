@@ -6,6 +6,7 @@ void main() {
     final settings = FeedPlaybackSettings();
     expect(settings.swipeEpisode, isTrue);
     expect(settings.muted, isTrue);
+    expect(settings.danmaku, isFalse);
     expect(settings.preferHighDefinition, isTrue);
     expect(settings.quality, '高清');
     expect(settings.fit, '适应');

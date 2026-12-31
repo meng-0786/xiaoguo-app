@@ -9,6 +9,7 @@ import '../../playback_session.dart';
 class FeedPlaybackSettings {
   bool swipeEpisode = true; // X swipeEp 默认开
   bool muted = true; // X muted 默认 true
+  bool danmaku = false; // Feed 默认关弹幕（不一直高亮）
   bool preferHighDefinition = true; // X preferHevc/preferHd 默认开
   String quality = '高清';
   String fit = '适应';
@@ -19,6 +20,7 @@ class FeedPlaybackSettings {
   Map<String, Object?> toJson() => {
     'swipeEpisode': swipeEpisode,
     'muted': muted,
+    'danmaku': danmaku,
     'preferHighDefinition': preferHighDefinition,
     'quality': quality,
     'fit': fit,
@@ -33,6 +35,7 @@ class FeedPlaybackSettings {
         : null;
     if (swipe != null) swipeEpisode = swipe;
     if (value['muted'] is bool) muted = value['muted'] as bool;
+    if (value['danmaku'] is bool) danmaku = value['danmaku'] as bool;
     if (value['preferHighDefinition'] is bool) {
       preferHighDefinition = value['preferHighDefinition'] as bool;
     }
@@ -207,7 +210,7 @@ class _FeedPlaybackSettingsPanelState
       return;
     }
     if (!mounted) return;
-    setState(() {});
+    setState(() => s.danmaku = session.danmakuEnabled);
   }
 
   String _trackLabel(Object track) {
