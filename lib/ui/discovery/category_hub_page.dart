@@ -49,6 +49,7 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
   List<CatalogCategory>? _categories;
   final Map<String, List<Drama>> _previews = {};
   final Set<String> _previewFailed = {};
+  final Map<String, String> _previewErrors = {};
   final Set<String> _previewRetried = {};
   final List<CatalogCategory> _previewQueue = [];
   final Set<String> _queuedPreviewIds = {};
@@ -83,6 +84,7 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
       _heroDetectTried = false;
       _previews.clear();
       _previewFailed.clear();
+      _previewErrors.clear();
       _previewRetried.clear();
       _previewQueue.clear();
       _queuedPreviewIds.clear();
@@ -123,6 +125,8 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
         _loading = false;
         _previews.clear();
         _previewFailed.clear();
+        _previewErrors.clear();
+        _previewErrors.clear();
         _previewRetried.clear();
         _hero = const [];
         _heroIndex = 0;
@@ -198,10 +202,11 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
       ];
       setState(() {
         _previewFailed.remove(channel.id);
+        _previewErrors.remove(channel.id);
         _previews[channel.id] = playable;
       });
       _rebuildHero();
-    } catch (_) {
+    } catch (error) {
       if (!mounted || _source.id != sourceId) return;
       if (_previewRetried.add(channel.id)) {
         Future<void>.delayed(const Duration(milliseconds: 700), () {
@@ -212,7 +217,10 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
           }
         });
       } else {
-        setState(() => _previewFailed.add(channel.id));
+        setState(() {
+          _previewFailed.add(channel.id);
+          _previewErrors[channel.id] = error.toString();
+        });
       }
     }
   }
@@ -291,6 +299,7 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
       _heroDetectTried = false;
       _previews.clear();
       _previewFailed.clear();
+      _previewErrors.clear();
       _previewRetried.clear();
       _previewQueue.clear();
       _queuedPreviewIds.clear();
@@ -632,6 +641,7 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
                 category: channel,
                 items: _previews[channel.id],
                 failed: _previewFailed.contains(channel.id),
+                errorText: _previewErrors[channel.id],
                 onVisible: () => _onChannelVisible(channel),
                 onRetry: () => _loadChannel(channel),
                 onOpenAll: () => _openCategory(channel),
@@ -1047,6 +1057,7 @@ class _CategoryChannelSection extends StatefulWidget {
     required this.onOpenAll,
     this.items,
     this.failed = false,
+    this.errorText,
     required this.onVisible,
     required this.onRetry,
   });
@@ -1057,6 +1068,7 @@ class _CategoryChannelSection extends StatefulWidget {
   final VoidCallback onOpenAll;
   final List<Drama>? items;
   final bool failed;
+  final String? errorText;
   final VoidCallback onVisible;
   final VoidCallback onRetry;
 
@@ -1165,7 +1177,11 @@ class _CategoryChannelSectionState extends State<_CategoryChannelSection> {
                 children: [
                   Expanded(
                     child: Text(
-                      tr('这一组暂时没加载出来'),
+                      (widget.errorText?.trim().isNotEmpty ?? false)
+                          ? widget.errorText!.trim()
+                          : tr('这一组暂时没加载出来'),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 12.5, color: p.mut),
                     ),
                   ),
