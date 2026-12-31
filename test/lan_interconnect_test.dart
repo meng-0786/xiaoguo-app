@@ -35,6 +35,33 @@ void main() {
     }
   });
 
+  test('service sync endpoint posts to registered handler', () async {
+    // flutter_test 默认把 HttpClient 换成拒绝一切的 mock；这个用例要真实
+    // 走本机 HTTP 回环，因此临时恢复真实 HttpClient。
+    final previousOverrides = HttpOverrides.current;
+    HttpOverrides.global = null;
+    final service = LanInterconnectService.instance;
+    await service.stop();
+    final started = await service.start(id: 'self', name: '自己');
+    expect(started, isTrue);
+    service.onSyncRequest = (incoming) async => 'merged:$incoming';
+    try {
+      final peer = LanPeer(
+        id: 'peer-1',
+        name: '邻居',
+        address: '127.0.0.1',
+        port: service.controlPort,
+      );
+      final response = await service.syncWith(peer, 'snapshot');
+      expect(response, 'merged:snapshot');
+      service.onSyncRequest = null;
+      expect(await service.syncWith(peer, 'snapshot'), isNull);
+    } finally {
+      await service.stop();
+      HttpOverrides.global = previousOverrides;
+    }
+  });
+
   test('beacon round trip and validation', () {
     final packet = encodeLanBeacon(id: 'abc', name: '小埋的手机', port: 41234);
     final peer = decodeLanBeacon(packet, '192.168.1.23');

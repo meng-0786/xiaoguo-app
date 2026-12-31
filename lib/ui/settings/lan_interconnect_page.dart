@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../app_language.dart';
 import '../../lan_interconnect.dart';
 import '../../local_store.dart';
+import '../../webdav_sync_data.dart';
 import '../app_scope.dart';
 
 /// 设置 → 网络与安全 → 局域网互联。
@@ -47,6 +48,7 @@ class _LanInterconnectPageState extends State<LanInterconnectPage> {
         name: widget.store.lanDeviceName,
         onPeerPaired: _onPairedByPeer,
       );
+      _service.onSyncRequest = _mergeIncoming;
       if (mounted) {
         setState(() {
           _starting = false;
@@ -65,6 +67,48 @@ class _LanInterconnectPageState extends State<LanInterconnectPage> {
 
   void _onPairedByPeer(String id) {
     unawaited(widget.store.addLanPairedDevice(id));
+  }
+
+  /// 对方发来同步快照：和本机合并（收藏、追剧状态、观看记录、最近搜索），
+  /// 把合并结果落地并把合并后的快照回给对方。
+  Future<String> _mergeIncoming(String incoming) async {
+    final local = await widget.store.exportSyncSnapshot();
+    final remote = SyncSnapshot.decode(incoming);
+    final merged = mergeSyncSnapshots(local, remote, now: DateTime.now());
+    if (merged.localChanged) {
+      await widget.store.applySyncSnapshot(
+        merged.merged,
+        epoch: widget.store.profileEpoch,
+      );
+    }
+    return merged.merged.encode();
+  }
+
+  Future<void> _sync(LanPeer peer) async {
+    if (!widget.store.lanPairedDeviceIds.contains(peer.id)) return;
+    final local = await widget.store.exportSyncSnapshot();
+    final mergedContent = await _service.syncWith(peer, local.encode());
+    if (mergedContent == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(tr('同步失败：对方没有打开「局域网互联」或网络不通'))),
+        );
+      }
+      return;
+    }
+    final remote = SyncSnapshot.decode(mergedContent);
+    final merged = mergeSyncSnapshots(local, remote, now: DateTime.now());
+    if (merged.localChanged) {
+      await widget.store.applySyncSnapshot(
+        merged.merged,
+        epoch: widget.store.profileEpoch,
+      );
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(tr('已与 {0} 同步收藏、观看记录和追剧状态', [peer.name]))),
+    );
+    setState(() {});
   }
 
   void _onStore() {
@@ -275,9 +319,19 @@ class _LanInterconnectPageState extends State<LanInterconnectPage> {
                             '${peer.address} · ${pairedIds.contains(peer.id) ? tr('已配对') : tr('未配对')}',
                           ),
                           trailing: pairedIds.contains(peer.id)
-                              ? TextButton(
-                                  onPressed: () => _unpair(peer),
-                                  child: Text(tr('取消配对')),
+                              ? Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    FilledButton(
+                                      onPressed: () => _sync(peer),
+                                      child: Text(tr('同步')),
+                                    ),
+                                    IconButton(
+                                      tooltip: tr('取消配对'),
+                                      onPressed: () => _unpair(peer),
+                                      icon: const Icon(Icons.link_off_rounded),
+                                    ),
+                                  ],
                                 )
                               : FilledButton(
                                   onPressed: () => _pair(peer),
@@ -303,7 +357,7 @@ class _LanInterconnectPageState extends State<LanInterconnectPage> {
           ),
           const SizedBox(height: 8),
           Text(
-            tr('当前版本已支持：同一 Wi-Fi 下互相发现、配对被记住；离开本页后，只有「允许已配对设备随时连接」开启且存在已配对设备时才会继续监听。同步与投送播放暂未接入。'),
+            tr('当前版本已支持：同一 Wi-Fi 下互相发现、配对；已配对设备间点「同步」可双向合并收藏、观看记录、追剧状态和最近搜索。模块/设置同步与投送播放暂未接入。离开本页后，只有「允许已配对设备随时连接」开启且存在已配对设备时才会继续监听。'),
             style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12.5),
           ),
         ],

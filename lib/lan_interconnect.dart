@@ -108,6 +108,10 @@ class LanInterconnectService {
   String _deviceName = '';
   int _controlPort = 0;
   void Function(String id)? _onPeerPaired;
+
+  /// 收到对方发来的同步快照时由页面注册：把 incoming 与本机合并、必要时落地，
+  /// 返回合并后的快照内容。null 表示本页未打开、暂不接受同步。
+  Future<String> Function(String incoming)? onSyncRequest;
   final Map<String, LanPeer> _peers = {};
 
   final ValueNotifier<List<LanPeer>> peers = ValueNotifier(const []);
@@ -252,6 +256,21 @@ class LanInterconnectService {
           request.response.statusCode = HttpStatus.badRequest;
           request.response.write('{"ok":false}');
         }
+      } else if (request.method == 'POST' && path == '/guoapp-lan/sync') {
+        final handler = onSyncRequest;
+        if (handler == null) {
+          request.response.statusCode = HttpStatus.serviceUnavailable;
+          request.response.write('{"ok":false,"error":"sync unavailable"}');
+        } else {
+          final body = await utf8.decoder.bind(request).join();
+          final merged = await handler(body);
+          request.response.headers.contentType = ContentType(
+            'application',
+            'json',
+            charset: 'utf-8',
+          );
+          request.response.write(merged);
+        }
       } else {
         request.response.statusCode = HttpStatus.notFound;
       }
@@ -296,7 +315,38 @@ class LanInterconnectService {
     }
   }
 
+  /// 把本机快照发给已配对设备；成功返回对方合并后的快照内容。
+  Future<String?> syncWith(LanPeer peer, String content) async {
+    if (!running) return null;
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 8);
+    try {
+      final request = await client.postUrl(
+        Uri(
+          scheme: 'http',
+          host: peer.address,
+          port: peer.port,
+          path: '/guoapp-lan/sync',
+        ),
+      );
+      request.headers.contentType = ContentType.json;
+      request.write(content);
+      final response = await request.close().timeout(const Duration(seconds: 30));
+      final text = await response
+          .transform(utf8.decoder)
+          .join()
+          .timeout(const Duration(seconds: 30));
+      if (response.statusCode != HttpStatus.ok) return null;
+      return text;
+    } catch (_) {
+      return null;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
   Future<void> stop() async {
+    onSyncRequest = null;
     _announceTimer?.cancel();
     _announceTimer = null;
     _pruneTimer?.cancel();
