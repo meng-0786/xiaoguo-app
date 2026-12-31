@@ -434,6 +434,7 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
   bool _loading = false;
   bool _started = false;
   bool _locked = false;
+  String _continuousAdvancedKey = '';
   String _error = '';
 
   @override
@@ -476,7 +477,39 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
   }
 
   void _changed() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {});
+    final handle = _handle;
+    if (handle == null ||
+        !widget.active ||
+        _settings.autoplay != '连续播放' ||
+        _settings.sleep != '关') {
+      return;
+    }
+    final session = handle.session;
+    if (session.player.state.completed &&
+        session.index >= session.detail.episodes.length - 1) {
+      final key = '${session.detail.drama.id}:${session.index}';
+      if (_continuousAdvancedKey == key) return;
+      _continuousAdvancedKey = key;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.active) widget.onNextVideo();
+      });
+    }
+  }
+
+  void _applyAutoplay() {
+    final handle = _handle;
+    if (handle == null || _settings.sleep != '关') return;
+    final session = handle.session;
+    if (_settings.autoplay == '播完暂停') {
+      if (!session.sleepAtEpisodeEnd) {
+        session.setSleepTimer(episodeEnd: true);
+      }
+    } else if (session.sleepAtEpisodeEnd) {
+      // 休眠定时被本设置占用过；切回「仅同剧 / 连续播放」时清掉它。
+      session.setSleepTimer();
+    }
   }
 
   void _toggleMute() {
@@ -547,6 +580,7 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
         _handle = handle;
         _loading = false;
       });
+      _applyAutoplay();
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -573,6 +607,7 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
       setState(() => _locked = true);
     }
     if (mounted) setState(() {});
+    if (mounted) _applyAutoplay();
   }
 
   Future<void> _openFullscreen() async {
