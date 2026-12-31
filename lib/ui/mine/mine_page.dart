@@ -174,7 +174,8 @@ class MinePage extends StatelessWidget {
                       children: [
                         Icon(Icons.layers_outlined, size: 16, color: p.on),
                         const SizedBox(width: 6),
-                        Flexible(
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 110),
                           child: Text(
                             label,
                             maxLines: 1,
@@ -187,7 +188,7 @@ class MinePage extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(width: 2),
-                        Icon(Icons.expand_more_rounded, size: 13, color: p.on),
+                        Icon(Icons.expand_more_rounded, size: 12, color: p.on),
                       ],
                     ),
                   ),

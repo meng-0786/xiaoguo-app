@@ -524,7 +524,10 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
                                 color: p.on,
                               ),
                               const SizedBox(width: 6),
-                              Flexible(
+                              ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxWidth: 110,
+                                ),
                                 child: Text(
                                   label,
                                   maxLines: 1,
