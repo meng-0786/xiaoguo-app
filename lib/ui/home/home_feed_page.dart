@@ -102,7 +102,9 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
   void initState() {
     super.initState();
     _source = widget.store.source;
-    _homeVisible = homeFeedTabActive.value;
+    // 推入的 Feed（从分类/搜索点进来，showTopBar:false）不属于首页 tab，
+    // 不能受 homeFeedTabActive=false 影响，否则从分类点视频会一直加载不出来。
+    _homeVisible = widget.showTopBar ? homeFeedTabActive.value : true;
     homeFeedTabActive.addListener(_onHomeVisibility);
     PictureInPicture.instance.addListener(_onPipVisibility);
     if (widget.initialItems != null) {
@@ -137,7 +139,7 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
   }
 
   void _onHomeVisibility() {
-    if (!mounted) return;
+    if (!mounted || !widget.showTopBar) return;
     final visible = homeFeedTabActive.value;
     if (visible == _homeVisible) return;
     if (!visible) {

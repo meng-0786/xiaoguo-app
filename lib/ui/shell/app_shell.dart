@@ -334,6 +334,9 @@ class AppShellState extends State<AppShell>
     if (_sectionTabs.contains(tab)) _lastSection = tab;
     _settleBars(0);
     _visitedTabs.add(tab);
+    // 在 setState 前同步首页可见性：点回首页时立刻 setPlaying(true)，
+    // 不等 AppShell 下一帧的 postFrame（之前会晚一拍/看似还是暂停）。
+    homeFeedTabActive.value = tab == AppTab.explore;
     setState(() => _tab = tab);
     if (tab == AppTab.follow) _followUpdater?.trigger();
   }
