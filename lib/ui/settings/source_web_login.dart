@@ -76,6 +76,17 @@ _WebLoginSite? _builtInSiteFor(String source) {
       mirrors: ['https://hanime1.me/'],
     );
   }
+  if (id.startsWith('badnews')) {
+    // bad.news 的 403 是 Cloudflare Turnstile。先让站点验证能打开真站完成
+    // 真人验证；Cookie 到模块 host.fetch 的注入仍需后续接入。
+    return const _WebLoginSite(
+      'https://bad.news/',
+      ['https://bad.news/', 'https://www.bad.news/'],
+      ['bad.news', 'www.bad.news'],
+      guardAds: false,
+      mirrors: ['https://bad.news/'],
+    );
+  }
   if (id.startsWith('missav')) {
     return const _WebLoginSite(
       'https://missav.ws/cn/saved',
