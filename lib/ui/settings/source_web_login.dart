@@ -1003,6 +1003,14 @@ class _SourceWebLoginPageState extends State<SourceWebLoginPage> {
         _message = tr('正在核对登录状态…');
       });
       try {
+        if (widget.source.toLowerCase().startsWith('badnews')) {
+          // bad.news 模块没有 account 能力：页面已拿到登录/Cookie 就保存到
+          // 站点 Cookie 并结束验证，不再调 sourceAccountLogin（会报“不包含”）。
+          await widget.onCookieSaved?.call(cookie);
+          if (!mounted) return false;
+          Navigator.pop(context);
+          return true;
+        }
         if (siteConfirmed) {
           // missavLoginWithCookie 会先试 account:origin 缓存里的旧镜像；旧镜像
           // 不认新 Cookie 时可能回写一份游客会话覆盖掉刚登录的 Cookie。
