@@ -179,6 +179,8 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
                     key: const ValueKey('home-feed-pages'),
                     controller: _page,
                     scrollDirection: Axis.vertical,
+                    // 竖向滑动由当前页处理：划切集开且有下一集→切集；否则切下一个视频。
+                    physics: const NeverScrollableScrollPhysics(),
                     itemCount: items.length,
                     onPageChanged: (index) {
                       _index = index;
@@ -192,6 +194,28 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
                       drama: items[index],
                       store: widget.store,
                       active: index == _index,
+                      onNextVideo: () {
+                        if (index + 1 < items.length) {
+                          unawaited(
+                            _page.animateToPage(
+                              index + 1,
+                              duration: const Duration(milliseconds: 240),
+                              curve: Curves.easeOutCubic,
+                            ),
+                          );
+                        }
+                      },
+                      onPreviousVideo: () {
+                        if (index > 0) {
+                          unawaited(
+                            _page.animateToPage(
+                              index - 1,
+                              duration: const Duration(milliseconds: 240),
+                              curve: Curves.easeOutCubic,
+                            ),
+                          );
+                        }
+                      },
                     ),
                   ),
           ),
@@ -340,10 +364,14 @@ class _FeedVideoPage extends StatefulWidget {
     required this.drama,
     required this.store,
     required this.active,
+    required this.onNextVideo,
+    required this.onPreviousVideo,
   });
   final Drama drama;
   final LocalStore store;
   final bool active;
+  final VoidCallback onNextVideo;
+  final VoidCallback onPreviousVideo;
 
   @override
   State<_FeedVideoPage> createState() => _FeedVideoPageState();
@@ -570,6 +598,25 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: session.togglePlayback,
+            onVerticalDragEnd: (details) {
+              final velocity = details.primaryVelocity ?? 0;
+              if (velocity.abs() < 220) return;
+              if (velocity < 0) {
+                // 手指往上：先看划切集（默认开）。
+                if (_settings.swipeEpisode &&
+                    session.index + 1 < episodes.length) {
+                  unawaited(session.play(session.index + 1));
+                } else {
+                  widget.onNextVideo();
+                }
+              } else {
+                if (_settings.swipeEpisode && session.index > 0) {
+                  unawaited(session.play(session.index - 1));
+                } else {
+                  widget.onPreviousVideo();
+                }
+              }
+            },
             child: Stack(
               fit: StackFit.expand,
               children: [
