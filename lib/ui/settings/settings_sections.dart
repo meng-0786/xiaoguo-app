@@ -9,6 +9,7 @@ import '../../app_device.dart';
 import '../../app_language.dart';
 import '../../app_update.dart';
 import '../../core_bridge.dart';
+import '../../diary_service.dart';
 import '../../download_preferences.dart';
 import '../../local_store.dart';
 import '../../media_controls.dart';
@@ -833,6 +834,110 @@ class SettingsSection extends StatelessWidget {
     DataCard(store: store),
   ];
 
+  Future<void> _runNetworkDiagnostics(BuildContext context) async {
+    final stopwatch = Stopwatch()..start();
+    String probe;
+    HttpClient? client;
+    try {
+      client = HttpClient()
+        ..connectionTimeout = const Duration(seconds: 5);
+      final request = await client
+          .headUrl(Uri.parse('https://www.baidu.com/'))
+          .timeout(const Duration(seconds: 6));
+      final response = await request.close().timeout(const Duration(seconds: 6));
+      await response.drain<void>().catchError((Object _) {});
+      probe = tr('成功 · HTTP {0} · {1} ms', [
+        response.statusCode,
+        stopwatch.elapsedMilliseconds,
+      ]);
+    } catch (error) {
+      probe = tr('失败：{0}', ['$error']);
+    } finally {
+      client?.close(force: true);
+    }
+    if (!context.mounted) return;
+    final report = [
+      tr('小果影视网络诊断'),
+      tr('时间：{0}', [DateTime.now().toIso8601String()]),
+      tr('设备：{0} {1}', [
+        Platform.operatingSystem,
+        Platform.operatingSystemVersion,
+      ]),
+      tr('版本：{0}', [
+        formatDisplayVersion(AppScope.of(context).version),
+      ]),
+      tr('代理模式：{0}', [editor.settings?.proxyMode ?? 'auto']),
+      tr('测试连接 https://www.baidu.com/：{0}', [probe]),
+      tr('缓存上限：{0} MB', [store.cacheLimitMb]),
+      tr('日志上限：{0} MB', [store.logLimitMb]),
+      tr('严格安全模式：{0}', [store.strictSecurityMode ? tr('开') : tr('关')]),
+    ].join('\n');
+    await Clipboard.setData(ClipboardData(text: report));
+    if (!context.mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(tr('网络诊断')),
+        content: SingleChildScrollView(child: SelectableText(report)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: Text(tr('关闭')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _copyDiagnosticLogs(BuildContext context) async {
+    await DiaryService.refreshNativeLogs();
+    final text = DiaryService.fullText.trim();
+    if (!context.mounted) return;
+    await Clipboard.setData(ClipboardData(text: text));
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          text.isEmpty ? tr('暂时没有日志') : tr('诊断日志已复制（{0} 字符）', [text.length]),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _clearDiagnosticLogs(BuildContext context) async {
+    await DiaryService.clear();
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(tr('日志已清理'))));
+  }
+
+  Future<void> _showLogLocation(BuildContext context) async {
+    final path = DiaryService.nativeLogPath ?? '';
+    await showDialog<void>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(tr('日志保存位置')),
+        content: SingleChildScrollView(
+          child: SelectableText(path.isEmpty ? tr('当前平台没有本地日志文件') : path),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: path));
+              Navigator.pop(dialog);
+            },
+            child: Text(tr('复制路径')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: Text(tr('关闭')),
+          ),
+        ],
+      ),
+    );
+  }
+
   List<Widget> _diagnostics(BuildContext context) => [
     SettingsCard(
       children: [
@@ -841,6 +946,30 @@ class SettingsSection extends StatelessWidget {
           title: tr('播放调试日记'),
           subtitle: tr('查看并复制运行与播放日志'),
           onTap: () => open(tr('播放调试日记'), (_) => const DiaryView()),
+        ),
+        SettingsTile(
+          icon: Icons.wifi_find_outlined,
+          title: tr('网络诊断'),
+          subtitle: tr('检查连接并复制诊断报告'),
+          onTap: () => _runNetworkDiagnostics(context),
+        ),
+        SettingsTile(
+          icon: Icons.assignment_returned_outlined,
+          title: tr('导出诊断日志'),
+          subtitle: tr('复制完整日志与错误记录'),
+          onTap: () => _copyDiagnosticLogs(context),
+        ),
+        SettingsTile(
+          icon: Icons.delete_sweep_outlined,
+          title: tr('清理日志'),
+          subtitle: tr('清空运行与播放日志'),
+          onTap: () => _clearDiagnosticLogs(context),
+        ),
+        SettingsTile(
+          icon: Icons.folder_outlined,
+          title: tr('查看日志保存位置'),
+          subtitle: DiaryService.nativeLogPath ?? '',
+          onTap: () => _showLogLocation(context),
         ),
         SettingsTile(
           icon: Icons.rule_rounded,
