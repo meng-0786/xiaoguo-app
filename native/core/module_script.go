@@ -33,6 +33,25 @@ var moduleInvoker = goja.MustCompile("module-invoker", `(function(exports) {
 	};
 })`, true)
 
+var nativeSiteVerificationMu sync.RWMutex
+var nativeSiteCookies = map[string]string{}
+var nativeSiteUserAgents = map[string]string{}
+
+func setNativeSiteVerification(cookies, uas map[string]string) {
+	nativeSiteVerificationMu.Lock()
+	defer nativeSiteVerificationMu.Unlock()
+	for source, cookie := range cookies {
+		if cookie == "" {
+			delete(nativeSiteCookies, source)
+		} else {
+			nativeSiteCookies[source] = cookie
+		}
+		if ua := uas[source]; ua != "" {
+			nativeSiteUserAgents[source] = ua
+		}
+	}
+}
+
 type jsProvider struct {
 	module    *jsModule
 	host      Host
@@ -805,8 +824,24 @@ func (p *jsProvider) fetch(ctx context.Context, request jsFetchRequest, body []b
 	}
 	noRedirect := request.NoRedirect && p.module.manifest.API >= 2
 	discoverySource := p.isDiscoverySource(request.URL)
+	headers := request.Headers
+	nativeSiteVerificationMu.RLock()
+	cookie := nativeSiteCookies[p.module.manifest.ID]
+	ua := nativeSiteUserAgents[p.module.manifest.ID]
+	nativeSiteVerificationMu.RUnlock()
+	if cookie != "" {
+		// 站点 WebView 验证得到的 Cookie（如 cf_clearance）只对当前模块的请求自动带上。
+		headers = make(map[string]string, len(request.Headers)+2)
+		for key, value := range request.Headers {
+			headers[key] = value
+		}
+		headers["Cookie"] = cookie
+		if ua != "" {
+			headers["User-Agent"] = ua
+		}
+	}
 	response, err := p.host.Fetch(ctx, HTTPRequest{
-		Label: p.module.manifest.Name, Method: request.Method, URL: request.URL, Header: request.Headers,
+		Label: p.module.manifest.Name, Method: request.Method, URL: request.URL, Header: headers,
 		Body: body, Timeout: time.Duration(request.TimeoutMS) * time.Millisecond, Limit: request.Limit,
 		FollowRedirects: request.FollowRedirects, NoRedirect: noRedirect, AnyStatus: request.AnyStatus,
 		AcceptJSONStatus: request.AcceptStatus, Ticket: request.Ticket, Direct: request.Direct,

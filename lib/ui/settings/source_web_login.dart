@@ -1007,6 +1007,7 @@ class _SourceWebLoginPageState extends State<SourceWebLoginPage> {
           // bad.news 模块没有 account 能力：页面已拿到登录/Cookie 就保存到
           // 站点 Cookie 并结束验证，不再调 sourceAccountLogin（会报“不包含”）。
           await widget.onCookieSaved?.call(cookie);
+          rememberNativeSiteVerification(widget.source, cookie, _siteUserAgent);
           if (!mounted) return false;
           Navigator.pop(context);
           return true;

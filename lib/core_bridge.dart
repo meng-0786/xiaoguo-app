@@ -1155,6 +1155,14 @@ class NativeRepository extends AppRepository {
       if (!input.containsKey('incognito') && access != null) {
         input['incognito'] = access!.locked ? 'off' : access!.incognitoBrowse;
       }
+      if (nativeSiteVerificationCookies.isNotEmpty) {
+        input['siteCookies'] = Map<String, String>.from(
+          nativeSiteVerificationCookies,
+        );
+        input['siteUserAgents'] = Map<String, String>.from(
+          nativeSiteVerificationUserAgents,
+        );
+      }
       final body = jsonEncode(input);
       final response = await (nativeRequest ?? _NativeWorkers.request)(body)
           .timeout(
@@ -2054,5 +2062,21 @@ class NativeRepository extends AppRepository {
     try {
       await _call({'action': 'release', 'session': session});
     } catch (_) {}
+  }
+}
+
+/// bad.news 等站点 WebView 验证得到、需要注入模块 host.fetch 的 Cookie/UA。
+final Map<String, String> nativeSiteVerificationCookies = {};
+final Map<String, String> nativeSiteVerificationUserAgents = {};
+
+void rememberNativeSiteVerification(
+  String source,
+  String cookie,
+  String userAgent,
+) {
+  if (cookie.isEmpty) return;
+  nativeSiteVerificationCookies[source] = cookie;
+  if (userAgent.isNotEmpty) {
+    nativeSiteVerificationUserAgents[source] = userAgent;
   }
 }

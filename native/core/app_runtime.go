@@ -89,6 +89,8 @@ type nativeInput struct {
 	Cache           string                  `json:"cache"`
 	Downloads       string                  `json:"downloads"`
 	Source          string                  `json:"source"`
+	SiteCookies     map[string]string       `json:"siteCookies,omitempty"`
+	SiteUserAgents  map[string]string       `json:"siteUserAgents,omitempty"`
 	Page            int                     `json:"page"`
 	Query           string                  `json:"query"`
 	Category        string                  `json:"category"`
@@ -478,6 +480,7 @@ func nativeDispatch(input nativeInput) (any, error) {
 		defer finish()
 		ctx = work
 	}
+	setNativeSiteVerification(input.SiteCookies, input.SiteUserAgents)
 	switch input.Action {
 	case "recordVideoDiagnostic":
 		if engine.downloader == nil || engine.downloader.diagnostics == nil ||
