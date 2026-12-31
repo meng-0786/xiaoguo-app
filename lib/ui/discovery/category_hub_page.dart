@@ -104,8 +104,6 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
         _hero = const [];
         _heroIndex = 0;
       });
-      final channels = items.where(_isChannel).toList();
-      unawaited(_primePreviews(channels));
     } catch (error) {
       if (!mounted || _source.id != sourceId) return;
       setState(() {
@@ -115,49 +113,6 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
     }
   }
 
-  /// 所有频道预览都由这里**单点**加载（不靠子卡片各自重复请求），
-  /// 像 X：进入分类页就按顺序提前拿每个频道第一页（最多 20 条）。
-  /// 失败自动隔 700ms 重试一次，再失败才显示本组的「重试」。
-  Future<void> _primePreviews(List<CatalogCategory> channels) async {
-    // 以前是一条一条 await：第一个慢/超时后面全排队，整页很多组都失败。
-    // 现在限并发 3 个，同时保留每组的自动重试一次。
-    final sourceId = _source.id;
-    // 参考 HGhubX：只有需要串行的源才串行预览；普通源保持并发，避免所有站源都慢。
-    final serial = const {'huangdou', 'haijiao'}.contains(_source.id);
-    final concurrency = serial ? 1 : 3;
-    Future<void> runPool(List<CatalogCategory> targets) async {
-      var next = 0;
-      Future<void> worker() async {
-        while (next < targets.length) {
-          final channel = targets[next++];
-          if (_previews.containsKey(channel.id)) continue;
-          await _loadChannel(channel);
-          if (serial && next < targets.length) {
-            await Future<void>.delayed(const Duration(milliseconds: 160));
-          }
-        }
-      }
-
-      await Future.wait([
-        for (var i = 0; i < concurrency && i < targets.length; i++) worker(),
-      ]);
-    }
-
-    await runPool(channels);
-    if (!mounted || _source.id != sourceId) return;
-    final failed = [
-      for (final channel in channels)
-        if (_previewFailed.contains(channel.id)) channel,
-    ];
-    if (failed.isEmpty) return;
-    await Future<void>.delayed(const Duration(milliseconds: 900));
-    if (!mounted || _source.id != sourceId) return;
-    for (final channel in failed) {
-      _previewRetried.remove(channel.id);
-    }
-    await runPool(failed);
-  }
-
   Future<void> _loadChannel(CatalogCategory channel) async {
     final sourceId = _source.id;
     if (_previews.containsKey(channel.id)) return;
@@ -165,7 +120,10 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
       final page = await widget.repository.catalog(
         sourceId,
         page: 1,
-        category: channel.id,
+        // HGhubX: channel.preview.cate 优先；没提供时回退频道 id。
+        category: channel.previewCate.isNotEmpty
+            ? channel.previewCate
+            : channel.id,
         // 带排序的分类（人人视频等）请求必须带 sort，否则会全部失败；
         // 「全部」页就是用 sorts.first，这里对齐。
         sort: channel.sorts.isNotEmpty ? channel.sorts.first.id : '',
@@ -573,6 +531,7 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
                 category: channel,
                 items: _previews[channel.id],
                 failed: _previewFailed.contains(channel.id),
+                onVisible: () => _loadChannel(channel),
                 onRetry: () => _loadChannel(channel),
                 onOpenAll: () => _openCategory(channel),
               ),
@@ -988,6 +947,7 @@ class _CategoryChannelSection extends StatefulWidget {
     required this.onOpenAll,
     this.items,
     this.failed = false,
+    required this.onVisible,
     required this.onRetry,
   });
   final AppRepository repository;
@@ -997,6 +957,7 @@ class _CategoryChannelSection extends StatefulWidget {
   final VoidCallback onOpenAll;
   final List<Drama>? items;
   final bool failed;
+  final VoidCallback onVisible;
   final VoidCallback onRetry;
 
   @override
@@ -1005,6 +966,40 @@ class _CategoryChannelSection extends StatefulWidget {
 }
 
 class _CategoryChannelSectionState extends State<_CategoryChannelSection> {
+  ScrollPosition? _position;
+  bool _seen = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final pos = Scrollable.maybeOf(context)?.position;
+    if (pos != _position) {
+      _position?.removeListener(_onScroll);
+      _position = pos;
+      _position?.addListener(_onScroll);
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) => _onScroll());
+  }
+
+  @override
+  void dispose() {
+    _position?.removeListener(_onScroll);
+    super.dispose();
+  }
+
+  // HGhubX 的 IntersectionObserver 等价：板块进入可视范围才加载预览。
+  void _onScroll() {
+    if (!mounted || _seen) return;
+    final box = context.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return;
+    final top = box.localToGlobal(Offset.zero).dy;
+    final screen = MediaQuery.sizeOf(context).height;
+    if (top < screen + 240 && top + box.size.height > 0) {
+      _seen = true;
+      widget.onVisible();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = HubPalette.of(context);

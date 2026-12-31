@@ -143,12 +143,16 @@ class CatalogCategory {
     this.name, {
     this.local = false,
     this.sorts = const [],
+    this.previewCate = '',
   });
   static const all = CatalogCategory('', '全部');
   final String id;
   final String name;
   final bool local;
   final List<CatalogSort> sorts;
+
+  /// HGhubX 的 `channel.preview.cate`：频道卡片可映射到另一个请求分类。
+  final String previewCate;
   factory CatalogCategory.fromJson(Map<String, dynamic> json) =>
       CatalogCategory(
         json['id'] as String? ?? '',
@@ -158,6 +162,13 @@ class CatalogCategory {
             if (row is Map)
               CatalogSort.fromJson(Map<String, dynamic>.from(row)),
         ],
+        previewCate: () {
+          final p = json['preview'];
+          if (p is Map) return (p['cate'] as String? ?? '').trim();
+          return (json['previewCate'] ?? json['preview_cate'] ?? '')
+              .toString()
+              .trim();
+        }(),
       );
 }
 
