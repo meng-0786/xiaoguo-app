@@ -540,7 +540,11 @@ class _DuanjuAppState extends State<DuanjuApp> with WidgetsBindingObserver {
             LocalStore(locked: true) => UnlockPage(store: store),
             _ => DeviceRegistrationGate(
               store: store,
-              child: AppShell(key: _shellKey(store.profileEpoch), store: store),
+              child: AppShell(
+                key: _shellKey(store.profileEpoch),
+                store: store,
+                redirectWhenNoSource: true,
+              ),
             ),
           },
           // 图一旧启动画面不再展示；仅初始化真的失败时用它显示错误与重试。

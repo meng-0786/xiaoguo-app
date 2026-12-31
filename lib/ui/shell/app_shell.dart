@@ -29,6 +29,7 @@ import '../follow/follow_page.dart';
 import '../history/history_page.dart';
 import '../mine/mine_page.dart';
 import '../sections/section_page.dart';
+import '../modules/modules_page.dart';
 import '../sections/section_switcher.dart';
 import '../player/docked_playback_bar.dart';
 import '../modules/module_update_prompt.dart';
@@ -94,8 +95,15 @@ class ShellForeground extends InheritedWidget {
 }
 
 class AppShell extends StatefulWidget {
-  const AppShell({super.key, required this.store});
+  const AppShell({
+    super.key,
+    required this.store,
+    this.redirectWhenNoSource = false,
+  });
   final LocalStore store;
+
+  /// 正式启动入口传 true：没有任何启用源时不进首页 Feed，直接进站源模块导入页。
+  final bool redirectWhenNoSource;
 
   @override
   State<AppShell> createState() => AppShellState();
@@ -543,6 +551,13 @@ class AppShellState extends State<AppShell>
 
   @override
   Widget build(BuildContext context) {
+    // 用户 19:04：没有启用任何源时，启动不能落在首页 Feed（会显示
+    // “当前版本不包含此站源”黑屏），直接进入站源模块页的导入空状态。
+    if (widget.redirectWhenNoSource &&
+        !widget.store.locked &&
+        widget.store.sources.isEmpty) {
+      return ModulesPage(store: widget.store);
+    }
     final television = AppScope.of(context).television;
     final tabs = _tabs;
     final home = tabs.first;
