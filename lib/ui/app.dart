@@ -263,13 +263,53 @@ class _DuanjuAppState extends State<DuanjuApp> with WidgetsBindingObserver {
     return _navigateBack() ? KeyEventResult.handled : KeyEventResult.ignored;
   }
 
+  int? _hapticPointer;
+  Offset? _hapticOrigin;
+  bool _hapticMoved = false;
+
   void _pointerDown(PointerDownEvent event) {
+    if (event.kind != PointerDeviceKind.mouse) {
+      _hapticPointer = event.pointer;
+      _hapticOrigin = event.position;
+      _hapticMoved = false;
+    }
     if (!desktopPlatform ||
         event.buttons != kBackMouseButton ||
         PlayerPointerClaim.isClaimed(event)) {
       return;
     }
     _navigateBack();
+  }
+
+  void _pointerMove(PointerMoveEvent event) {
+    if (event.pointer != _hapticPointer || _hapticOrigin == null) return;
+    if ((event.position - _hapticOrigin!).distance > 12) _hapticMoved = true;
+  }
+
+  void _pointerHapticUp(PointerUpEvent event) {
+    if (event.pointer != _hapticPointer) return;
+    final moved = _hapticMoved;
+    _hapticPointer = null;
+    _hapticOrigin = null;
+    _hapticMoved = false;
+    if (moved) return;
+    switch (widget.store?.hapticFeedbackLevel ?? 'medium') {
+      case 'off':
+        break;
+      case 'light':
+        unawaited(HapticFeedback.selectionClick());
+      case 'medium':
+        unawaited(HapticFeedback.lightImpact());
+      case 'strong':
+        unawaited(HapticFeedback.heavyImpact());
+    }
+  }
+
+  void _pointerCancel(PointerCancelEvent event) {
+    if (event.pointer != _hapticPointer) return;
+    _hapticPointer = null;
+    _hapticOrigin = null;
+    _hapticMoved = false;
   }
 
   bool _navigateBack() {
@@ -463,6 +503,9 @@ class _DuanjuAppState extends State<DuanjuApp> with WidgetsBindingObserver {
         child: Listener(
           behavior: HitTestBehavior.translucent,
           onPointerDown: _pointerDown,
+          onPointerMove: _pointerMove,
+          onPointerUp: _pointerHapticUp,
+          onPointerCancel: _pointerCancel,
           child: Shortcuts(
             shortcuts: const {
               SingleActivator(LogicalKeyboardKey.select, includeRepeats: false):

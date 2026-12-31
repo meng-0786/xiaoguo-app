@@ -1650,6 +1650,25 @@ class LocalStore extends ChangeNotifier {
   Future<void> setExploreBanner(bool value) => _setting('exploreBanner', value);
   Future<void> setPureBlack(bool value) => _setting('pureBlack', value);
   Future<void> setLargeTextMode(bool value) => _setting('largeTextMode', value);
+
+  /// 按键震动反馈强度：off/light/medium/strong（默认中，同 HGhubX）。
+  String get hapticFeedbackLevel {
+    final value = _settings['hapticFeedbackLevel'];
+    return value == 'off' ||
+            value == 'light' ||
+            value == 'medium' ||
+            value == 'strong'
+        ? value as String
+        : 'medium';
+  }
+
+  Future<void> setHapticFeedbackLevel(String value) => _setting(
+    'hapticFeedbackLevel',
+    switch (value) {
+      'off' || 'light' || 'medium' || 'strong' => value,
+      _ => 'medium',
+    },
+  );
   Future<void> setTranslateContent(bool value) =>
       _setting('translateContent', value);
   Future<void> setBlurCoversButton(bool value) =>

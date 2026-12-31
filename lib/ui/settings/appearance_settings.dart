@@ -625,6 +625,20 @@ class _PhoneAppearance extends StatelessWidget {
         onChanged: (value) =>
             saveSetting(context, () => store.setLargeTextMode(value)),
       ),
+      ValueTile<String>(
+        key: const ValueKey('appearance-haptic-feedback'),
+        title: tr('按键震动反馈'),
+        subtitle: tr('点击按键与手势操作时的触感反馈强度'),
+        options: const {
+          'off': '关',
+          'light': '轻',
+          'medium': '中',
+          'strong': '强',
+        },
+        value: store.hapticFeedbackLevel,
+        onChanged: (value) =>
+            saveSetting(context, () => store.setHapticFeedbackLevel(value)),
+      ),
       SettingsTile(
         key: const ValueKey('appearance-glass-effect'),
         icon: Icons.grain_rounded,
