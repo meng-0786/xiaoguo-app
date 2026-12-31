@@ -20,7 +20,6 @@ import '../../resource_settings_editor.dart';
 import '../../window_on_top.dart';
 import '../app_scope.dart';
 import '../player/danmaku_settings.dart';
-import '../player/playback_speed_slider.dart';
 import '../users/users_view.dart';
 import '../widgets/focus_ring.dart';
 import '../widgets/form_text_field.dart';
@@ -199,31 +198,18 @@ class SettingsSection extends StatelessWidget {
             onChanged: (value) =>
                 saveSetting(context, () => store.setStartMuted(value)),
           ),
-          if (television)
-            ValueTile<double>(
-              title: tr('默认倍速'),
-              options: {
-                for (final speed in playbackSpeedOptions(preferences.speed))
-                  speed: '${speed}x',
-              },
-              value: preferences.speed,
-              onChanged: (speed) =>
-                  savePreferences(preferences.copyWith(speed: speed)),
-            )
-          else
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-              child: PlaybackSpeedSlider(
-                title: tr('默认倍速'),
-                speed: preferences.speed,
-                onCommit: (speed) => saveSetting(
-                  context,
-                  () => store.setPlaybackPreferences(
-                    store.playbackPreferences.copyWith(speed: speed),
-                  ),
-                ),
-              ),
-            ),
+          // 用户要求去掉默认倍速的调节条，改成 HGhubX 的选项胶囊。
+          ValueTile<double>(
+            key: const ValueKey('settings-default-speed'),
+            title: tr('默认倍速'),
+            options: {
+              for (final speed in playbackSpeedOptions(preferences.speed))
+                speed: '${speed}x',
+            },
+            value: preferences.speed,
+            onChanged: (speed) =>
+                savePreferences(preferences.copyWith(speed: speed)),
+          ),
           ValueTile<double>(
             title: tr('长按倍速'),
             subtitle: tr('按住画面或方向键时的临时倍速'),
