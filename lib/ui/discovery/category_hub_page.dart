@@ -710,8 +710,8 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
             children: [
               if (channel.isNotEmpty)
                 Container(
-                  height: 22,
-                  padding: const EdgeInsets.symmetric(horizontal: 9),
+                  height: 20,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: p.pc,
@@ -720,8 +720,8 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
                   child: Text(
                     channel,
                     style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
                       color: p.onPc,
                     ),
                   ),
