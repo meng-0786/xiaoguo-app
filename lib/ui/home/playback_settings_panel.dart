@@ -590,7 +590,7 @@ class _FeedPlaybackSettingsPanelState
           const SizedBox(height: 14),
           OutlinedButton.icon(
             key: const ValueKey('feed-setting-cast'),
-            onPressed: () => _toast(tr('投送下一步接')),
+            onPressed: () => Navigator.pop(context, 'cast'),
             icon: const Icon(Icons.cast_rounded, size: 18),
             label: Text(tr('投送到其他设备')),
           ),

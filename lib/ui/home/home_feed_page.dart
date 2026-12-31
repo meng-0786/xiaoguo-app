@@ -11,6 +11,7 @@ import '../../picture_in_picture.dart';
 import '../app_scope.dart';
 import '../player/playback_handle.dart';
 import '../player/player_video.dart';
+import '../player/cast_page.dart';
 import '../shell/app_shell.dart';
 import 'playback_settings_panel.dart';
 
@@ -669,6 +670,9 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
           }
         }
       }
+    }
+    if (result == 'cast' && mounted) {
+      unawaited(startCast(context, handle.session));
     }
   }
 
