@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 
 import '../../restricted_mode.dart';
 import '../../page_animation.dart';
+import '../../app_device.dart';
 import '../../scroll_activity.dart';
 import '../theme/app_theme.dart';
 import 'page_transition.dart';
@@ -441,6 +442,12 @@ class AppShellState extends State<AppShell>
     final navigator = _navigator;
     if (navigator != null && await navigator.maybePop()) return;
     if (!mounted) return;
+    if (_tab == AppTab.explore &&
+        MediaQuery.orientationOf(context) == Orientation.landscape) {
+      // 横屏时系统返回先回到竖屏；竖屏下的返回才回分类/上一 tab。
+      unawaited(AppDevice.setPlayerOrientation(PlayerOrientation.portrait));
+      return;
+    }
     final television = AppScope.of(context).television;
     final home = _tabs.first;
     if (_tab == home && (!television || _headerFocused)) {

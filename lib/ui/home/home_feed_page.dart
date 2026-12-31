@@ -290,7 +290,9 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
   void _preloadAround(int index) {
     final items = _items;
     if (items == null) return;
-    for (final next in [index + 1, index + 2]) {
+    // 当前这条也预取：切源/从别的 tab 回首页时详情已就绪，
+    // 不再又出现“正在加载选集”。（原只取后两条，导致回首页还要等详情。）
+    for (final next in [index, index + 1, index + 2]) {
       if (next < 0 || next >= items.length) continue;
       final drama = items[next];
       unawaited(
@@ -499,6 +501,13 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
     if (handle != null) {
       if (widget.active) {
         handle.session.setPlaying(true);
+        // 某些机型切回 tab 后第一下 setPlaying 可能被随后到达的 sync 盖掉；
+        // 250ms 后再确认一次（仍未离开本页才播）。
+        Future<void>.delayed(const Duration(milliseconds: 250), () {
+          if (mounted && widget.active && _handle != null) {
+            _handle!.session.setPlaying(true);
+          }
+        });
         PictureInPicture.instance.onAction = _pipAction;
         _syncPip();
       } else {
@@ -994,6 +1003,7 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
       );
     }
     return PopScope(
+      canPop: MediaQuery.orientationOf(context) != Orientation.landscape,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) {
           unawaited(AppDevice.setPlayerOrientation(PlayerOrientation.portrait));
@@ -1001,6 +1011,9 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
           if (!PictureInPicture.instance.systemWindowActive) {
             PictureInPicture.instance.clear();
           }
+        } else if (MediaQuery.orientationOf(context) == Orientation.landscape) {
+          // 横屏时返回先回竖屏，不退出到分类。
+          unawaited(AppDevice.setPlayerOrientation(PlayerOrientation.portrait));
         }
       },
       child: Column(
