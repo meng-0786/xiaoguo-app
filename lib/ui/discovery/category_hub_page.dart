@@ -53,6 +53,7 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
   final Set<String> _previewRetried = {};
   final List<CatalogCategory> _previewQueue = [];
   final Set<String> _queuedPreviewIds = {};
+  final Set<String> _previewRefreshIds = {};
   bool _previewDraining = false;
   String _error = '';
   bool _loading = true;
@@ -88,6 +89,7 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
       _previewRetried.clear();
       _previewQueue.clear();
       _queuedPreviewIds.clear();
+      _previewRefreshIds.clear();
       unawaited(_load());
     }
   }
@@ -106,6 +108,7 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
 
   Future<void> _load({bool force = false}) async {
     final sourceId = _source.id;
+    final keepPreviews = force && _previews.isNotEmpty;
     setState(() {
       _loading = true;
       _error = '';
@@ -123,14 +126,29 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
       setState(() {
         _categories = items;
         _loading = false;
-        _previews.clear();
         _previewFailed.clear();
         _previewErrors.clear();
-        _previewErrors.clear();
         _previewRetried.clear();
-        _hero = const [];
-        _heroIndex = 0;
+        if (!keepPreviews) {
+          _previews.clear();
+          _previewRefreshIds.clear();
+          _hero = const [];
+          _heroIndex = 0;
+        } else {
+          // 下拉刷新：不把已显示的频道卡片打成转圈。保留旧预览，同时
+          // 把它们重新入队，后台用新结果逐个替换（刷新瞬间就可见）。
+          _previewQueue.clear();
+          _queuedPreviewIds.clear();
+          _previewRefreshIds.addAll(_previews.keys);
+        }
       });
+      if (keepPreviews) {
+        for (final channel in items.where(_isChannel)) {
+          if (!_previewRefreshIds.contains(channel.id)) continue;
+          if (_queuedPreviewIds.add(channel.id)) _previewQueue.add(channel);
+        }
+        unawaited(_drainPreviewQueue());
+      }
     } catch (error) {
       if (!mounted || _source.id != sourceId) return;
       setState(() {
@@ -151,7 +169,8 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
       unawaited(_loadChannel(channel));
       return;
     }
-    if (_previews.containsKey(channel.id) ||
+    if ((_previews.containsKey(channel.id) &&
+            !_previewRefreshIds.contains(channel.id)) ||
         _previewFailed.contains(channel.id) ||
         !_queuedPreviewIds.add(channel.id)) {
       return;
@@ -187,7 +206,10 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
 
   Future<void> _loadChannel(CatalogCategory channel) async {
     final sourceId = _source.id;
-    if (_previews.containsKey(channel.id)) return;
+    if (_previews.containsKey(channel.id) &&
+        !_previewRefreshIds.contains(channel.id)) {
+      return;
+    }
     try {
       final page = await widget.repository.catalog(
         sourceId,
@@ -208,6 +230,7 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
       setState(() {
         _previewFailed.remove(channel.id);
         _previewErrors.remove(channel.id);
+        _previewRefreshIds.remove(channel.id);
         _previews[channel.id] = playable;
       });
       _rebuildHero();
@@ -221,6 +244,8 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
             _loadChannel(channel);
           }
         });
+      } else if (_previewRefreshIds.remove(channel.id)) {
+        // 刷新失败时保留旧卡片，不把已有内容打成失败态。
       } else {
         setState(() {
           _previewFailed.add(channel.id);
@@ -308,6 +333,7 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
       _previewRetried.clear();
       _previewQueue.clear();
       _queuedPreviewIds.clear();
+      _previewRefreshIds.clear();
     });
     await _load();
   }
