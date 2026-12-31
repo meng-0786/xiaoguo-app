@@ -143,6 +143,9 @@ class _AppBootstrapState extends State<AppBootstrap>
   var booting = _cachedStore == null;
   Object? error;
   late AppDevice device = widget.device;
+  LocalStore? _limitsStore;
+  int? _sentCacheLimitMb;
+  int? _sentLogLimitMb;
 
   @override
   void initState() {
@@ -154,8 +157,37 @@ class _AppBootstrapState extends State<AppBootstrap>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _limitsStore?.removeListener(_onLimitsStoreChanged);
+    _limitsStore = null;
     store?.dispose();
     super.dispose();
+  }
+
+  void _applyStorageLimits(LocalStore local, {bool force = false}) {
+    final cache = local.cacheLimitMb;
+    final log = local.logLimitMb;
+    if (!force && cache == _sentCacheLimitMb && log == _sentLogLimitMb) return;
+    _sentCacheLimitMb = cache;
+    _sentLogLimitMb = log;
+    unawaited(
+      repository
+          .setStorageLimits(cacheLimitMb: cache, logLimitMb: log)
+          .catchError((Object _) {}),
+    );
+  }
+
+  void _onLimitsStoreChanged() {
+    final local = _limitsStore;
+    if (local != null) _applyStorageLimits(local);
+  }
+
+  void _bindStorageLimits(LocalStore local) {
+    if (!identical(_limitsStore, local)) {
+      _limitsStore?.removeListener(_onLimitsStoreChanged);
+      _limitsStore = local;
+      local.addListener(_onLimitsStoreChanged);
+    }
+    _applyStorageLimits(local, force: true);
   }
 
   @override
@@ -246,6 +278,7 @@ class _AppBootstrapState extends State<AppBootstrap>
         externalDirectory: external,
       );
       repository.access = local;
+      _bindStorageLimits(local);
       // 主页数据在启动动画期间就开始加载（缓存页先到），
       // 淡入主页时列表与封面已就绪，不出现骨架。
       ExploreFeed.shared(repository, local);

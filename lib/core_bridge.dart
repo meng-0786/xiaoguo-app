@@ -321,6 +321,10 @@ abstract class AppRepository {
   ) async => throw AppFailure(tr('当前环境不支持迁移'));
   Future<int> workLease(String id, String command) async => 0;
   Future<int> cacheBytes() async => 0;
+  Future<void> setStorageLimits({
+    int cacheLimitMb = 0,
+    int logLimitMb = 0,
+  }) async {}
   Future<void> clearCache() async => throw AppFailure(tr('当前环境不支持清理缓存'));
   Future<void> clearSourceCache(String source) async {}
   Future<List<String>> deleteAllData() async =>
@@ -805,6 +809,18 @@ class NativeRepository extends AppRepository {
   @override
   Future<int> cacheBytes() async =>
       intValue((await _call({'action': 'cache'}))['bytes']);
+
+  @override
+  Future<void> setStorageLimits({
+    int cacheLimitMb = 0,
+    int logLimitMb = 0,
+  }) async {
+    await _call({
+      'action': 'setStorageLimits',
+      'cacheLimitMb': cacheLimitMb < 0 ? 0 : cacheLimitMb,
+      'logLimitMb': logLimitMb < 0 ? 0 : logLimitMb,
+    });
+  }
 
   @override
   Future<void> clearCache() async {

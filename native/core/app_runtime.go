@@ -115,6 +115,8 @@ type nativeInput struct {
 	Token           string                  `json:"token"`
 	Incognito       string                  `json:"incognito"`
 	Clear           bool                    `json:"clear"`
+	CacheLimitMB    int                     `json:"cacheLimitMb"`
+	LogLimitMB      int                     `json:"logLimitMb"`
 }
 
 type nativeCatalogResult struct {
@@ -171,6 +173,8 @@ type nativeEngine struct {
 	downloader            *Downloader
 	directory             string
 	cacheDirectory        string
+	cacheLimitBytes       atomic.Int64
+	lastCacheTrim         atomic.Int64
 	defaultDownloads      string
 	mu                    sync.Mutex
 	installIDMu           sync.Mutex
@@ -451,6 +455,8 @@ func nativeDispatch(input nativeInput) (any, error) {
 	if engine == nil {
 		return nil, errors.New("应用核心尚未就绪，请重新打开应用")
 	}
+	// 低频兜底：每次请求返回后最多每分钟检查一次缓存总大小。
+	defer engine.maybeTrimCache()
 	if validIncognitoMode(input.Incognito) {
 		engine.syncIncognito(input.Incognito, input.Action == "setIncognito" && input.Clear)
 	}
@@ -501,6 +507,9 @@ func nativeDispatch(input nativeInput) (any, error) {
 		return engine.resourceSettings(), nil
 	case "saveResourceSettings":
 		return engine.saveResourceSettings(input.Settings)
+	case "setStorageLimits":
+		engine.setStorageLimits(input.CacheLimitMB, input.LogLimitMB)
+		return true, nil
 	case "controlDownloadBatch":
 		return engine.downloads.controlBatch(ctx, input.JobIDs, input.Command)
 	case "preload":
