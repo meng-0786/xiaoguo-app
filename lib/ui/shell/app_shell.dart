@@ -121,6 +121,7 @@ class AppShellState extends State<AppShell>
   var _mangaSub = 0;
   var _animeSub = 0;
   AppTab? _lastSection;
+  AppTab? _homeReturnTab;
   FocusNode? _lastFocus;
   Timer? _exitWindow;
   Timer? _startupTimer;
@@ -327,6 +328,11 @@ class AppShellState extends State<AppShell>
       : _tab;
 
   void _select(AppTab tab) {
+    if (tab == AppTab.explore && _tab != tab) {
+      _homeReturnTab = _tab;
+    } else if (tab != AppTab.explore) {
+      _homeReturnTab = null;
+    }
     if (_sectionTabs.contains(tab)) _lastSection = tab;
     _settleBars(0);
     _visitedTabs.add(tab);
@@ -441,6 +447,14 @@ class AppShellState extends State<AppShell>
     final television = AppScope.of(context).television;
     final home = _tabs.first;
     if (_tab == home && (!television || _headerFocused)) {
+      final returnTab = _homeReturnTab;
+      if (_tab == AppTab.explore &&
+          returnTab != null &&
+          returnTab != AppTab.explore) {
+        // 首页去掉了底部导航；返回时回上一个 tab（例如 分类），不再直接退出。
+        _select(returnTab);
+        return;
+      }
       _armExit();
       return;
     }
