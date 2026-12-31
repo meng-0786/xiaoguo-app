@@ -1002,6 +1002,14 @@ class LocalStore extends ChangeNotifier {
     return value is bool ? value : true;
   }
 
+  bool get strictSecurityMode {
+    final value = _settings['strictSecurityMode'];
+    return value is bool ? value : true;
+  }
+
+  Future<void> setStrictSecurityMode(bool value) =>
+      _setting('strictSecurityMode', value);
+
   int get cacheLimitMb {
     final value = _settings['cacheLimitMb'];
     return value is int && value >= 0 ? value : 1024;

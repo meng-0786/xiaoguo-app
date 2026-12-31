@@ -870,6 +870,14 @@ class SettingsSection extends StatelessWidget {
         _Note(settings.warning),
       SettingsCard(
         children: [
+          SwitchTile(
+            key: const ValueKey('settings-strict-security'),
+            title: tr('严格安全模式'),
+            subtitle: tr('为外部内容和网络请求提供额外保护'),
+            value: store.strictSecurityMode,
+            onChanged: (value) =>
+                saveSetting(context, () => store.setStrictSecurityMode(value)),
+          ),
           SettingsTile(
             icon: Icons.lan_outlined,
             title: tr('节点代理'),
