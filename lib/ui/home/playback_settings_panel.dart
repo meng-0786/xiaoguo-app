@@ -398,18 +398,6 @@ class _FeedPlaybackSettingsPanelState
       ],
     );
 
-    Widget sectionTitle(String text) => Padding(
-      padding: const EdgeInsets.only(top: 14, bottom: 6),
-      child: Text(
-        text,
-        style: TextStyle(
-          fontSize: 12.5,
-          fontWeight: FontWeight.w600,
-          color: mutedText,
-        ),
-      ),
-    );
-
     Widget optionWrap(
       List<String> values,
       String current,
@@ -428,6 +416,85 @@ class _FeedPlaybackSettingsPanelState
           ),
       ],
     );
+
+    Widget settingCard({
+      required IconData icon,
+      required String title,
+      String? subtitle,
+      Widget? trailing,
+      VoidCallback? onTap,
+      required Widget child,
+    }) {
+      final card = Container(
+        margin: const EdgeInsets.only(top: 10),
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        decoration: BoxDecoration(
+          color: colors.surface,
+          border: Border.all(
+            color: colors.outlineVariant.withValues(alpha: .7),
+          ),
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: .05),
+              blurRadius: 10,
+              offset: const Offset(0, 3),
+            ),
+          ],
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 32,
+              height: 32,
+              decoration: const BoxDecoration(
+                color: Color(0xFFFDEBE9),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, size: 18, color: const Color(0xFF8E1C18)),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          title,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      if (trailing != null) trailing,
+                    ],
+                  ),
+                  if (subtitle != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(
+                        subtitle,
+                        style: TextStyle(fontSize: 12, color: mutedText),
+                      ),
+                    ),
+                  if (child is! SizedBox) ...[const SizedBox(height: 8), child],
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+      if (onTap == null) return card;
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: card,
+      );
+    }
 
     return DraggableScrollableSheet(
       expand: false,
@@ -518,89 +585,98 @@ class _FeedPlaybackSettingsPanelState
               onTap: () => Navigator.pop(context, 'lock'),
             ),
           ]),
-          sectionTitle(tr('画质')),
-          optionWrap(
-            const ['高清', '标清'],
-            s.quality,
-            (value) => unawaited(_setQuality(value)),
-            prefix: 'feed-setting-quality',
-          ),
-          const SizedBox(height: 9),
-          Row(
-            children: [
-              const Expanded(
-                child: Text('优先高清', style: TextStyle(fontSize: 14.5)),
+          if (s.quality == '高清' || s.quality == '标清')
+            settingCard(
+              icon: Icons.high_quality_rounded,
+              title: tr('画质'),
+              child: optionWrap(
+                const ['高清', '标清'],
+                s.quality,
+                (value) => unawaited(_setQuality(value)),
+                prefix: 'feed-setting-quality',
               ),
-              Switch(
-                key: const ValueKey('feed-setting-prefer-hd'),
-                value: s.preferHighDefinition,
-                onChanged: (value) {
-                  setState(() => s.preferHighDefinition = value);
-                  unawaited(_setQuality(value ? '高清' : '标清'));
-                },
-              ),
-            ],
+            ),
+          settingCard(
+            icon: Icons.hd_outlined,
+            title: tr('优先高清'),
+            subtitle: tr('开启后默认高清，关闭后默认标清'),
+            trailing: Switch(
+              key: const ValueKey('feed-setting-prefer-hd'),
+              value: s.preferHighDefinition,
+              onChanged: (value) {
+                setState(() => s.preferHighDefinition = value);
+                unawaited(_setQuality(value ? '高清' : '标清'));
+              },
+            ),
+            child: const SizedBox.shrink(),
           ),
-          Text(
-            tr('开启后默认高清，关闭后默认标清'),
-            style: TextStyle(fontSize: 12, color: mutedText),
-          ),
-          sectionTitle(tr('画面尺寸')),
-          optionWrap(
-            const ['适应', '铺满', '拉伸'],
-            s.fit,
-            _setFit,
-            prefix: 'feed-setting-fit',
-          ),
-          sectionTitle(tr('自动连播')),
-          optionWrap(
-            const ['播完暂停', '仅同剧', '连续播放'],
-            s.autoplay,
-            (value) => setState(() => s.autoplay = value),
-            prefix: 'feed-setting-autoplay',
-          ),
-          const SizedBox(height: 8),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            dense: true,
-            title: Text(tr('音轨、字幕与章节'), style: const TextStyle(fontSize: 14.5)),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => unawaited(_openTracks()),
-          ),
-          sectionTitle(tr('倍速')),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (final value in const [
-                  0.5,
-                  0.75,
-                  1.0,
-                  1.25,
-                  1.5,
-                  2.0,
-                  2.5,
-                  3.0,
-                  4.0,
-                  5.0,
-                ]) ...[
-                  chip(
-                    '${value}x',
-                    s.speed == value,
-                    () => _setSpeed(value),
-                    key: ValueKey('feed-setting-speed-$value'),
-                  ),
-                  const SizedBox(width: 7),
-                ],
-              ],
+          settingCard(
+            icon: Icons.aspect_ratio_rounded,
+            title: tr('画面尺寸'),
+            child: optionWrap(
+              const ['适应', '铺满', '拉伸'],
+              s.fit,
+              _setFit,
+              prefix: 'feed-setting-fit',
             ),
           ),
-          sectionTitle(tr('定时退出')),
-          optionWrap(
-            const ['关', '本集', '15分', '30分', '45分', '60分', '90分', '自定义'],
-            s.sleep,
-            _setSleep,
-            prefix: 'feed-setting-sleep',
+          settingCard(
+            icon: Icons.play_circle_outline_rounded,
+            title: tr('自动连播'),
+            child: optionWrap(
+              const ['播完暂停', '仅同剧', '连续播放'],
+              s.autoplay,
+              (value) => setState(() => s.autoplay = value),
+              prefix: 'feed-setting-autoplay',
+            ),
+          ),
+          settingCard(
+            icon: Icons.subtitles_outlined,
+            title: tr('音轨、字幕与章节'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => unawaited(_openTracks()),
+            child: const SizedBox.shrink(),
+          ),
+          settingCard(
+            icon: Icons.speed_rounded,
+            title: tr('倍速'),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final value in const [
+                    0.5,
+                    0.75,
+                    1.0,
+                    1.25,
+                    1.5,
+                    2.0,
+                    2.5,
+                    3.0,
+                    4.0,
+                    5.0,
+                  ]) ...[
+                    chip(
+                      '${value}x',
+                      s.speed == value,
+                      () => _setSpeed(value),
+                      key: ValueKey('feed-setting-speed-$value'),
+                    ),
+                    const SizedBox(width: 7),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          settingCard(
+            icon: Icons.timer_outlined,
+            title: tr('定时退出'),
+            child: optionWrap(
+              const ['关', '本集', '15分', '30分', '45分', '60分', '90分', '自定义'],
+              s.sleep,
+              _setSleep,
+              prefix: 'feed-setting-sleep',
+            ),
           ),
           const SizedBox(height: 14),
           SizedBox(
