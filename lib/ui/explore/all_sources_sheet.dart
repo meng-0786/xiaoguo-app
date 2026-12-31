@@ -91,7 +91,8 @@ class _AllSourcesSheetState extends State<_AllSourcesSheet> {
     final p = HubPalette.of(context);
     final all = [
       for (final source in widget.store.sources)
-        if (!widget.store.isSourceArchived(source.id)) source,
+        if (!widget.store.isSourceArchived(source.id) && source.id != 'hongguo')
+          source,
     ];
     final groupNames = widget.store.moduleGroupNames;
     final grouped = _group.isEmpty

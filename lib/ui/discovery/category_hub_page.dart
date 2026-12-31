@@ -50,6 +50,9 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
   final Map<String, List<Drama>> _previews = {};
   final Set<String> _previewFailed = {};
   final Set<String> _previewRetried = {};
+  final List<CatalogCategory> _previewQueue = [];
+  final Set<String> _queuedPreviewIds = {};
+  bool _previewDraining = false;
   String _error = '';
   bool _loading = true;
   bool _allExpanded = true;
@@ -65,6 +68,26 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
     super.initState();
     _source = _resolveSource(widget.source.id) ?? widget.source;
     unawaited(_load());
+  }
+
+  @override
+  void didUpdateWidget(covariant CategoryHubPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // 在「我的」用顶部胶囊切源后 AppShell 会重建本页并换 widget.source；
+    // 之前这里没有 didUpdateWidget，_source 还是旧源，分类页就不跟着切。
+    if (widget.source.id != _source.id) {
+      _source = _resolveSource(widget.source.id) ?? widget.source;
+      _categories = null;
+      _hero = const [];
+      _heroIndex = 0;
+      _heroDetectTried = false;
+      _previews.clear();
+      _previewFailed.clear();
+      _previewRetried.clear();
+      _previewQueue.clear();
+      _queuedPreviewIds.clear();
+      unawaited(_load());
+    }
   }
 
   @override
@@ -110,6 +133,46 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
         _error = error.toString();
         _loading = false;
       });
+    }
+  }
+
+  bool get _serialPreviews =>
+      const {'huangdou', 'haijiao', 'huangguo'}.contains(_source.id);
+
+  /// HGhubX 的 browser 源预览串行：可见板块先入队，一次只跑一组。
+  void _onChannelVisible(CatalogCategory channel) {
+    if (!_serialPreviews) {
+      unawaited(_loadChannel(channel));
+      return;
+    }
+    if (_previews.containsKey(channel.id) ||
+        _previewFailed.contains(channel.id) ||
+        !_queuedPreviewIds.add(channel.id)) {
+      return;
+    }
+    _previewQueue.add(channel);
+    unawaited(_drainPreviewQueue());
+  }
+
+  Future<void> _drainPreviewQueue() async {
+    if (_previewDraining) return;
+    _previewDraining = true;
+    final sourceId = _source.id;
+    try {
+      while (_previewQueue.isNotEmpty && _source.id == sourceId) {
+        final channel = _previewQueue.removeAt(0);
+        _queuedPreviewIds.remove(channel.id);
+        if (_previews.containsKey(channel.id)) continue;
+        await _loadChannel(channel);
+        if (_previewQueue.isNotEmpty) {
+          await Future<void>.delayed(const Duration(milliseconds: 160));
+        }
+      }
+    } finally {
+      _previewDraining = false;
+      if (_previewQueue.isNotEmpty && _source.id == sourceId) {
+        unawaited(_drainPreviewQueue());
+      }
     }
   }
 
@@ -229,6 +292,8 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
       _previews.clear();
       _previewFailed.clear();
       _previewRetried.clear();
+      _previewQueue.clear();
+      _queuedPreviewIds.clear();
     });
     await _load();
   }
@@ -567,7 +632,7 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
                 category: channel,
                 items: _previews[channel.id],
                 failed: _previewFailed.contains(channel.id),
-                onVisible: () => _loadChannel(channel),
+                onVisible: () => _onChannelVisible(channel),
                 onRetry: () => _loadChannel(channel),
                 onOpenAll: () => _openCategory(channel),
               ),
