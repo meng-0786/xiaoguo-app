@@ -11,6 +11,7 @@ import '../../picture_in_picture.dart';
 import '../app_scope.dart';
 import '../detail/detail_page.dart';
 import '../player/playback_handle.dart';
+import '../live/live_launch.dart';
 import '../player/player_video.dart';
 import '../player/cast_page.dart';
 import '../shell/app_shell.dart';
@@ -53,14 +54,18 @@ Future<void> openFeedPlayer(
   LocalStore store,
   List<Drama> items,
   int index,
-) {
-  if (items.isEmpty) return Future.value();
-  return openPage<void>(
+) async {
+  if (items.isEmpty) return;
+  final target = index.clamp(0, items.length - 1);
+  // 带「直播中」角标的条目先问模块有没有可开的直播间；没有就保持原 Feed 逻辑。
+  if (await openLiveRoomIfAvailable(context, items[target])) return;
+  if (!context.mounted) return;
+  await openPage<void>(
     context,
     (_) => HomeFeedPage(
       store: store,
       initialItems: List.of(items),
-      initialIndex: index.clamp(0, items.length - 1),
+      initialIndex: target,
       showTopBar: false,
     ),
   );

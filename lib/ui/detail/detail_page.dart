@@ -14,6 +14,7 @@ import '../app_scope.dart';
 import '../author/author_page.dart';
 import '../downloads/download_picker_page.dart';
 import '../explore/source_actions.dart' show openSearch;
+import '../live/live_launch.dart';
 import '../player/docked_playback_bar.dart';
 import '../player/playback_handle.dart';
 import '../player/playback_page.dart';
@@ -175,18 +176,22 @@ Future<void> openDramaDetail(
   LocalStore store,
   Drama drama, {
   bool autoplay = false,
-}) {
+}) async {
+  // 「直播中」的主播优先直接进直播间，不是直播再走原来的详情。
+  if (await openLiveRoomIfAvailable(context, drama)) return;
+  if (!context.mounted) return;
   Widget page(BuildContext context) =>
       DetailPage(store: store, drama: drama, autoplay: autoplay);
 
   if (AppScope.formFactorOf(context) == FormFactor.window &&
       !store.desktopSidebar) {
-    return Navigator.of(
+    await Navigator.of(
       context,
       rootNavigator: true,
     ).push<void>(MaterialPageRoute(builder: page));
+    return;
   }
-  return openPage<void>(context, page);
+  await openPage<void>(context, page);
 }
 
 class DetailPage extends StatefulWidget {

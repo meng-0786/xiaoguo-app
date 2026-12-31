@@ -834,6 +834,68 @@ typedef DownloadConversion = ({String input, String key, String output});
 typedef CastDevice = ({String id, String name});
 typedef CastStatus = ({String state, double position, double duration});
 
+/// 模块给出的直播间入口（直播能力，不走 manifest capability 声明，兼容旧模块）。
+class SourceLiveRoom {
+  const SourceLiveRoom({
+    this.live = false,
+    this.title = '',
+    this.roomId = '',
+    this.appId = '',
+    this.hostUid = '',
+    this.debuggable = false,
+    this.url = '',
+    this.reason = '',
+  });
+
+  factory SourceLiveRoom.fromJson(Map<String, dynamic> json) => SourceLiveRoom(
+    live: json['live'] == true,
+    title: json['title'] as String? ?? '',
+    roomId: json['roomId'] as String? ?? '',
+    appId: json['appId'] as String? ?? '',
+    hostUid: json['hostUid'] as String? ?? '',
+    debuggable: json['debuggable'] == true,
+    url: json['url'] as String? ?? '',
+    reason: json['reason'] as String? ?? '',
+  );
+
+  final bool live;
+  final String title;
+  final String roomId;
+  final String appId;
+  final String hostUid;
+  final bool debuggable;
+
+  /// 模块直接给出的可播放直播页地址（可空）。
+  final String url;
+  final String reason;
+
+  bool get hasUrl => url.trim().isNotEmpty;
+  bool get hasSdkRoom =>
+      roomId.trim().isNotEmpty && appId.trim().isNotEmpty && hostUid.trim().isNotEmpty;
+  bool get openable => live && (hasUrl || hasSdkRoom);
+}
+
+class SourceLiveAssertion {
+  const SourceLiveAssertion({
+    this.appId = '',
+    this.assertion = '',
+    this.expiresIn = 0,
+  });
+
+  factory SourceLiveAssertion.fromJson(Map<String, dynamic> json) =>
+      SourceLiveAssertion(
+        appId: json['appId'] as String? ?? '',
+        assertion: json['assertion'] as String? ?? '',
+        expiresIn: intValue(json['expiresIn']),
+      );
+
+  final String appId;
+  final String assertion;
+  final int expiresIn;
+
+  bool get valid => appId.isNotEmpty && assertion.isNotEmpty && expiresIn > 0;
+}
+
 List<Map<String, dynamic>> readJsonList(String? value) {
   try {
     return (jsonDecode(value ?? '[]') as List)

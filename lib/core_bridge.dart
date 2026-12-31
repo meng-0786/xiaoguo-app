@@ -372,6 +372,15 @@ abstract class AppRepository {
   }) => resolve(drama, episode, quality: quality);
   Future<bool> sourceDevices(String source, {bool register = false}) async =>
       true;
+
+  /// 直播间入口信息：模块不支持 / 没开播时返回 null。
+  Future<SourceLiveRoom?> sourceLiveRoom(Drama drama) async => null;
+
+  /// 按 LiveSDK 的运行时来源换取直播登录断言。
+  Future<SourceLiveAssertion> sourceLiveAssertion(
+    String source,
+    String runtimeOrigin,
+  ) async => throw AppFailure(tr('当前版本不支持直播'));
   Future<SourceAccount> sourceAccount(String source) async =>
       const SourceAccount();
   Future<SliderCaptcha> sourceAccountCaptcha(String source) async =>
@@ -860,6 +869,30 @@ class NativeRepository extends AppRepository {
         if (register) 'command': 'register',
       }))['ready'] ==
       true;
+
+  @override
+  Future<SourceLiveRoom?> sourceLiveRoom(Drama drama) async {
+    final data = await _call({
+      'action': 'sourceLiveRoom',
+      'source': drama.source,
+      'drama': drama.toJson(),
+    });
+    final room = SourceLiveRoom.fromJson(data);
+    if (!room.live || !room.openable) return null;
+    return room;
+  }
+
+  @override
+  Future<SourceLiveAssertion> sourceLiveAssertion(
+    String source,
+    String runtimeOrigin,
+  ) async => SourceLiveAssertion.fromJson(
+    await _call({
+      'action': 'sourceLiveAssertion',
+      'source': source,
+      'url': runtimeOrigin,
+    }),
+  );
 
   void _sourceAccountPermission() {
     if (access != null && (access!.locked || !access!.profile.admin)) {

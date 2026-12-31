@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>直播</title>
+  <style>
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #000; }
+    #live { position: fixed; inset: 0; background: #000; }
+    #status {
+      position: fixed; left: 0; right: 0; top: 45%; z-index: 10;
+      padding: 0 28px; color: #fff; text-align: center;
+      font: 14px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      white-space: pre-wrap; pointer-events: none;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, .6);
+    }
+    #retry {
+      position: fixed; left: 50%; top: 55%; z-index: 11;
+      transform: translateX(-50%);
+      display: none; padding: 10px 22px; border: 0; border-radius: 999px;
+      color: #fff; background: rgba(255, 255, 255, .18);
+      font: 14px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+  </style>
+</head>
+<body>
+  <div id="live"></div>
+  <div id="status">正在进入直播间…</div>
+  <button id="retry" type="button">重试</button>
+  <script>window.__GUO_LIVE_CONFIG__ = /*__LIVE_CONFIG__*/{};</script>
+  <script>
+  (function () {
+    'use strict';
+    var cfg = window.__GUO_LIVE_CONFIG__ || {};
+    var statusEl = document.getElementById('status');
+    var retryEl = document.getElementById('retry');
+    var sdk = null;
+    var seq = 0;
+    var waiters = {};
+
+    function send(obj) {
+      try { GuoLive.postMessage(JSON.stringify(obj)); } catch (e) {}
+    }
+    function showStatus(text) {
+      statusEl.textContent = text || '';
+      statusEl.style.display = text ? 'block' : 'none';
+    }
+    function fail(message) {
+      showStatus('');
+      retryEl.style.display = 'block';
+      try { console.log('[guo-live] error: ' + String(message || '')); } catch (_) {}
+      send({ type: 'error', message: String(message || '直播加载失败') });
+    }
+
+    window.__guoLiveAssertion = function (id, value, error) {
+      var waiter = waiters[id];
+      if (!waiter) return;
+      delete waiters[id];
+      if (error) {
+        waiter.reject(new Error(String(error)));
+        return;
+      }
+      waiter.resolve({
+        appId: String(value && value.appId || ''),
+        assertion: String(value && value.assertion || ''),
+        expiresIn: Number(value && value.expiresIn) || 0
+      });
+    };
+
+    function getAssertion(arg) {
+      return new Promise(function (resolve, reject) {
+        var id = ++seq;
+        waiters[id] = { resolve: resolve, reject: reject };
+        if (arg && arg.signal) {
+          arg.signal.addEventListener('abort', function () {
+            if (waiters[id]) {
+              delete waiters[id];
+              reject(new Error('已取消'));
+            }
+          }, { once: true });
+        }
+        send({
+          type: 'assertion',
+          id: id,
+          runtimeOrigin: String(arg && arg.runtimeOrigin || '')
+        });
+      });
+    }
+
+    function errorText(e) {
+      if (!e) return '直播加载失败';
+      if (typeof e === 'string') return e;
+      if (e.message) return String(e.message);
+      if (e.code) return String(e.code);
+      try { return JSON.stringify(e); } catch (_) { return String(e); }
+    }
+
+    function loadScript(src) {
+      return new Promise(function (resolve, reject) {
+        var el = document.createElement('script');
+        el.src = src;
+        el.async = true;
+        el.onload = function () { resolve(); };
+        el.onerror = function () { el.remove(); reject(new Error('直播组件下载失败')); };
+        document.head.appendChild(el);
+      });
+    }
+
+    async function ensureSdk() {
+      if (window.LiveSDK && typeof window.LiveSDK.createLiveSDK === 'function') return;
+      var sources = [
+        'https://gudike.com/live/bootstrap/v1.js',
+        'https://live-h5sdk.lcjsweb.com/live/bootstrap/v1.js'
+      ];
+      for (var i = 0; i < sources.length; i++) {
+        try { await loadScript(sources[i]); } catch (_) {}
+        if (window.LiveSDK && typeof window.LiveSDK.createLiveSDK === 'function') return;
+      }
+      throw new Error('直播组件加载失败，请检查网络后重试');
+    }
+
+    async function main() {
+      retryEl.style.display = 'none';
+      await ensureSdk();
+      var client = await Promise.resolve(window.LiveSDK.createLiveSDK({
+        appId: String(cfg.appId || ''),
+        hostUid: String(cfg.hostUid || ''),
+        debuggable: !!cfg.debuggable,
+        theme: 'dark',
+        navigation: 'header-entries',
+        embedMode: 'bottom-tabs',
+        recommendEnabled: false,
+        authMode: 'assertion',
+        getH5LoginAssertion: getAssertion
+      }));
+      sdk = client;
+      try { console.log('[guo-live] sdk created'); } catch (_) {}
+      try {
+        client.on('error', function (e) { fail(errorText(e && (e.message || e.diagnostic || e))); });
+        client.on('fatal', function (e) { fail(errorText(e && (e.message || e.diagnostic || e))); });
+      } catch (_) {}
+      await client.mount(document.getElementById('live'), { entry: 'home' });
+      try { console.log('[guo-live] mounted'); } catch (_) {}
+      if (String(cfg.roomId || '').length > 0) {
+        await client.openRoom(String(cfg.roomId), {});
+      }
+      try { console.log('[guo-live] room opened'); } catch (_) {}
+      showStatus('');
+      send({ type: 'ready' });
+    }
+
+    window.__guoLiveDestroy = function () {
+      try { if (sdk && sdk.destroy) sdk.destroy(); } catch (_) {}
+      sdk = null;
+      waiters = {};
+    };
+
+    retryEl.addEventListener('click', function () { location.reload(); });
+
+    main().catch(function (e) {
+      fail(errorText(e));
+    });
+  })();
+  </script>
+</body>
+</html>

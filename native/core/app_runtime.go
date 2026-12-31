@@ -539,6 +539,10 @@ func nativeDispatch(input nativeInput) (any, error) {
 		return engine.sourceDevices(ctx, nativeActionSource(input), input.Command == "register")
 	case "soraniAccount", "sourceAccount":
 		return engine.sourceAccount(ctx, nativeActionSource(input), input.Command, input.Account)
+	case "sourceLiveRoom":
+		return engine.sourceLiveRoom(ctx, nativeActionSource(input), input.Drama)
+	case "sourceLiveAssertion":
+		return engine.sourceLiveAssertion(ctx, nativeActionSource(input), input.URL)
 	case "rankingBoards":
 		boards := []RankingBoard{}
 		for _, board := range allRankingBoards() {
