@@ -594,6 +594,15 @@ class _PhoneAppearance extends StatelessWidget {
             saveSetting(context, () => store.setLanguage(value)),
       ),
       ValueTile<String>(
+        key: const ValueKey('appearance-start-page'),
+        title: tr('启动时打开的页面'),
+        subtitle: LocalStore.startPageLabels[store.startPage] ?? tr('首页'),
+        options: LocalStore.startPageLabels,
+        value: store.startPage,
+        onChanged: (value) =>
+            saveSetting(context, () => store.setStartPage(value)),
+      ),
+      ValueTile<String>(
         key: const ValueKey('appearance-theme-mode'),
         title: tr('主题模式'),
         subtitle: themeModes[store.themeMode] ?? store.themeMode,

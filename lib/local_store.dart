@@ -997,6 +997,22 @@ class LocalStore extends ChangeNotifier {
   }
 
   bool get televisionKeyboard => _backupFlag('televisionKeyboard');
+  static const startPageLabels = <String, String>{
+    'home': '首页',
+    'search': '搜索',
+    'category': '分类',
+    'mine': '我的',
+  };
+  String get startPage {
+    final value = _settings['startPage'];
+    return value is String && startPageLabels.containsKey(value)
+        ? value
+        : 'home';
+  }
+
+  Future<void> setStartPage(String value) => startPageLabels.containsKey(value)
+      ? _setting('startPage', value)
+      : Future.value();
   bool get historyTab => _backupFlag('historyTab');
   bool get exploreBanner => _backupFlag('exploreBanner');
   bool get pureBlack => _backupFlag('pureBlack');

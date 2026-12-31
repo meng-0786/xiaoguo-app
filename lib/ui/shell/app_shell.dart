@@ -123,7 +123,11 @@ class AppShellState extends State<AppShell>
   final _pagesKey = GlobalKey();
   final _explore = GlobalKey<ExplorePageState>();
   late final _bars = AnimationController(vsync: this);
-  late var _tab = widget.store.canBrowse ? AppTab.explore : AppTab.follow;
+  late var _tab = switch (widget.store.startPage) {
+    'category' when widget.store.canBrowse => AppTab.category,
+    'mine' => AppTab.mine,
+    _ => widget.store.canBrowse ? AppTab.explore : AppTab.follow,
+  };
   late final _visitedTabs = <AppTab>{_tab};
   bool _lastCovered = false;
   var _headerFocused = false;
@@ -165,6 +169,11 @@ class AppShellState extends State<AppShell>
     FocusManager.instance.addListener(_followFocus);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
+      if (widget.store.startPage == 'search' &&
+          widget.store.canBrowse &&
+          widget.store.source.isNotEmpty) {
+        _openBottomSearch();
+      }
       await _offerPendingRestoredModules();
       if (!mounted) return;
       // 动漫/漫画不预加载：没进不耗流量，进分区当场加载。
