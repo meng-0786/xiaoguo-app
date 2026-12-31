@@ -14,6 +14,7 @@ import '../../local_store.dart';
 import '../../models.dart';
 import '../../source_account.dart';
 import '../app_scope.dart';
+import '../home/home_feed_page.dart';
 import '../theme/app_theme.dart';
 import '../detail/detail_page.dart';
 import '../explore/source_actions.dart';
@@ -1532,7 +1533,12 @@ class _MineTabsState extends State<_MineTabs> {
               selected: _managing ? _selected.contains(drama.id) : null,
               onTap: _managing
                   ? () => _toggleSelected(drama.id)
-                  : () => openDramaDetail(context, widget.store, drama),
+                  : () => openFeedPlayer(
+                      context,
+                      widget.store,
+                      filtered,
+                      filtered.indexOf(drama),
+                    ),
             ),
         ]),
     ];
@@ -1593,7 +1599,9 @@ class _MineTabsState extends State<_MineTabs> {
               selected: _managing ? _selected.contains(entry.drama.id) : null,
               onTap: _managing
                   ? () => _toggleSelected(entry.drama.id)
-                  : () => openDramaDetail(context, widget.store, entry.drama),
+                  : () => openFeedPlayer(context, widget.store, [
+                      for (final entry in filtered) entry.drama,
+                    ], filtered.indexOf(entry)),
             ),
         ]),
       const SizedBox(height: 14),
