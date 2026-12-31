@@ -1412,6 +1412,7 @@ class _MineTabs extends StatefulWidget {
 
 class _MineTabsState extends State<_MineTabs> {
   bool _historyTab = false;
+  bool _allSources = false;
   final TextEditingController _search = TextEditingController();
   String _query = '';
   bool _managing = false;
@@ -1489,14 +1490,18 @@ class _MineTabsState extends State<_MineTabs> {
       listenable: widget.store,
       builder: (context, _) {
         final source = widget.store.source;
-        final favorites = [
-          for (final drama in widget.store.favorites)
-            if (drama.source == source) drama,
-        ];
-        final history = [
-          for (final entry in widget.store.history)
-            if (entry.drama.source == source) entry,
-        ];
+        final favorites = _allSources
+            ? List.of(widget.store.favorites)
+            : [
+                for (final drama in widget.store.favorites)
+                  if (drama.source == source) drama,
+              ];
+        final history = _allSources
+            ? List.of(widget.store.history)
+            : [
+                for (final entry in widget.store.history)
+                  if (entry.drama.source == source) entry,
+              ];
         final historyById = <String, WatchEntry>{
           for (final entry in widget.store.history) entry.drama.id: entry,
         };
@@ -1526,6 +1531,26 @@ class _MineTabsState extends State<_MineTabs> {
               ),
             ),
             const SizedBox(height: 10),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                key: const ValueKey('mine-all-sources-toggle'),
+                onPressed: () => setState(() {
+                  _allSources = !_allSources;
+                  _selected.clear();
+                  _managing = false;
+                }),
+                icon: Icon(
+                  _allSources ? Icons.check_circle_rounded : Icons.public_rounded,
+                  size: 18,
+                ),
+                label: Text(
+                  _allSources
+                      ? tr('全部视图：所有站源')
+                      : tr('全部视图：仅当前站源'),
+                ),
+              ),
+            ),
             if (_historyTab)
               ..._historyView(context, history)
             else
