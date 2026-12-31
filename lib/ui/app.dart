@@ -32,6 +32,9 @@ import 'theme/system_color.dart';
 import 'users/unlock_page.dart';
 import 'widgets/focus_ring.dart';
 
+/// 全局导航器 key：局域网播放接力收到对方投送时，用来从任意界面弹确认框。
+final GlobalKey<NavigatorState> guoAppNavigatorKey = GlobalKey<NavigatorState>();
+
 class DuanjuApp extends StatefulWidget {
   const DuanjuApp({
     super.key,
@@ -57,7 +60,7 @@ class DuanjuApp extends StatefulWidget {
 }
 
 class _DuanjuAppState extends State<DuanjuApp> with WidgetsBindingObserver {
-  final _navigator = GlobalKey<NavigatorState>();
+  final _navigator = guoAppNavigatorKey;
   final _traversalPolicy = ReadingOrderTraversalPolicy(
     requestFocusCallback: revealFocus,
   );

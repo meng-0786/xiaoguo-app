@@ -112,6 +112,9 @@ class LanInterconnectService {
   /// 收到对方发来的同步快照时由页面注册：把 incoming 与本机合并、必要时落地，
   /// 返回合并后的快照内容。null 表示本页未打开、暂不接受同步。
   Future<String> Function(String incoming)? onSyncRequest;
+
+  /// 收到对方「播放投送/接力」时由 App 注册的回调（全局导航弹出确认）。
+  void Function(Map<String, dynamic> data)? onHandoffRequest;
   final Map<String, LanPeer> _peers = {};
 
   final ValueNotifier<List<LanPeer>> peers = ValueNotifier(const []);
@@ -271,6 +274,23 @@ class LanInterconnectService {
           );
           request.response.write(merged);
         }
+      } else if (request.method == 'POST' && path == '/guoapp-lan/handoff') {
+        final body = await utf8.decoder.bind(request).join();
+        final value = jsonDecode(body);
+        if (value is! Map || value['source'] is! String || value['title'] is! String) {
+          request.response.statusCode = HttpStatus.badRequest;
+          request.response.write('{"ok":false}');
+        } else {
+          final handler = onHandoffRequest;
+          if (handler != null) {
+            handler(Map<String, dynamic>.from(value));
+            request.response.headers.contentType = ContentType.json;
+            request.response.write('{"ok":true}');
+          } else {
+            request.response.statusCode = HttpStatus.serviceUnavailable;
+            request.response.write('{"ok":false}');
+          }
+        }
       } else {
         request.response.statusCode = HttpStatus.notFound;
       }
@@ -340,6 +360,32 @@ class LanInterconnectService {
       return text;
     } catch (_) {
       return null;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// 把当前播放状态投送到已配对设备（对方会弹确认框「播放接力」）。
+  Future<bool> sendHandoff(LanPeer peer, Map<String, dynamic> data) async {
+    if (!running) return false;
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 5);
+    try {
+      final request = await client.postUrl(
+        Uri(
+          scheme: 'http',
+          host: peer.address,
+          port: peer.port,
+          path: '/guoapp-lan/handoff',
+        ),
+      );
+      request.headers.contentType = ContentType.json;
+      request.write(jsonEncode(data));
+      final response = await request.close().timeout(const Duration(seconds: 8));
+      await response.drain<void>().catchError((Object _) {});
+      return response.statusCode == HttpStatus.ok;
+    } catch (_) {
+      return false;
     } finally {
       client.close(force: true);
     }

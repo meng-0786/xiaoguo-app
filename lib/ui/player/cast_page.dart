@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 
 import '../../app_language.dart';
 import '../../core_bridge.dart';
+import '../../lan_interconnect.dart';
+import '../../local_store.dart';
 import '../../media_controls.dart';
 import '../../models.dart';
 import '../../playback_session.dart';
@@ -22,6 +24,7 @@ Future<void> startCast(BuildContext context, PlaybackSession session) async {
     context,
     (context) => _CastDevices(
       repository: session.repository,
+      store: session.store,
       onPick: (device) {
         picked = device;
         Navigator.pop(context);
@@ -30,6 +33,45 @@ Future<void> startCast(BuildContext context, PlaybackSession session) async {
   );
   final device = picked;
   if (device == null || !navigator.mounted) return;
+  if (device.id.startsWith('lan:')) {
+    final peerId = device.id.substring(4);
+    LanPeer? peer;
+    for (final item in LanInterconnectService.instance.peers.value) {
+      if (item.id == peerId) {
+        peer = item;
+        break;
+      }
+    }
+    if (peer == null) return;
+    final drama = session.detail.drama;
+    final ok = await LanInterconnectService.instance.sendHandoff(peer, {
+      'fromId': LanInterconnectService.instance.deviceId,
+      'fromName': LanInterconnectService.instance.deviceName,
+      'dramaId': drama.id,
+      'source': drama.source,
+      'title': drama.title,
+      'cover': drama.cover,
+      'index': session.index + 1,
+      'position': session.currentPosition,
+      'durationMs': session.player.state.duration.inMilliseconds,
+    });
+    if (navigator.mounted) {
+      ScaffoldMessenger.of(navigator.context).showSnackBar(
+        SnackBar(
+          content: Text(
+            ok
+                ? tr('已把「{0}」投送给 {1}（第 {2} 集）', [
+                    drama.title,
+                    peer.name,
+                    session.index + 1,
+                  ])
+                : tr('投送失败：{0} 不在线或没有打开局域网互联', [peer.name]),
+          ),
+        ),
+      );
+    }
+    return;
+  }
   final result = await navigator.push<(int, double)>(
     MaterialPageRoute(
       builder: (_) => CastPage(session: session, device: device),
@@ -44,8 +86,13 @@ Future<void> startCast(BuildContext context, PlaybackSession session) async {
 }
 
 class _CastDevices extends StatefulWidget {
-  const _CastDevices({required this.repository, required this.onPick});
+  const _CastDevices({
+    required this.repository,
+    required this.store,
+    required this.onPick,
+  });
   final AppRepository repository;
+  final LocalStore store;
   final ValueChanged<CastDevice> onPick;
 
   @override
@@ -105,14 +152,59 @@ class _CastDevicesState extends State<_CastDevices> {
         ],
       ),
       Expanded(
-        child: _searching
-            ? const Center(child: CircularProgressIndicator())
-            : _error != null
-            ? _message(_error!)
-            : _devices.isEmpty
-            ? _message(tr('没有找到可投屏的设备。\n请确认电视或盒子已开机，并且和本机连着同一个 Wi-Fi，然后重新搜索。'))
-            : ListView(
-                children: [
+        child: ValueListenableBuilder<List<LanPeer>>(
+          valueListenable: LanInterconnectService.instance.peers,
+          builder: (context, peers, _) {
+            final pairedIds = widget.store.lanPairedDeviceIds.toSet();
+            final paired = [
+              for (final peer in peers)
+                if (pairedIds.contains(peer.id)) peer,
+            ];
+            if (_searching && _devices.isEmpty && paired.isEmpty) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            if (_error != null && _devices.isEmpty && paired.isEmpty) {
+              return _message(_error!);
+            }
+            if (_devices.isEmpty && paired.isEmpty) {
+              return _message(
+                tr('没有找到可投屏的设备。\n请确认电视或盒子已开机，并且和本机连着同一个 Wi-Fi，然后重新搜索。\n\n要在已配对的小果设备间投送，请先在「局域网互联」里打开页面。'),
+              );
+            }
+            return ListView(
+              children: [
+                if (paired.isNotEmpty) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                    child: Text(
+                      tr('局域网互联（已配对）'),
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  for (final peer in paired)
+                    ListTile(
+                      leading: const Icon(Icons.devices_other_rounded),
+                      title: Text(peer.name),
+                      subtitle: Text(tr('点一下把当前播放投送给它')),
+                      onTap: () => widget.onPick((
+                        id: 'lan:${peer.id}',
+                        name: peer.name,
+                      )),
+                    ),
+                  const Divider(height: 1),
+                ],
+                if (_devices.isNotEmpty) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                    child: Text(
+                      tr('电视 / 盒子（DLNA）'),
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
                   for (final device in _devices)
                     ListTile(
                       leading: const Icon(Icons.tv_rounded),
@@ -120,7 +212,10 @@ class _CastDevicesState extends State<_CastDevices> {
                       onTap: () => widget.onPick(device),
                     ),
                 ],
-              ),
+              ],
+            );
+          },
+        ),
       ),
     ],
   );

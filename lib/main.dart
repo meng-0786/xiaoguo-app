@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'app_device.dart';
+import 'app_language.dart';
 import 'core_bridge.dart';
 import 'diary_service.dart';
 import 'explore_feed.dart';
@@ -18,11 +19,13 @@ import 'local_files.dart';
 import 'lan_interconnect.dart';
 import 'local_store.dart';
 import 'mini_edge_snap.dart';
+import 'models.dart';
 import 'picture_in_picture.dart';
 import 'playback_session.dart';
 import 'portable_data.dart';
 import 'resource_settings.dart';
 import 'ui/app.dart';
+import 'ui/detail/detail_page.dart' show openDramaDetail;
 import 'vpn/subscription_manager.dart';
 import 'ui/sections/section_page.dart' show initSectionCoverCache;
 import 'ui/sections/section_switcher.dart' show preloadCustomBackground;
@@ -200,7 +203,71 @@ class _AppBootstrapState extends State<AppBootstrap>
       local.addListener(_onLimitsStoreChanged);
     }
     _applyStorageLimits(local, force: true);
+    LanInterconnectService.instance.onHandoffRequest = _onLanHandoff;
     _ensureLanBackground(local);
+  }
+
+  /// 收到配对设备的播放投送：弹确认框；同意后把发送端的集数/进度写进本机
+  /// 观看记录并用现有详情页自动起播（能继续播就续播）。
+  void _onLanHandoff(Map<String, dynamic> data) {
+    final local = store;
+    final context = guoAppNavigatorKey.currentContext;
+    if (local == null || context == null) return;
+    final title = (data['title'] as String? ?? '').trim();
+    final source = (data['source'] as String? ?? '').trim();
+    final dramaId = (data['dramaId'] as String? ?? '').trim();
+    final fromName = (data['fromName'] as String? ?? '').trim();
+    final index = (data['index'] as num?)?.toInt() ?? 1;
+    if (source.isEmpty || dramaId.isEmpty) return;
+    showDialog<void>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(tr('收到播放投送')),
+        content: Text(
+          tr('{0} 想把「{1}」第 {2} 集投送到这台设备。', [
+            fromName.isEmpty ? '局域网设备' : fromName,
+            title.isEmpty ? dramaId : title,
+            index,
+          ]),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: Text(tr('忽略')),
+          ),
+          FilledButton(
+            onPressed: () async {
+              Navigator.pop(dialog);
+              final position = (data['position'] as num?)?.toDouble() ?? 0;
+              final durationMs = (data['durationMs'] as num?)?.toInt() ?? 0;
+              final drama = Drama(
+                id: dramaId,
+                source: source,
+                title: title.isEmpty ? '局域网投送' : title,
+              );
+              if (position > 0 && durationMs > 0) {
+                await local.saveWatch(
+                  WatchEntry(
+                    drama: drama,
+                    episode: index,
+                    position: position,
+                    duration: durationMs / 1000,
+                    updatedAt: DateTime.now(),
+                  ),
+                );
+              }
+              final target = guoAppNavigatorKey.currentContext;
+              if (target != null && target.mounted) {
+                unawaited(
+                  openDramaDetail(target, local, drama, autoplay: true),
+                );
+              }
+            },
+            child: Text(tr('播放')),
+          ),
+        ],
+      ),
+    );
   }
 
   /// 「允许已配对设备随时连接」开启且已有配对设备时，App 启动就恢复

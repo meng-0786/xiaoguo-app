@@ -62,6 +62,38 @@ void main() {
     }
   });
 
+  test('service handoff endpoint reaches handler', () async {
+    final previousOverrides = HttpOverrides.current;
+    HttpOverrides.global = null;
+    final service = LanInterconnectService.instance;
+    await service.stop();
+    final started = await service.start(id: 'self', name: '自己');
+    expect(started, isTrue);
+    Map<String, dynamic>? received;
+    service.onHandoffRequest = (data) => received = data;
+    try {
+      final peer = LanPeer(
+        id: 'peer-1',
+        name: '邻居',
+        address: '127.0.0.1',
+        port: service.controlPort,
+      );
+      final ok = await service.sendHandoff(peer, {
+        'source': 'tangxin',
+        'title': '测试',
+        'index': 2,
+        'position': 12.5,
+      });
+      expect(ok, isTrue);
+      expect(received?['title'], '测试');
+      service.onHandoffRequest = null;
+      expect(await service.sendHandoff(peer, {'title': 'x'}), isFalse);
+    } finally {
+      await service.stop();
+      HttpOverrides.global = previousOverrides;
+    }
+  });
+
   test('beacon round trip and validation', () {
     final packet = encodeLanBeacon(id: 'abc', name: '小埋的手机', port: 41234);
     final peer = decodeLanBeacon(packet, '192.168.1.23');
