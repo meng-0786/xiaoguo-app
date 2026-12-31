@@ -159,6 +159,57 @@ class _FeedPlaybackSettingsPanelState
     }
   }
 
+  Future<void> _setQuality(String value) async {
+    final available = [...session.qualities]..sort();
+    final target = available.isEmpty
+        ? 0
+        : value == '高清'
+        ? available.last
+        : available.first;
+    try {
+      await session.setQuality(target);
+      if (!mounted) return;
+      setState(() => s.quality = value);
+      _toast(
+        target == 0
+            ? tr('已切换为{0}', [value])
+            : tr('已切换为{0}·{1}P', [value, target]),
+      );
+    } catch (_) {
+      _toast(tr('这部片源没有可切换的画质'));
+    }
+  }
+
+  Future<void> _switchLine() async {
+    if (session.routeCount <= 1) {
+      _toast(tr('该集没有其他可用播放线路'));
+      return;
+    }
+    try {
+      await session.switchLine();
+      if (!mounted) return;
+      setState(() {});
+      _toast(tr('已切换线路 {0}/{1}', [session.routeIndex + 1, session.routeCount]));
+    } catch (_) {
+      _toast(tr('该集没有其他可用播放线路'));
+    }
+  }
+
+  Future<void> _toggleDanmaku() async {
+    if (!session.danmakuSupported) {
+      _toast(tr('这部片源没有弹幕'));
+      return;
+    }
+    try {
+      await session.toggleDanmaku();
+    } catch (_) {
+      _toast(tr('弹幕切换失败'));
+      return;
+    }
+    if (!mounted) return;
+    setState(() {});
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
@@ -353,13 +404,14 @@ class _FeedPlaybackSettingsPanelState
               'line',
               Icons.public_rounded,
               tr('切换线路'),
-              onTap: () => _toast(tr('线路选择下一步接')),
+              onTap: () => unawaited(_switchLine()),
             ),
             quickTile(
               'danmaku',
               Icons.subtitles_outlined,
               tr('弹幕'),
-              onTap: () => _toast(tr('弹幕下一步接')),
+              active: session.danmakuEnabled,
+              onTap: () => unawaited(_toggleDanmaku()),
             ),
             quickTile(
               'pip',
@@ -378,7 +430,7 @@ class _FeedPlaybackSettingsPanelState
           optionWrap(
             const ['高清', '标清'],
             s.quality,
-            (value) => setState(() => s.quality = value),
+            (value) => unawaited(_setQuality(value)),
             prefix: 'feed-setting-quality',
           ),
           const SizedBox(height: 9),
