@@ -2911,7 +2911,45 @@ class _ModulesPageState extends State<ModulesPage>
     if (allModules.isEmpty) {
       return _list([
         ...header,
-        _Note(tr('还没有安装模块。站源以模块的形式提供，可以从在线仓库、内置或手动安装。')),
+        const SizedBox(height: 20),
+        Icon(
+          Icons.link_rounded,
+          size: 52,
+          color: Theme.of(context).colorScheme.error,
+        ),
+        const SizedBox(height: 12),
+        Text(
+          tr('导入视频源'),
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 8),
+        _Note(tr('还没有安装模块。点下面的「导入视频源」，粘贴源链接、局域网接收、扫码或从文件导入；也可以到在线仓库安装。')),
+        const SizedBox(height: 16),
+        FilledButton.icon(
+          key: const ValueKey('modules-import-empty'),
+          onPressed: _busy ? null : _openImportSheet,
+          icon: const Icon(Icons.add_link_rounded),
+          label: Text(tr('导入视频源')),
+          style: FilledButton.styleFrom(
+            minimumSize: const Size.fromHeight(48),
+            shape: const StadiumBorder(),
+            textStyle: const TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        OutlinedButton(
+          key: const ValueKey('modules-online-empty'),
+          onPressed: () => _select(1),
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size.fromHeight(46),
+            shape: const StadiumBorder(),
+          ),
+          child: Text(tr('去在线仓库')),
+        ),
       ]);
     }
     if (modules!.isEmpty) {
@@ -3387,10 +3425,7 @@ class _ModulesPageState extends State<ModulesPage>
       Expanded(
         child: TabBarView(
           controller: _tabs,
-            children: [
-              _installedTab(),
-              _catalogTab(bundled: false),
-            ],
+          children: [_installedTab(), _catalogTab(bundled: false)],
         ),
       ),
     ],

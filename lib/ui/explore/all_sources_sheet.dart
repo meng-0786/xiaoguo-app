@@ -189,11 +189,29 @@ class _AllSourcesSheetState extends State<_AllSourcesSheet> {
               ),
             if (all.isEmpty)
               Padding(
-                padding: const EdgeInsets.all(28),
-                child: Text(
-                  tr('当前没有已启用站源，可在管理站源中启用。'),
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodyMedium?.copyWith(color: p.mut),
+                padding: const EdgeInsets.fromLTRB(28, 24, 28, 16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      tr('当前没有已启用站源，可以导入视频源或到管理站源启用。'),
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodyMedium?.copyWith(color: p.mut),
+                    ),
+                    if (_canManage) ...[
+                      const SizedBox(height: 14),
+                      FilledButton.icon(
+                        key: const ValueKey('all-sources-import-empty'),
+                        onPressed: _manage,
+                        icon: const Icon(Icons.add_link_rounded, size: 18),
+                        label: Text(tr('导入视频源')),
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size.fromHeight(44),
+                          shape: const StadiumBorder(),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               )
             else if (sources.isEmpty)
