@@ -328,11 +328,8 @@ class AppShellState extends State<AppShell>
       : _tab;
 
   void _select(AppTab tab) {
-    if (tab == AppTab.explore && _tab != tab) {
-      _homeReturnTab = _tab;
-    } else if (tab != AppTab.explore) {
-      _homeReturnTab = null;
-    }
+    // 一直记住最近一个非首页 tab；即使切到首页后焦点/自动逻辑再调 _select(explore) 也不丢。
+    if (tab != AppTab.explore) _homeReturnTab = tab;
     if (_sectionTabs.contains(tab)) _lastSection = tab;
     _settleBars(0);
     _visitedTabs.add(tab);
@@ -447,7 +444,11 @@ class AppShellState extends State<AppShell>
     final television = AppScope.of(context).television;
     final home = _tabs.first;
     if (_tab == home && (!television || _headerFocused)) {
-      final returnTab = _homeReturnTab;
+      // 对齐 HGhubX：系统返回不是直接退出，有上一 tab 先回去；
+      // 首页没有上一 tab 记录时也默认回「分类」（用户明确要求返回到分类板块）。
+      final returnTab =
+          _homeReturnTab ??
+          (_tabs.contains(AppTab.category) ? AppTab.category : null);
       if (_tab == AppTab.explore &&
           returnTab != null &&
           returnTab != AppTab.explore) {
