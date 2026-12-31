@@ -1337,10 +1337,11 @@ class _SearchPageState extends State<SearchPage> {
                       child: InkWell(
                         key: ValueKey('search-hot-$i'),
                         borderRadius: BorderRadius.circular(14),
-                        onTap: () => openDramaDetail(
+                        onTap: () => openFeedPlayer(
                           context,
                           widget.store,
-                          _hotVideos[i],
+                          _hotVideos,
+                          i,
                         ),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(vertical: 10),
