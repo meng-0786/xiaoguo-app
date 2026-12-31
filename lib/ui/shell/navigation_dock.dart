@@ -26,7 +26,8 @@ class NavigationDock extends StatefulWidget {
       58.0 + (MediaQuery.textScalerOf(context).scale(12) - 12).clamp(0.0, 3.6);
   static const _bottomGap = 10.0;
   static const _floatingItemWidth = 76.5;
-  static const _floatingSideGap = 24.0;
+  // HGhubX .ios-mobile-nav padding 左右 14（有搜索圆钮时条宽=100%-68）。
+  static const _floatingSideGap = 14.0;
   static const _classicHeight = 72.0;
 
   static double extentOf(
@@ -317,7 +318,7 @@ class _NavigationDockState extends State<NavigationDock>
     final trailing = widget.trailing;
     // HGhubX .ios-mobile-search-shell 是 58×58（不是 52）。
     final trailingWidth = trailing == null ? 0.0 : 58.0;
-    final trailingGap = trailing == null ? 0.0 : 8.0;
+    final trailingGap = trailing == null ? 0.0 : 10.0;
     final screenWidth = MediaQuery.sizeOf(context).width;
     final available =
         screenWidth -
@@ -467,7 +468,9 @@ class _DockButtonState extends State<_DockButton> {
     final item = widget.item;
     // 视频样式：选中图标文字就是自定义主题色本身，换自定义颜色跟着变；
     // 未选中用深色看清。
-    final color = widget.active ? colors.primary : colors.onSurface;
+    final color = widget.active
+        ? colors.onSurface
+        : colors.onSurface.withValues(alpha: .76);
     // 文字/图标描边光晕：底色同色描边，压住透过来的背景杂色。
     final halo = [
       Shadow(color: colors.surface, blurRadius: 3),
@@ -546,9 +549,7 @@ class _DockButtonState extends State<_DockButton> {
                         color: color,
                         fontSize: 11,
                         height: 1.05,
-                        fontWeight: widget.active
-                            ? FontWeight.w800
-                            : FontWeight.w700,
+                        fontWeight: FontWeight.w600,
                         shadows: halo,
                       ),
                       child: Text(

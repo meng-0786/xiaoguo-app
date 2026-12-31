@@ -309,6 +309,28 @@ class _DockGlassState extends State<DockGlass>
                 ],
               ),
             ),
+            // HGhubX .hg-drop 浅色选中：从白到淡蓝灰的渐变 + 1px 边 + 高光/阴影。
+            DockMaterial.liquidGlass when !contrast && !dark =>
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0xE6FFFFFF), Color(0x99F0F4FC)],
+                  ),
+                  border: Border.fromBorderSide(
+                    BorderSide(color: Color(0x1C121826), width: 1),
+                  ),
+                  borderRadius: BorderRadius.all(Radius.circular(999)),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Color(0x1A101624),
+                      blurRadius: 10,
+                      offset: Offset(0, 3),
+                    ),
+                  ],
+                ),
+              ),
             _ => DecoratedBox(
               decoration: ShapeDecoration(
                 color: colors.onSurface.withValues(
