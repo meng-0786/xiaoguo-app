@@ -652,12 +652,15 @@ class AppShellState extends State<AppShell>
               onNotification: foreground ? _scrolled : null,
               child: pages,
             ),
-            bottomNavigationBar: _PhoneBottomBar(
-              foreground: foreground,
-              hidden: _bars,
-              store: widget.store,
-              dock: _sectionDock(tabs),
-            ),
+            // 首页是抖音式全屏 Feed：不显示底部导航；返回/切到别的 tab 才显示。
+            bottomNavigationBar: _tab == AppTab.explore
+                ? null
+                : _PhoneBottomBar(
+                    foreground: foreground,
+                    hidden: _bars,
+                    store: widget.store,
+                    dock: _sectionDock(tabs),
+                  ),
           ),
         ),
         FormFactor.window when !widget.store.desktopSidebar => _desktop(pages),

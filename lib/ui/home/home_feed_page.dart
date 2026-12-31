@@ -104,6 +104,7 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
     _source = widget.store.source;
     _homeVisible = homeFeedTabActive.value;
     homeFeedTabActive.addListener(_onHomeVisibility);
+    PictureInPicture.instance.addListener(_onPipVisibility);
     if (widget.initialItems != null) {
       final original = widget.initialItems!;
       if (original.isEmpty) {
@@ -142,6 +143,10 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
     setState(() => _homeVisible = visible);
   }
 
+  void _onPipVisibility() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -163,6 +168,7 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
   void dispose() {
     widget.store.removeListener(_onStore);
     homeFeedTabActive.removeListener(_onHomeVisibility);
+    PictureInPicture.instance.removeListener(_onPipVisibility);
     _page.dispose();
     super.dispose();
   }
@@ -887,6 +893,115 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
     // 底部给系统手势/导航条留出空间：之前 immersive 时 padding 为 0，控件被裁掉。
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     final bottom = bottomInset < 18 ? 22.0 : bottomInset + 6;
+    // 系统画中画：只画精简小窗，不把整页竖屏控件挤进小窗。
+    // 大播放三角、标题/标签、进度条、选集与当前音量/画质，像 HGhubX 的小窗。
+    if (PictureInPicture.instance.active) {
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: session.togglePlayback,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Positioned.fill(
+              child: PlayerVideo(handle: handle, player: session.player),
+            ),
+            if (session.paused)
+              const Center(
+                child: Icon(
+                  Icons.play_arrow_rounded,
+                  size: 54,
+                  color: Colors.white70,
+                ),
+              ),
+            Positioned(
+              left: 12,
+              right: 12,
+              top: 10,
+              child: Text(
+                drama.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  shadows: [Shadow(color: Colors.black87, blurRadius: 6)],
+                ),
+              ),
+            ),
+            Positioned(
+              left: 12,
+              right: 12,
+              bottom: 8,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (drama.tags.isNotEmpty)
+                    Text(
+                      drama.tags.take(3).map((tag) => '#$tag').join(' '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 10.5,
+                        shadows: [Shadow(color: Colors.black87, blurRadius: 4)],
+                      ),
+                    ),
+                  const SizedBox(height: 4),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(999),
+                    child: LinearProgressIndicator(
+                      value: shownProgress.clamp(0.0, 1.0),
+                      minHeight: 2,
+                      backgroundColor: Colors.white24,
+                      valueColor: const AlwaysStoppedAnimation(
+                        Color(0xFFC9332B),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          tr('选集 · 第 {0} 集/共 {1} 集', [
+                            episodes[session.index].number,
+                            episodes.length,
+                          ]),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      Icon(
+                        _settings.muted
+                            ? Icons.volume_off_rounded
+                            : Icons.volume_up_rounded,
+                        size: 15,
+                        color: Colors.white70,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        _settings.quality,
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 10.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return PopScope(
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) {
@@ -983,15 +1098,6 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
                       bottom: bottom + 82,
                       child: Column(
                         children: [
-                          _FeedAction(
-                            key: const ValueKey('feed-play-pause'),
-                            icon: session.paused
-                                ? Icons.play_arrow_rounded
-                                : Icons.pause_rounded,
-                            label: session.paused ? tr('播放') : tr('暂停'),
-                            onTap: session.togglePlayback,
-                          ),
-                          const SizedBox(height: 16),
                           _FeedAction(
                             key: const ValueKey('feed-favorite'),
                             icon: favourite
@@ -1179,6 +1285,23 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
                                     setState(() => _seekPreview = null);
                                   },
                           ),
+                        ),
+                      ),
+                    ),
+                  if (_minimalChrome &&
+                      !_locked &&
+                      !session.loading &&
+                      session.error == null)
+                    Positioned(
+                      right: 8,
+                      top: 0,
+                      bottom: 0,
+                      child: Center(
+                        child: _FeedControlButton(
+                          key: const ValueKey('feed-minimal-lock'),
+                          icon: Icons.lock_outline_rounded,
+                          active: false,
+                          onTap: () => setState(() => _locked = true),
                         ),
                       ),
                     ),

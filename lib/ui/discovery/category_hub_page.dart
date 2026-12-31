@@ -160,6 +160,9 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
         sourceId,
         page: 1,
         category: channel.id,
+        // 带排序的分类（人人视频等）请求必须带 sort，否则会全部失败；
+        // 「全部」页就是用 sorts.first，这里对齐。
+        sort: channel.sorts.isNotEmpty ? channel.sorts.first.id : '',
       );
       if (!mounted || _source.id != sourceId) return;
       final playable = [
