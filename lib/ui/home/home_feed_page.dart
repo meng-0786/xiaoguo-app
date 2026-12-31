@@ -12,6 +12,7 @@ import '../explore/source_actions.dart';
 import '../player/playback_handle.dart';
 import '../player/player_video.dart';
 import '../shell/app_shell.dart';
+import 'playback_settings_panel.dart';
 
 /// 2026-12-31：抖音式首页 Feed（MVP）。
 /// 首页 tab 改成竖滑全屏 Feed；原「发现」页通过左上角「发现频道」仍可进入。
@@ -350,6 +351,7 @@ class _FeedVideoPage extends StatefulWidget {
 
 class _FeedVideoPageState extends State<_FeedVideoPage> {
   PlaybackHandle? _handle;
+  final _settings = FeedPlaybackSettings();
   bool _loading = false;
   bool _started = false;
   String _error = '';
@@ -438,6 +440,10 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
       handle.session.addListener(_changed);
       handle.session.setForeground(true);
       handle.session.setDocked(false);
+      // X 默认静音（muted 默认 true，按钮显示「取消静音」并高亮）。
+      if (_settings.muted && handle.session.player.state.volume > 0) {
+        handle.session.toggleMute();
+      }
       if (!widget.active) handle.session.pause();
       setState(() {
         _handle = handle;
@@ -450,6 +456,19 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
         _error = '$error';
       });
     }
+  }
+
+  Future<void> _openSettings() async {
+    final handle = _handle;
+    if (handle == null) return;
+    final result = await showFeedPlaybackSettings(
+      context,
+      session: handle.session,
+      settings: _settings,
+    );
+    if (!mounted) return;
+    if (result == 'episodes') await _openEpisodes();
+    if (mounted) setState(() {});
   }
 
   Future<void> _openEpisodes() async {
@@ -592,13 +611,7 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
                         key: const ValueKey('feed-more'),
                         icon: Icons.more_horiz_rounded,
                         label: tr('更多'),
-                        onTap: () {
-                          ScaffoldMessenger.maybeOf(context)
-                            ?..hideCurrentSnackBar()
-                            ..showSnackBar(
-                              SnackBar(content: Text(tr('播放设置下一步加入'))),
-                            );
-                        },
+                        onTap: () => unawaited(_openSettings()),
                       ),
                     ],
                   ),

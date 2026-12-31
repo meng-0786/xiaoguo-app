@@ -1,0 +1,391 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import '../../app_language.dart';
+import '../../playback_preferences.dart';
+import '../../playback_session.dart';
+
+/// Feed 的播放设置（只给 Feed 的「更多」用；不动现有详情播放器的设置）。
+class FeedPlaybackSettings {
+  bool swipeEpisode = true; // X swipeEp 默认开
+  bool muted = true; // X muted 默认 true
+  bool preferHighDefinition = true; // X preferHevc/preferHd 默认开
+  String quality = '高清';
+  String fit = '适应';
+  String autoplay = '仅同剧';
+  double speed = 1.0;
+  String sleep = '关';
+}
+
+/// 返回 'episodes' 表示用户点了「选集」，由外层关闭弹层后去打开选集列表。
+Future<String?> showFeedPlaybackSettings(
+  BuildContext context, {
+  required PlaybackSession session,
+  required FeedPlaybackSettings settings,
+}) => showModalBottomSheet<String>(
+  context: context,
+  isScrollControlled: true,
+  useSafeArea: true,
+  backgroundColor: Theme.of(context).colorScheme.surface,
+  shape: const RoundedRectangleBorder(
+    borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+  ),
+  builder: (_) =>
+      _FeedPlaybackSettingsPanel(session: session, settings: settings),
+);
+
+class _FeedPlaybackSettingsPanel extends StatefulWidget {
+  const _FeedPlaybackSettingsPanel({
+    required this.session,
+    required this.settings,
+  });
+  final PlaybackSession session;
+  final FeedPlaybackSettings settings;
+
+  @override
+  State<_FeedPlaybackSettingsPanel> createState() =>
+      _FeedPlaybackSettingsPanelState();
+}
+
+class _FeedPlaybackSettingsPanelState
+    extends State<_FeedPlaybackSettingsPanel> {
+  FeedPlaybackSettings get s => widget.settings;
+  PlaybackSession get session => widget.session;
+
+  void _toast(String text) {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  void _toggleMute() {
+    final volume = session.toggleMute();
+    setState(() => s.muted = volume == 0);
+  }
+
+  void _setSpeed(double value) {
+    setState(() => s.speed = value);
+    unawaited(session.setSpeed(value));
+  }
+
+  void _setFit(String value) {
+    setState(() => s.fit = value);
+    final fit = switch (value) {
+      '铺满' => VideoFit.crop,
+      '拉伸' => VideoFit.stretch,
+      _ => VideoFit.auto,
+    };
+    unawaited(session.setVideoFit(fit));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    const accent = Color(0xFFC9332B);
+    final selectedBg = colors.onSurface;
+    final selectedFg = colors.surface;
+    final chipBg = colors.surfaceContainerHighest;
+    final mutedText = colors.onSurfaceVariant;
+
+    Widget chip(String text, bool active, VoidCallback onTap, {Key? key}) =>
+        Material(
+          key: key,
+          color: active ? selectedBg : chipBg,
+          shape: const StadiumBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+              child: Text(
+                text,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: active ? selectedFg : colors.onSurface,
+                ),
+              ),
+            ),
+          ),
+        );
+
+    Widget quickTile(
+      String id,
+      IconData icon,
+      String label, {
+      bool active = false,
+      VoidCallback? onTap,
+      bool enabled = true,
+    }) {
+      final fg = active ? const Color(0xFF8E1F19) : colors.onSurface;
+      return Semantics(
+        button: true,
+        selected: active,
+        label: label,
+        child: Opacity(
+          opacity: enabled ? 1 : 0.45,
+          child: Material(
+            key: ValueKey('feed-setting-$id'),
+            color: active
+                ? const Color(0xFFFDEBE9)
+                : colors.surfaceContainerLow,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+              side: BorderSide(
+                color: active ? accent : colors.outlineVariant,
+                width: active ? 1.3 : 0.8,
+              ),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: enabled ? onTap : null,
+              child: SizedBox(
+                height: 60,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(icon, size: 19, color: fg),
+                    const SizedBox(height: 4),
+                    Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: fg,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    Widget quickRow(List<Widget> tiles) => Row(
+      children: [
+        for (var i = 0; i < tiles.length; i++) ...[
+          if (i > 0) const SizedBox(width: 6),
+          Expanded(child: tiles[i]),
+        ],
+      ],
+    );
+
+    Widget sectionTitle(String text) => Padding(
+      padding: const EdgeInsets.only(top: 14, bottom: 6),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 12.5,
+          fontWeight: FontWeight.w600,
+          color: mutedText,
+        ),
+      ),
+    );
+
+    Widget optionWrap(
+      List<String> values,
+      String current,
+      ValueChanged<String> onPick, {
+      String prefix = 'feed-setting',
+    }) => Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final value in values)
+          chip(
+            value,
+            current == value,
+            () => onPick(value),
+            key: ValueKey('$prefix-$value'),
+          ),
+      ],
+    );
+
+    return DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: 0.88,
+      minChildSize: 0.55,
+      maxChildSize: 0.96,
+      builder: (context, scrollController) => ListView(
+        controller: scrollController,
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  tr('播放设置'),
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              IconButton(
+                key: const ValueKey('feed-settings-close'),
+                tooltip: tr('关闭'),
+                onPressed: () => Navigator.pop(context),
+                icon: const Icon(Icons.close_rounded),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          quickRow([
+            quickTile(
+              'episodes',
+              Icons.format_list_numbered_rounded,
+              tr('选集'),
+              onTap: () => Navigator.pop(context, 'episodes'),
+              enabled: session.detail.episodes.isNotEmpty,
+            ),
+            quickTile(
+              'swipe-episode',
+              Icons.swap_vert_rounded,
+              tr('划切集'),
+              active: s.swipeEpisode,
+              onTap: () => setState(() => s.swipeEpisode = !s.swipeEpisode),
+            ),
+            quickTile(
+              'replay',
+              Icons.replay_rounded,
+              tr('重播本集'),
+              onTap: () {
+                unawaited(session.play(session.index, position: 0));
+                Navigator.pop(context);
+              },
+            ),
+            quickTile(
+              'mute',
+              s.muted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
+              s.muted ? tr('取消静音') : tr('静音'),
+              active: s.muted,
+              onTap: _toggleMute,
+            ),
+          ]),
+          const SizedBox(height: 6),
+          quickRow([
+            quickTile(
+              'line',
+              Icons.public_rounded,
+              tr('切换线路'),
+              onTap: () => _toast(tr('线路选择下一步接')),
+            ),
+            quickTile(
+              'danmaku',
+              Icons.subtitles_outlined,
+              tr('弹幕'),
+              onTap: () => _toast(tr('弹幕下一步接')),
+            ),
+            quickTile(
+              'pip',
+              Icons.picture_in_picture_alt_rounded,
+              tr('小窗播放'),
+              onTap: () => _toast(tr('小窗播放下一步接')),
+            ),
+            quickTile(
+              'lock',
+              Icons.lock_outline_rounded,
+              tr('锁定屏幕'),
+              onTap: () => _toast(tr('锁定屏幕下一步接')),
+            ),
+          ]),
+          sectionTitle(tr('画质')),
+          optionWrap(
+            const ['高清', '标清'],
+            s.quality,
+            (value) => setState(() => s.quality = value),
+            prefix: 'feed-setting-quality',
+          ),
+          const SizedBox(height: 9),
+          Row(
+            children: [
+              const Expanded(
+                child: Text('优先高清', style: TextStyle(fontSize: 14.5)),
+              ),
+              Switch(
+                key: const ValueKey('feed-setting-prefer-hd'),
+                value: s.preferHighDefinition,
+                onChanged: (value) =>
+                    setState(() => s.preferHighDefinition = value),
+              ),
+            ],
+          ),
+          Text(
+            tr('开启后默认高清，关闭后默认标清'),
+            style: TextStyle(fontSize: 12, color: mutedText),
+          ),
+          sectionTitle(tr('画面尺寸')),
+          optionWrap(
+            const ['适应', '铺满', '拉伸'],
+            s.fit,
+            _setFit,
+            prefix: 'feed-setting-fit',
+          ),
+          sectionTitle(tr('自动连播')),
+          optionWrap(
+            const ['播完暂停', '仅同剧', '连续播放'],
+            s.autoplay,
+            (value) => setState(() => s.autoplay = value),
+            prefix: 'feed-setting-autoplay',
+          ),
+          const SizedBox(height: 8),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            title: Text(tr('音轨、字幕与章节'), style: const TextStyle(fontSize: 14.5)),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => _toast(tr('音轨字幕章节下一步接')),
+          ),
+          sectionTitle(tr('倍速')),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final value in const [
+                  0.5,
+                  0.75,
+                  1.0,
+                  1.25,
+                  1.5,
+                  2.0,
+                  2.5,
+                  3.0,
+                  4.0,
+                  5.0,
+                ]) ...[
+                  chip(
+                    '${value}x',
+                    s.speed == value,
+                    () => _setSpeed(value),
+                    key: ValueKey('feed-setting-speed-$value'),
+                  ),
+                  const SizedBox(width: 7),
+                ],
+              ],
+            ),
+          ),
+          sectionTitle(tr('定时退出')),
+          optionWrap(
+            const ['关', '本集', '15分', '30分', '45分', '60分', '90分', '自定义'],
+            s.sleep,
+            (value) => setState(() => s.sleep = value),
+            prefix: 'feed-setting-sleep',
+          ),
+          const SizedBox(height: 14),
+          OutlinedButton.icon(
+            key: const ValueKey('feed-setting-cast'),
+            onPressed: () => _toast(tr('投送下一步接')),
+            icon: const Icon(Icons.cast_rounded, size: 18),
+            label: Text(tr('投送到其他设备')),
+          ),
+        ],
+      ),
+    );
+  }
+}
