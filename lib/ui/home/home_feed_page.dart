@@ -1154,21 +1154,20 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
                             ),
                           ),
                           if (drama.tags.isNotEmpty) ...[
-                            const SizedBox(height: 5),
-                            Text(
-                              drama.tags
-                                  .take(4)
-                                  .map((tag) => '#$tag')
-                                  .join('  '),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Colors.white70,
-                                fontSize: 12.5,
-                                shadows: [
-                                  Shadow(color: Colors.black54, blurRadius: 5),
-                                ],
-                              ),
+                            const SizedBox(height: 6),
+                            // HGhubX feed 的 CurrentVideoTags：标签是一颗颗小胶囊，
+                            // 不是一整行 #标签文字。只显示（用户没要求点赞/评论等）。
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: [
+                                for (final tag
+                                    in drama.tags
+                                        .take(4)
+                                        .map((tag) => tag.trim())
+                                        .where((tag) => tag.isNotEmpty))
+                                  _FeedTag(text: '#$tag'),
+                              ],
                             ),
                           ],
                         ],
@@ -1440,6 +1439,7 @@ class _FeedTag extends StatelessWidget {
     decoration: BoxDecoration(
       color: Colors.black.withValues(alpha: 0.45),
       borderRadius: BorderRadius.circular(999),
+      border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
     ),
     child: Text(
       text,
