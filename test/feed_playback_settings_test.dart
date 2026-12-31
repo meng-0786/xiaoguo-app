@@ -13,4 +13,25 @@ void main() {
     expect(settings.speed, 1.0);
     expect(settings.sleep, '关');
   });
+
+  test('Feed 设置 JSON 可完整保存并读回', () {
+    final settings = FeedPlaybackSettings()
+      ..swipeEpisode = false
+      ..muted = false
+      ..preferHighDefinition = false
+      ..quality = '标清'
+      ..fit = '铺满'
+      ..autoplay = '连续播放'
+      ..speed = 1.5
+      ..sleep = '30分';
+    final restored = FeedPlaybackSettings()..applyJson(settings.toJson());
+    expect(restored.swipeEpisode, isFalse);
+    expect(restored.muted, isFalse);
+    expect(restored.preferHighDefinition, isFalse);
+    expect(restored.quality, '标清');
+    expect(restored.fit, '铺满');
+    expect(restored.autoplay, '连续播放');
+    expect(restored.speed, 1.5);
+    expect(restored.sleep, '30分');
+  });
 }

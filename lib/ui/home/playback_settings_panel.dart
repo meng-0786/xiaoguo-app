@@ -15,6 +15,33 @@ class FeedPlaybackSettings {
   String autoplay = '仅同剧';
   double speed = 1.0;
   String sleep = '关';
+
+  Map<String, Object?> toJson() => {
+    'swipeEpisode': swipeEpisode,
+    'muted': muted,
+    'preferHighDefinition': preferHighDefinition,
+    'quality': quality,
+    'fit': fit,
+    'autoplay': autoplay,
+    'speed': speed,
+    'sleep': sleep,
+  };
+
+  void applyJson(Map<String, Object?> value) {
+    final bool? swipe = value['swipeEpisode'] is bool
+        ? value['swipeEpisode'] as bool
+        : null;
+    if (swipe != null) swipeEpisode = swipe;
+    if (value['muted'] is bool) muted = value['muted'] as bool;
+    if (value['preferHighDefinition'] is bool) {
+      preferHighDefinition = value['preferHighDefinition'] as bool;
+    }
+    if (value['quality'] is String) quality = value['quality'] as String;
+    if (value['fit'] is String) fit = value['fit'] as String;
+    if (value['autoplay'] is String) autoplay = value['autoplay'] as String;
+    if (value['speed'] is num) speed = (value['speed'] as num).toDouble();
+    if (value['sleep'] is String) sleep = value['sleep'] as String;
+  }
 }
 
 /// 进程内共享的 Feed 设置（切换视频仍保留当前选择；不是持久化）。

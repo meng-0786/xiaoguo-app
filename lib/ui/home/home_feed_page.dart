@@ -81,6 +81,7 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
     super.didChangeDependencies();
     if (_started) return;
     _started = true;
+    feedPlaybackSettings.applyJson(widget.store.feedPlaybackSettings);
     _repository = AppScope.of(context).repository;
     widget.store.addListener(_onStore);
     if (_items == null) {
@@ -495,6 +496,9 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
       settings: _settings,
     );
     if (!mounted) return;
+    unawaited(
+      widget.store.setFeedPlaybackSettings(feedPlaybackSettings.toJson()),
+    );
     if (result == 'episodes') await _openEpisodes();
     if (mounted) setState(() {});
   }

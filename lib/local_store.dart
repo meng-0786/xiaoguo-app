@@ -769,6 +769,13 @@ class LocalStore extends ChangeNotifier {
     });
   }
 
+  /// Feed 的播放设置（3.6.0+464）：存在本地 settings（不进备份）。
+  Map<String, Object?> get feedPlaybackSettings =>
+      _map(_settings['feedPlaybackSettings']);
+
+  Future<void> setFeedPlaybackSettings(Map<String, Object?> value) =>
+      _setting('feedPlaybackSettings', value);
+
   /// 站点 Cookie（2026-12-31）：只保存在本机 settings，不进备份导出、不写日志。
   /// 值格式就是手动粘贴的 `name=value; name2=value2`，上限 16 KB。
   Map<String, ({String value, int updatedAt})> get siteCookies {
