@@ -8,7 +8,7 @@ import '../../drama_feed.dart';
 import '../../local_store.dart';
 import '../../models.dart';
 import '../app_scope.dart';
-import '../detail/detail_page.dart';
+import '../home/home_feed_page.dart';
 import '../widgets/author_avatar.dart';
 import '../widgets/drama_grid.dart';
 import '../widgets/follow_button.dart';
@@ -194,7 +194,12 @@ class _AuthorPageState extends State<AuthorPage> {
               watchedOf: (drama) => widget.store.watched(drama.id) != null,
               showScore: false,
               exploreBlur: true,
-              onOpen: (drama) => openDramaDetail(context, widget.store, drama),
+              onOpen: (drama) => openFeedPlayer(
+                context,
+                widget.store,
+                items,
+                items.indexOf(drama),
+              ),
               onMore: (tile, drama) => quickFollow(tile, widget.store, drama),
             ),
           ),

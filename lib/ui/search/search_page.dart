@@ -13,6 +13,7 @@ import '../../models.dart';
 import '../../search_groups.dart';
 import '../../source_catalog.dart';
 import '../app_scope.dart';
+import '../home/home_feed_page.dart';
 import '../detail/detail_page.dart';
 import '../discovery/discovery_widgets.dart';
 import '../discovery/tag_directory_page.dart';
@@ -667,7 +668,19 @@ class _SearchPageState extends State<SearchPage> {
     });
   }
 
-  void _open(Drama drama) => openDramaDetail(context, widget.store, drama);
+  void _open(Drama drama) {
+    final list = _globalResults.isNotEmpty
+        ? _globalResults
+        : (_results?.items ?? const <Drama>[]);
+    if (list.isEmpty) {
+      openDramaDetail(context, widget.store, drama);
+      return;
+    }
+    final index = list.indexWhere(
+      (item) => item.id == drama.id && item.source == drama.source,
+    );
+    openFeedPlayer(context, widget.store, list, index < 0 ? 0 : index);
+  }
 
   Widget _withSwipe(Widget child) => GestureDetector(
     behavior: HitTestBehavior.translucent,

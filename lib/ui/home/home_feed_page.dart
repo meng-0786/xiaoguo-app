@@ -351,7 +351,7 @@ class _FeedVideoPage extends StatefulWidget {
 
 class _FeedVideoPageState extends State<_FeedVideoPage> {
   PlaybackHandle? _handle;
-  final _settings = FeedPlaybackSettings();
+  final _settings = feedPlaybackSettings;
   bool _loading = false;
   bool _started = false;
   String _error = '';

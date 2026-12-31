@@ -17,6 +17,9 @@ class FeedPlaybackSettings {
   String sleep = '关';
 }
 
+/// 进程内共享的 Feed 设置（切换视频仍保留当前选择；不是持久化）。
+final feedPlaybackSettings = FeedPlaybackSettings();
+
 /// 返回 'episodes' 表示用户点了「选集」，由外层关闭弹层后去打开选集列表。
 Future<String?> showFeedPlaybackSettings(
   BuildContext context, {
