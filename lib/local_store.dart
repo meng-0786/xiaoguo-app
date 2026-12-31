@@ -623,6 +623,7 @@ class LocalStore extends ChangeNotifier {
   }
 
   bool allowsSource(String source) =>
+      source != 'hongguo' &&
       !locked &&
       SourceSite.isAvailable(source) &&
       profile.allows(source) &&
