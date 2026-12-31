@@ -90,4 +90,45 @@ void main() {
       isTrue,
     );
   });
+
+  testWidgets('分类页跟随切源（didUpdateWidget 更新 _source 并重新加载）', (tester) async {
+    tester.view.physicalSize = const Size(500, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const alpha = SourceSite('alpha', '阿尔法站源', '');
+    const beta = SourceSite('beta', '贝塔站源', '');
+    SourceSite.install(const [alpha, beta]);
+    final repository = FakeRepository();
+    repository.categoryList = const [
+      CatalogCategory.all,
+      CatalogCategory('c1', '推荐'),
+    ];
+    final store = await openStore();
+    await store.setSource('alpha');
+    Widget build() => AppScope(
+      repository: repository,
+      formFactor: FormFactor.phone,
+      child: MaterialApp(
+        home: CategoryHubPage(
+          repository: repository,
+          store: store,
+          source: SourceSite.byId(store.source),
+          embedded: true,
+        ),
+      ),
+    );
+    await tester.pumpWidget(build());
+    await tester.pumpAndSettle();
+    expect(find.text('阿尔法站源'), findsOneWidget);
+    // 模拟在「我的」页切源后 AppShell 用新 source 重建分类页。
+    await store.setSource('beta');
+    await tester.pumpWidget(build());
+    await tester.pumpAndSettle();
+    expect(find.text('贝塔站源'), findsOneWidget);
+    expect(
+      repository.catalogRequests.any((r) => r.startsWith('beta|')),
+      isTrue,
+    );
+  });
 }
