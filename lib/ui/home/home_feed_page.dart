@@ -143,7 +143,6 @@ class _HomeFeedPageState extends State<HomeFeedPage>
 
   void _onHomeVisibility() {
     if (!mounted || !widget.showTopBar) return;
-    if (homeFeedTabActive.value) feedPlaybackSettings.muted = true;
     final visible = homeFeedTabActive.value;
     if (visible == _homeVisible) return;
     if (!visible) {
@@ -516,11 +515,6 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
     final handle = _handle;
     if (handle != null) {
       if (widget.active) {
-        if (widget.defaultMuted &&
-            _settings.muted &&
-            handle.session.player.state.volume > 0) {
-          handle.session.toggleMute();
-        }
         handle.session.setPlaying(true);
         // 某些机型切回 tab 后第一下 setPlaying 可能被随后到达的 sync 盖掉；
         // 250ms 后再确认一次（仍未离开本页才播）。
