@@ -918,6 +918,9 @@ class _SourceWebLoginPageState extends State<SourceWebLoginPage> {
       flags.add('含记住登录 Cookie');
     }
     if (names.contains('missav_session')) flags.add('含 missav_session');
+    if (names.any((name) => name.toLowerCase() == 'cf_clearance')) {
+      flags.add('含 cf_clearance');
+    }
     return '${names.length} 个 Cookie${flags.isEmpty ? '' : '，${flags.join('、')}'}';
   }
 
@@ -1009,6 +1012,11 @@ class _SourceWebLoginPageState extends State<SourceWebLoginPage> {
           await widget.onCookieSaved?.call(cookie);
           rememberNativeSiteVerification(widget.source, cookie, _siteUserAgent);
           if (!mounted) return false;
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+            SnackBar(
+              content: Text(tr('bad.news 验证已保存：{0}', [_cookieSummary(cookie)])),
+            ),
+          );
           Navigator.pop(context);
           return true;
         }
