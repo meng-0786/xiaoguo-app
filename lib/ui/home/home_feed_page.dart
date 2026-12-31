@@ -7,12 +7,31 @@ import '../../core_bridge.dart';
 import '../../local_store.dart';
 import '../../models.dart';
 import '../app_scope.dart';
-import '../explore/explore_page.dart';
-import '../explore/source_actions.dart';
 import '../player/playback_handle.dart';
 import '../player/player_video.dart';
 import '../shell/app_shell.dart';
 import 'playback_settings_panel.dart';
+
+final _feedDetailFutures = <String, Future<DramaDetail>>{};
+
+Future<DramaDetail> _feedDetail(AppRepository repository, Drama drama) {
+  final key = '${drama.source}:${drama.id}';
+  final existing = _feedDetailFutures[key];
+  if (existing != null) return existing;
+  final future = repository.detail(drama);
+  _feedDetailFutures[key] = future;
+  unawaited(
+    future.then<void>(
+      (_) {},
+      onError: (Object _) {
+        if (identical(_feedDetailFutures[key], future)) {
+          _feedDetailFutures.remove(key);
+        }
+      },
+    ),
+  );
+  return future;
+}
 
 /// 2026-12-31：抖音式首页 Feed（MVP）。
 /// 首页 tab 改成竖滑全屏 Feed；原「发现」页通过左上角「发现频道」仍可进入。
@@ -64,6 +83,9 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
   String _source = '';
   bool _started = false;
   int _generation = 0;
+  int _pageNumber = 1;
+  bool _hasMore = false;
+  bool _loadingMore = false;
 
   @override
   void initState() {
@@ -113,27 +135,89 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
     final source = widget.store.source;
     _source = source;
     final generation = ++_generation;
+    if (_page.hasClients) _page.jumpToPage(0);
     setState(() {
       _loading = true;
       _error = '';
       _items = null;
       _index = 0;
+      _pageNumber = 1;
+      _hasMore = false;
+      _loadingMore = false;
     });
+    // 先用本地缓存秒开（有缓存时不再从空白转圈开始）。
+    if (widget.initialItems == null) {
+      try {
+        final cached = await _repository.cached(source);
+        if (!mounted || generation != _generation) return;
+        if (cached.items.isNotEmpty) {
+          setState(() {
+            _items = cached.items;
+            _loading = false;
+            _pageNumber = cached.page > 0 ? cached.page : 1;
+            _hasMore = true;
+          });
+          _preloadAround(0);
+        }
+      } catch (_) {}
+    }
     try {
       final page = await _repository.catalog(source, page: 1);
       if (!mounted || generation != _generation) return;
       setState(() {
         _items = page.items;
         _loading = false;
+        _pageNumber = page.page > 0 ? page.page : 1;
+        _hasMore = page.hasMore;
       });
-      if (_page.hasClients) _page.jumpToPage(0);
       _preloadAround(0);
     } catch (error) {
       if (!mounted || generation != _generation) return;
+      if (_items == null || _items!.isEmpty) {
+        setState(() {
+          _error = '$error';
+          _loading = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _loadMore() async {
+    if (widget.initialItems != null ||
+        _loading ||
+        _loadingMore ||
+        !_hasMore ||
+        _items == null) {
+      return;
+    }
+    final source = _source;
+    final generation = _generation;
+    final nextPage = _pageNumber + 1;
+    _loadingMore = true;
+    try {
+      final page = await _repository.catalog(source, page: nextPage);
+      if (!mounted || generation != _generation || source != _source) return;
+      final existing = {
+        for (final drama in _items ?? const <Drama>[])
+          '${drama.source}:${drama.id}',
+      };
+      final fresh = <Drama>[];
+      for (final drama in page.items) {
+        if (existing.add('${drama.source}:${drama.id}')) fresh.add(drama);
+      }
       setState(() {
-        _error = '$error';
-        _loading = false;
+        if (page.items.isEmpty) {
+          _hasMore = false;
+        } else {
+          _pageNumber = page.page > 0 ? page.page : nextPage;
+          _hasMore = page.hasMore;
+          _items = [...?_items, ...fresh];
+        }
+        _loadingMore = false;
       });
+      _preloadAround(_index);
+    } catch (_) {
+      _loadingMore = false;
     }
   }
 
@@ -145,13 +229,19 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
       if (next < 0 || next >= items.length) continue;
       final drama = items[next];
       unawaited(
-        _repository.detail(drama).then<void>((_) {}, onError: (Object _) {}),
+        _feedDetail(
+          _repository,
+          drama,
+        ).then<void>((_) {}, onError: (Object _) {}),
       );
     }
+    if (widget.initialItems == null &&
+        _hasMore &&
+        !_loadingMore &&
+        index >= items.length - 3) {
+      unawaited(_loadMore());
+    }
   }
-
-  Future<void> _openDiscover() =>
-      openPage<void>(context, (_) => ExplorePage(store: widget.store));
 
   @override
   Widget build(BuildContext context) {
@@ -204,6 +294,8 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
                               curve: Curves.easeOutCubic,
                             ),
                           );
+                        } else if (_hasMore) {
+                          unawaited(_loadMore());
                         }
                       },
                       onPreviousVideo: () {
@@ -220,43 +312,16 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
                     ),
                   ),
           ),
-          Positioned(
-            left: 10,
-            right: 10,
-            top: top + 8,
-            child: Row(
-              children: [
-                if (widget.showTopBar)
-                  _FeedChromeButton(
-                    key: const ValueKey('home-open-discover'),
-                    icon: Icons.explore_outlined,
-                    label: tr('发现频道'),
-                    onTap: _openDiscover,
-                  )
-                else
-                  _FeedRoundButton(
-                    key: const ValueKey('feed-back'),
-                    icon: Icons.arrow_back_ios_new_rounded,
-                    onTap: () => Navigator.of(context).maybePop(),
-                  ),
-                const Spacer(),
-                _FeedChromeButton(
-                  key: const ValueKey('home-source-pill'),
-                  icon: Icons.layers_outlined,
-                  label: widget.store.sourceLabel(widget.store.source),
-                  onTap: () async {
-                    await pickSource(context, widget.store);
-                  },
-                ),
-                const SizedBox(width: 6),
-                _FeedRoundButton(
-                  key: const ValueKey('home-feed-refresh'),
-                  icon: Icons.refresh_rounded,
-                  onTap: _load,
-                ),
-              ],
+          if (!widget.showTopBar)
+            Positioned(
+              left: 10,
+              top: top + 8,
+              child: _FeedRoundButton(
+                key: const ValueKey('feed-back'),
+                icon: Icons.arrow_back_ios_new_rounded,
+                onTap: () => Navigator.of(context).maybePop(),
+              ),
             ),
-          ),
         ],
       ),
     );
@@ -288,51 +353,6 @@ class _FeedMessage extends StatelessWidget {
           const SizedBox(height: 12),
           FilledButton(onPressed: onAction, child: Text(action)),
         ],
-      ),
-    ),
-  );
-}
-
-class _FeedChromeButton extends StatelessWidget {
-  const _FeedChromeButton({
-    super.key,
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Material(
-    color: Colors.black.withValues(alpha: 0.38),
-    shape: const StadiumBorder(),
-    clipBehavior: Clip.antiAlias,
-    child: InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 16, color: Colors.white),
-            const SizedBox(width: 6),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 110),
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ],
-        ),
       ),
     ),
   );
@@ -428,6 +448,20 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
     if (mounted) setState(() {});
   }
 
+  void _toggleMute() {
+    final handle = _handle;
+    if (handle == null) return;
+    final volume = handle.session.toggleMute();
+    if (!mounted) return;
+    setState(() => _settings.muted = volume == 0);
+    unawaited(widget.store.setFeedPlaybackSettings(_settings.toJson()));
+  }
+
+  void _toggleSwipeEpisode() {
+    setState(() => _settings.swipeEpisode = !_settings.swipeEpisode);
+    unawaited(widget.store.setFeedPlaybackSettings(_settings.toJson()));
+  }
+
   Future<void> _load() async {
     if (_loading || _handle != null) return;
     setState(() {
@@ -436,7 +470,7 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
     });
     final repository = AppScope.of(context).repository;
     try {
-      final detail = await repository.detail(widget.drama);
+      final detail = await _feedDetail(repository, widget.drama);
       if (!mounted) return;
       if (detail.episodes.isEmpty) {
         setState(() {
@@ -584,7 +618,41 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
       return Center(
         child: _error.isNotEmpty
             ? _FeedMessage(message: _error, action: tr('重试'), onAction: _load)
-            : const CircularProgressIndicator(),
+            : Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 32),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const SizedBox(
+                      width: 28,
+                      height: 28,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.6,
+                        color: Colors.white70,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      widget.drama.title,
+                      maxLines: 2,
+                      textAlign: TextAlign.center,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 13,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      tr('正在加载选集…'),
+                      style: const TextStyle(
+                        color: Colors.white38,
+                        fontSize: 11.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
       );
     }
     final session = handle.session;
@@ -595,7 +663,8 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
         ? 0.0
         : (session.currentPosition / duration).clamp(0.0, 1.0);
     final favourite = widget.store.isFavorite(drama.id);
-    final bottom = MediaQuery.paddingOf(context).bottom + 84;
+    // MediaQuery 的 bottom 已经包含底栏高度；之前再加 84 是把留白算了两遍。
+    final bottom = MediaQuery.paddingOf(context).bottom - 4;
     return Column(
       children: [
         Expanded(
@@ -636,13 +705,13 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
                     ),
                   ),
                 Positioned(
-                  left: 16,
-                  top: MediaQuery.paddingOf(context).top + 58,
-                  child: _FeedTag(text: tr('高清')),
+                  right: 14,
+                  top: MediaQuery.paddingOf(context).top + 10,
+                  child: _FeedTag(text: _settings.quality),
                 ),
                 Positioned(
                   right: 8,
-                  bottom: bottom + 28,
+                  bottom: bottom + 82,
                   child: Column(
                     children: [
                       _FeedAction(
@@ -669,8 +738,8 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
                 ),
                 Positioned(
                   left: 16,
-                  right: 84,
-                  bottom: bottom,
+                  right: 82,
+                  bottom: bottom + 70,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -689,9 +758,9 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
                         ),
                       ),
                       if (drama.tags.isNotEmpty) ...[
-                        const SizedBox(height: 4),
+                        const SizedBox(height: 5),
                         Text(
-                          drama.tags.take(3).join(' · '),
+                          drama.tags.take(4).map((tag) => '#$tag').join('  '),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
@@ -703,32 +772,77 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
                           ),
                         ),
                       ],
-                      const SizedBox(height: 10),
-                      Material(
-                        color: Colors.black.withValues(alpha: 0.42),
-                        shape: const StadiumBorder(),
-                        clipBehavior: Clip.antiAlias,
-                        child: InkWell(
-                          key: ValueKey('feed-episodes-${drama.id}'),
-                          onTap: _openEpisodes,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 7,
-                            ),
-                            child: Text(
-                              tr('选集 · 第 {0} 集/共 {1} 集', [
-                                episodes[session.index].number,
-                                episodes.length,
-                              ]),
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w600,
+                    ],
+                  ),
+                ),
+                Positioned(
+                  left: 16,
+                  right: 16,
+                  bottom: bottom,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Material(
+                          color: Colors.white.withValues(alpha: 0.12),
+                          shape: const StadiumBorder(),
+                          clipBehavior: Clip.antiAlias,
+                          child: InkWell(
+                            key: ValueKey('feed-episodes-${drama.id}'),
+                            onTap: _openEpisodes,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 10,
+                              ),
+                              child: Row(
+                                children: [
+                                  const Icon(
+                                    Icons.format_list_numbered_rounded,
+                                    size: 19,
+                                    color: Colors.white,
+                                  ),
+                                  const SizedBox(width: 7),
+                                  Expanded(
+                                    child: Text(
+                                      tr('选集 · 第 {0} 集/共 {1} 集', [
+                                        episodes[session.index].number,
+                                        episodes.length,
+                                      ]),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                  const Icon(
+                                    Icons.expand_less_rounded,
+                                    size: 19,
+                                    color: Colors.white70,
+                                  ),
+                                ],
                               ),
                             ),
                           ),
                         ),
+                      ),
+                      const SizedBox(width: 8),
+                      _FeedControlButton(
+                        key: const ValueKey('feed-mute-control'),
+                        icon: _settings.muted
+                            ? Icons.volume_off_rounded
+                            : Icons.volume_up_rounded,
+                        active: _settings.muted,
+                        onTap: _toggleMute,
+                      ),
+                      const SizedBox(width: 8),
+                      _FeedControlButton(
+                        key: const ValueKey('feed-swipe-control'),
+                        icon: Icons.swap_vert_rounded,
+                        active: _settings.swipeEpisode,
+                        onTap: _toggleSwipeEpisode,
                       ),
                     ],
                   ),
@@ -736,7 +850,7 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
                 Positioned(
                   left: 0,
                   right: 0,
-                  bottom: bottom - 22,
+                  bottom: bottom + 58,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     child: ClipRRect(
@@ -783,6 +897,41 @@ class _FeedTag extends StatelessWidget {
   );
 }
 
+class _FeedControlButton extends StatelessWidget {
+  const _FeedControlButton({
+    super.key,
+    required this.icon,
+    required this.active,
+    required this.onTap,
+  });
+  final IconData icon;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: Colors.white.withValues(alpha: 0.12),
+    shape: CircleBorder(
+      side: BorderSide(
+        color: active ? const Color(0xFFE9A23B) : Colors.transparent,
+      ),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: onTap,
+      child: SizedBox(
+        width: 44,
+        height: 44,
+        child: Icon(
+          icon,
+          size: 22,
+          color: active ? const Color(0xFFE9A23B) : Colors.white,
+        ),
+      ),
+    ),
+  );
+}
+
 class _FeedAction extends StatelessWidget {
   const _FeedAction({
     super.key,
@@ -805,25 +954,20 @@ class _FeedAction extends StatelessWidget {
       label: label,
       child: Column(
         children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.38),
-              shape: BoxShape.circle,
-            ),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 2),
             child: Icon(
               icon,
-              size: 22,
-              color: active ? const Color(0xFFC9332B) : Colors.white,
+              size: 30,
+              color: active ? const Color(0xFFF3B94D) : Colors.white,
+              shadows: const [Shadow(color: Colors.black54, blurRadius: 6)],
             ),
           ),
-          const SizedBox(height: 3),
           Text(
             label,
             style: const TextStyle(
               color: Colors.white,
-              fontSize: 11,
+              fontSize: 11.5,
               shadows: [Shadow(color: Colors.black54, blurRadius: 4)],
             ),
           ),

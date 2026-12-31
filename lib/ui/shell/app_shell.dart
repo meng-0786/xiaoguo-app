@@ -330,6 +330,11 @@ class AppShellState extends State<AppShell>
   static const _barHideExtent = 140.0;
 
   bool _scrolled(ScrollNotification notification) {
+    // 首页是抖音式全屏 Feed，竖向滑动切视频时底栏必须一直在。
+    if (_tab == AppTab.explore) {
+      if (_bars.value != 0) _settleBars(0);
+      return false;
+    }
     if (!widget.store.dockPreferences.autoHide) {
       if (_bars.value != 0) _settleBars(0);
       return false;
@@ -512,6 +517,14 @@ class AppShellState extends State<AppShell>
     if (!_inSection && !tabs.contains(_tab)) _tab = home;
     if (_tab == AppTab.explore && !widget.store.canBrowse) _tab = home;
     _visitedTabs.add(_tab);
+    // 从别的 tab 切回首页（或刚切换过站源）时，把以前上滑隐藏的底栏拉回来。
+    if (_tab == AppTab.explore && _bars.value != 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _tab == AppTab.explore && _bars.value != 0) {
+          _settleBars(0);
+        }
+      });
+    }
     final stack = NotificationListener<NavigationNotification>(
       onNotification: (_) {
         // 只在覆盖状态真变化时重建壳层：以前任何导航通知都
