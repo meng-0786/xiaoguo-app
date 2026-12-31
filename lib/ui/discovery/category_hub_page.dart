@@ -896,35 +896,34 @@ class _HubEntryButton extends StatelessWidget {
     return Material(
       color: p.s1,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(999),
         side: BorderSide(color: p.edge),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        // HGhubX .ios-collection-link 的手机数值：
-        // min-height 54、padding 10/12、gap 8、圆角 20。
+        // HGhubX .ios-category-links：分类入口 42 高、999 胶囊、18 粉底图标。
         child: Container(
-          constraints: const BoxConstraints(minHeight: 54),
+          constraints: const BoxConstraints(minHeight: 42),
           alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
           child: Row(
             children: [
               Container(
-                width: 30,
-                height: 30,
+                width: 18,
+                height: 18,
                 decoration: BoxDecoration(
                   color: p.pc,
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(6),
                 ),
                 child: Icon(icon, size: 16, color: p.onPc),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 7),
               Text(
                 label,
                 style: TextStyle(
                   fontSize: 13.5,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w600,
                   color: p.on,
                 ),
               ),

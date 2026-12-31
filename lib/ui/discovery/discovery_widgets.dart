@@ -235,12 +235,14 @@ class HubPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = HubPalette.of(context);
-    final fg = selected ? p.onPrimary : p.mut;
+    // HGhubX .ios-filter-pill：粉色选中态 + 淡描边（不是黑底白字）。
+    final fg = selected ? p.onPc : p.mut;
+    final border = selected
+        ? Color.alphaBlend(p.accent.withValues(alpha: 0.44), p.edge)
+        : p.edge;
     return Material(
-      color: selected ? p.primary : p.s3,
-      shape: StadiumBorder(
-        side: BorderSide(color: selected ? p.primary : p.edge),
-      ),
+      color: selected ? p.pc : p.s3,
+      shape: StadiumBorder(side: BorderSide(color: border)),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
@@ -253,7 +255,7 @@ class HubPill extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (icon != null) ...[
-                  Icon(icon, size: 15, color: selected ? p.onPrimary : p.mut),
+                  Icon(icon, size: 15, color: selected ? p.onPc : p.mut),
                   const SizedBox(width: 6),
                 ],
                 Flexible(
@@ -264,7 +266,7 @@ class HubPill extends StatelessWidget {
                     style: TextStyle(
                       fontSize: fontSize,
                       height: 1.35,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
                       color: fg,
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),

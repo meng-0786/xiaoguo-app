@@ -845,24 +845,23 @@ class AppShellState extends State<AppShell>
     final colors = Theme.of(context).colorScheme;
     final searchEnabled =
         widget.store.canBrowse && widget.store.source.isNotEmpty;
-    // 图五 X 的底部搜索大圆钮：独立在导航胶囊右边（52，不再是 38 的小图标）。
+    // HGhubX .ios-mobile-search-shell：独立在导航胶囊右边，外圆 58、内 44、图标 20。
     final searchButton = searchEnabled
         ? Material(
-            color: Colors.white,
+            color: Colors.white.withValues(alpha: 0.62),
             shape: const CircleBorder(),
-            elevation: 2,
-            shadowColor: Colors.black26,
+            elevation: 0,
             clipBehavior: Clip.antiAlias,
             child: InkWell(
               key: const ValueKey('nav-search'),
               customBorder: const CircleBorder(),
               onTap: _openBottomSearch,
               child: SizedBox(
-                width: 52,
-                height: 52,
+                width: 58,
+                height: 58,
                 child: Icon(
                   Icons.search_rounded,
-                  size: 26,
+                  size: 20,
                   color: colors.onSurface,
                 ),
               ),

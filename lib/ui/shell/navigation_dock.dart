@@ -315,7 +315,8 @@ class _NavigationDockState extends State<NavigationDock>
         ? Scrollable.maybeOf(context, axis: Axis.vertical)?.position
         : widget.translation;
     final trailing = widget.trailing;
-    final trailingWidth = trailing == null ? 0.0 : 52.0;
+    // HGhubX .ios-mobile-search-shell 是 58×58（不是 52）。
+    final trailingWidth = trailing == null ? 0.0 : 58.0;
     final trailingGap = trailing == null ? 0.0 : 8.0;
     final screenWidth = MediaQuery.sizeOf(context).width;
     final available =
