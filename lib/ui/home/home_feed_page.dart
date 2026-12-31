@@ -290,9 +290,8 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
   void _preloadAround(int index) {
     final items = _items;
     if (items == null) return;
-    // 当前这条也预取：切源/从别的 tab 回首页时详情已就绪，
-    // 不再又出现“正在加载选集”。（原只取后两条，导致回首页还要等详情。）
-    for (final next in [index, index + 1, index + 2]) {
+    // 当前条 + 下一条预取（3 条详情并发会拖慢整体，不再预取下下条）。
+    for (final next in [index, index + 1]) {
       if (next < 0 || next >= items.length) continue;
       final drama = items[next];
       unawaited(
