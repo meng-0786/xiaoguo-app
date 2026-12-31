@@ -295,7 +295,7 @@ class _LanInterconnectPageState extends State<LanInterconnectPage> {
               key: const ValueKey('lan-page-allow-paired'),
               title: Text(tr('允许已配对设备随时连接')),
               subtitle: Text(
-                tr('关闭时仅打开本页可被发现和连接；开启后已配对设备可直接同步或投送播放'),
+                tr('关闭时仅打开本页可被发现和连接；开启且已有配对设备时，离开本页后 App 存活期间仍保持监听'),
               ),
               value: widget.store.lanAllowPairedDevices,
               onChanged: (value) => widget.store.setLanAllowPairedDevices(value),
@@ -303,7 +303,7 @@ class _LanInterconnectPageState extends State<LanInterconnectPage> {
           ),
           const SizedBox(height: 8),
           Text(
-            tr('当前版本已支持：同一 Wi-Fi 下互相发现、配对被记住；离开本页后，只有「允许已配对设备随时连接」开启且存在已配对设备时才会继续监听。'),
+            tr('当前版本已支持：同一 Wi-Fi 下互相发现、配对被记住；离开本页后，只有「允许已配对设备随时连接」开启且存在已配对设备时才会继续监听。同步与投送播放暂未接入。'),
             style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12.5),
           ),
         ],
