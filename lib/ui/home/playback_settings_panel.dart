@@ -110,6 +110,55 @@ class _FeedPlaybackSettingsPanelState
     unawaited(session.setVideoFit(fit));
   }
 
+  Future<void> _setSleep(String value) async {
+    if (value == '自定义') {
+      final controller = TextEditingController();
+      final minutes = await showDialog<int>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: const Text('自定义定时退出'),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(
+              hintText: '分钟（例如 20）',
+              suffixText: '分钟',
+            ),
+            onSubmitted: (_) =>
+                Navigator.pop(dialog, int.tryParse(controller.text.trim())),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog),
+              child: Text(tr('取消')),
+            ),
+            FilledButton(
+              onPressed: () =>
+                  Navigator.pop(dialog, int.tryParse(controller.text.trim())),
+              child: Text(tr('确定')),
+            ),
+          ],
+        ),
+      );
+      controller.dispose();
+      if (!mounted || minutes == null || minutes <= 0) return;
+      setState(() => s.sleep = '$minutes分');
+      session.setSleepTimer(minutes: minutes);
+      _toast(tr('已设置定时退出：{0} 分钟后', [minutes]));
+      return;
+    }
+    setState(() => s.sleep = value);
+    if (value == '关') {
+      session.setSleepTimer();
+    } else if (value == '本集') {
+      session.setSleepTimer(episodeEnd: true);
+    } else {
+      final minutes = int.tryParse(value.replaceAll('分', ''));
+      if (minutes != null) session.setSleepTimer(minutes: minutes);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
@@ -404,7 +453,7 @@ class _FeedPlaybackSettingsPanelState
           optionWrap(
             const ['关', '本集', '15分', '30分', '45分', '60分', '90分', '自定义'],
             s.sleep,
-            (value) => setState(() => s.sleep = value),
+            _setSleep,
             prefix: 'feed-setting-sleep',
           ),
           const SizedBox(height: 14),
