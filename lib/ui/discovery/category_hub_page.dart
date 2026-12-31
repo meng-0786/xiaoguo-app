@@ -344,7 +344,8 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
   /// - MissAV 旧式 `tag-编号` 仍按标签；`local:` 是本地虚拟分类。
   bool _isChannel(CatalogCategory category) {
     final id = category.id;
-    if (id.isEmpty || id == 'all') return false;
+    // Hanime1 分类页用户要求：「全部」也做成和新番预告一样的频道卡片板块。
+    if (id.isEmpty || id == 'all') return _source.id == 'hanime1';
     if (id.startsWith('local:')) return false;
     if (id.startsWith('tag-')) return false;
     if (id.startsWith('tag:')) {

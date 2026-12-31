@@ -62,7 +62,9 @@ _WebLoginSite? _builtInSiteFor(String source) {
   final id = source.toLowerCase();
   if (id.startsWith('hanime')) {
     return const _WebLoginSite(
-      'https://hanime1.me/login',
+      // 2026-12-31：Hanime1 登录页只有主站 https://hanime1.me/ 有头像/登录态；
+      // 镜像页（hanime123.one / www.hanime1.me 等）没有头像也登不上，统一从主站进。
+      'https://hanime1.me/',
       [
         'https://www.hanime1.me/',
         'https://hanime1.me/',
@@ -71,7 +73,7 @@ _WebLoginSite? _builtInSiteFor(String source) {
       ],
       ['hanime1.me', 'hanime123.one'],
       guardAds: true,
-      mirrors: ['https://hanime1.me/login', 'https://www.hanime123.one/login'],
+      mirrors: ['https://hanime1.me/'],
     );
   }
   if (id.startsWith('missav')) {
