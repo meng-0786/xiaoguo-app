@@ -10,6 +10,7 @@ import '../../models.dart';
 import '../../picture_in_picture.dart';
 import '../app_scope.dart';
 import '../detail/detail_page.dart';
+import '../explore/source_actions.dart' show openSearch;
 import '../player/playback_handle.dart';
 import '../live/live_launch.dart';
 import '../player/player_video.dart';
@@ -553,6 +554,58 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
   double _horizontalSeekStart = 0;
   double _horizontalSeekDx = 0;
   String _error = '';
+
+  void _openTag(String tag) {
+    final source = widget.store.sources
+            .where((site) => site.id == widget.drama.source)
+            .firstOrNull ??
+        SourceSite.byId(widget.drama.source);
+    unawaited(
+      openSearch(
+        context,
+        widget.store,
+        source,
+        query: tag,
+        currentSourceOnly: true,
+      ),
+    );
+  }
+
+  Future<void> _blockTag(String tag) async {
+    final cleaned = tag.trim();
+    if (cleaned.isEmpty) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(tr('屏蔽标签「{0}」？', [cleaned])),
+        content: Text(
+          tr('含这个标签的内容会在浏览列表里隐藏，不会删除收藏和观看记录。可在 设置→播放→内容屏蔽 里恢复。'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: Text(tr('取消')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: Text(tr('屏蔽')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final current = widget.store.blockedTags;
+    final exists = current.any(
+      (item) => item.toLowerCase() == cleaned.toLowerCase(),
+    );
+    if (!exists) {
+      await widget.store.setBlockedTags([...current, cleaned]);
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(tr('已屏蔽标签「{0}」', [cleaned]))));
+  }
 
   @override
   void didChangeDependencies() {
@@ -1221,7 +1274,11 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
                                         .take(4)
                                         .map((tag) => tag.trim())
                                         .where((tag) => tag.isNotEmpty))
-                                  _FeedTag(text: '#$tag'),
+                                  _FeedTag(
+                                    text: '#$tag',
+                                    onTap: () => _openTag(tag),
+                                    onLongPress: () => _blockTag(tag),
+                                  ),
                               ],
                             ),
                           ],
@@ -1485,23 +1542,30 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
 }
 
 class _FeedTag extends StatelessWidget {
-  const _FeedTag({required this.text});
+  const _FeedTag({required this.text, this.onTap, this.onLongPress});
   final String text;
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-    decoration: BoxDecoration(
-      color: Colors.black.withValues(alpha: 0.45),
-      borderRadius: BorderRadius.circular(999),
-      border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
-    ),
-    child: Text(
-      text,
-      style: const TextStyle(
-        color: Colors.white,
-        fontSize: 11.5,
-        fontWeight: FontWeight.w600,
+  Widget build(BuildContext context) => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    onTap: onTap,
+    onLongPress: onLongPress,
+    child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.45),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+      ),
+      child: Text(
+        text,
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 11.5,
+          fontWeight: FontWeight.w600,
+        ),
       ),
     ),
   );
