@@ -879,6 +879,34 @@ class SettingsSection extends StatelessWidget {
                 saveSetting(context, () => store.setStrictSecurityMode(value)),
           ),
           SettingsTile(
+            key: const ValueKey('settings-lan-interconnect'),
+            title: tr('局域网互联'),
+            subtitle: tr('Android 手机 · 在线'),
+            onTap: () => showDialog<void>(
+              context: context,
+              builder: (dialog) => AlertDialog(
+                title: Text(tr('局域网互联')),
+                content: Text(tr('请让另一台设备也打开「局域网互联」，并连接同一 Wi-Fi。')),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(dialog),
+                    child: Text(tr('关闭')),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          SwitchTile(
+            key: const ValueKey('settings-lan-allow-paired'),
+            title: tr('允许已配对设备随时连接'),
+            subtitle: tr('关闭时仅打开本页可被发现和连接；开启后已配对设备可直接同步或投送播放'),
+            value: store.lanAllowPairedDevices,
+            onChanged: (value) => saveSetting(
+              context,
+              () => store.setLanAllowPairedDevices(value),
+            ),
+          ),
+          SettingsTile(
             icon: Icons.lan_outlined,
             title: tr('节点代理'),
             subtitle: tr('订阅节点 · 按模块勾选走代理，未勾选直连'),

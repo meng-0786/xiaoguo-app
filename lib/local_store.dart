@@ -1002,6 +1002,11 @@ class LocalStore extends ChangeNotifier {
     return value is bool ? value : true;
   }
 
+  bool get lanAllowPairedDevices => _settings['lanAllowPairedDevices'] == true;
+
+  Future<void> setLanAllowPairedDevices(bool value) =>
+      _setting('lanAllowPairedDevices', value);
+
   bool get strictSecurityMode {
     final value = _settings['strictSecurityMode'];
     return value is bool ? value : true;
