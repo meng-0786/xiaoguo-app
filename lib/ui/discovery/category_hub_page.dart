@@ -122,6 +122,9 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
     // 以前是一条一条 await：第一个慢/超时后面全排队，整页很多组都失败。
     // 现在限并发 3 个，同时保留每组的自动重试一次。
     final sourceId = _source.id;
+    // 参考 HGhubX：只有需要串行的源才串行预览；普通源保持并发，避免所有站源都慢。
+    final serial = const {'huangdou', 'haijiao'}.contains(_source.id);
+    final concurrency = serial ? 1 : 3;
     Future<void> runPool(List<CatalogCategory> targets) async {
       var next = 0;
       Future<void> worker() async {
@@ -129,12 +132,14 @@ class _CategoryHubPageState extends State<CategoryHubPage> {
           final channel = targets[next++];
           if (_previews.containsKey(channel.id)) continue;
           await _loadChannel(channel);
+          if (serial && next < targets.length) {
+            await Future<void>.delayed(const Duration(milliseconds: 160));
+          }
         }
       }
 
-      // 484 的串行 + 120ms 间隔让所有站源加载都变慢（用户反馈），恢复并发 3 路。
       await Future.wait([
-        for (var i = 0; i < 3 && i < targets.length; i++) worker(),
+        for (var i = 0; i < concurrency && i < targets.length; i++) worker(),
       ]);
     }
 
