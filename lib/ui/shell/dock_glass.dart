@@ -56,7 +56,8 @@ class _DockGlassState extends State<DockGlass>
   static ui.FragmentProgram? _loadedProgram;
   static Future<ui.FragmentProgram> _loadProgram() =>
       _programCache ??= ui.FragmentProgram.fromAsset('shaders/dock_glass.frag');
-  static final _frost = ui.ImageFilter.blur(sigmaX: 6, sigmaY: 6);
+  // HGhubX Crystal Clear：backdrop-filter blur(28px)。
+  static final _frost = ui.ImageFilter.blur(sigmaX: 28, sigmaY: 28);
   // 倾斜感应量化+去重：传感器高频事件不再每帧重建整条底栏（卡顿来源），
   // 0.05 步进对 rim 光泽移动无可见差别。
   static final _tilt = const EventChannel('duanju/dock_tilt')
@@ -381,8 +382,11 @@ class _DockGlassState extends State<DockGlass>
         shape: const StadiumBorder(),
         shadows: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: dark ? .32 : .14),
-            blurRadius: 12,
+            color: dark
+                ? Colors.black.withValues(alpha: .32)
+                : const Color(0x26101624),
+            blurRadius: dark ? 12 : 36,
+            offset: dark ? Offset.zero : const Offset(0, 14),
             blurStyle: BlurStyle.outer,
           ),
         ],
