@@ -235,6 +235,15 @@ func (transport *huangguoBrowserTransport) RoundTrip(request *http.Request) (*ht
 		return nil, err
 	}
 	upstream.Header = huangguoBrowserHeaders(request)
+	if strings.EqualFold(transport.source(request.URL), "badnews") {
+		if ua := request.Header.Get("User-Agent"); ua != "" {
+			// bad.news 的 cf_clearance 绑定 WebView UA；不能再用指纹默认的
+			// macOS Chrome150 UA（否则 Cookie 配错 UA 照样 403）。
+			upstream.Header.Set("user-agent", ua)
+			upstream.Header.Set("sec-ch-ua-platform", `"Android"`)
+			upstream.Header.Set("sec-ch-ua-mobile", "?1")
+		}
+	}
 	upstream.Host = request.Host
 	upstream.ContentLength = request.ContentLength
 	upstream.GetBody = request.GetBody
