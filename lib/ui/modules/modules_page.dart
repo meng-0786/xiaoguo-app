@@ -1291,7 +1291,29 @@ class _ModulesPageState extends State<ModulesPage>
       showDragHandle: true,
       isScrollControlled: true,
       useRootNavigator: true,
-      builder: (_) => _GroupManagerSheet(store: _store),
+      builder: (sheet) {
+        final colors = Theme.of(sheet).colorScheme;
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Color.alphaBlend(
+                  colors.primary.withValues(alpha: 0.08),
+                  colors.surface,
+                ),
+                colors.surface,
+                Color.alphaBlend(
+                  colors.tertiary.withValues(alpha: 0.06),
+                  colors.surface,
+                ),
+              ],
+            ),
+          ),
+          child: _GroupManagerSheet(store: _store),
+        );
+      },
     );
     if (mounted) setState(() {});
   }
