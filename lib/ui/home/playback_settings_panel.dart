@@ -1,10 +1,14 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import '../../app_language.dart';
 import '../../playback_preferences.dart';
 import '../../playback_session.dart';
 import '../player/danmaku_settings.dart';
+import '../player/playback_line_selector.dart';
+import '../widgets/app_switch.dart';
+import '../widgets/hg_settings_ui.dart';
 
 /// Feed 的播放设置（只给 Feed 的「更多」用；不动现有详情播放器的设置）。
 class FeedPlaybackSettings {
@@ -60,7 +64,7 @@ Future<String?> showFeedPlaybackSettings(
   context: context,
   isScrollControlled: true,
   useSafeArea: true,
-  backgroundColor: Theme.of(context).colorScheme.surface,
+  backgroundColor: HgPalette.of(context).surface,
   shape: const RoundedRectangleBorder(
     borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
   ),
@@ -184,84 +188,54 @@ class _FeedPlaybackSettingsPanelState
     }
   }
 
-  Future<void> _switchLine() async {
-    if (session.routeCount <= 1) {
-      _toast(tr('该集没有其他可用播放线路'));
-      return;
-    }
-    try {
-      await session.switchLine();
-      if (!mounted) return;
-      setState(() {});
-      _toast(tr('已切换线路 {0}/{1}', [session.routeIndex + 1, session.routeCount]));
-    } catch (_) {
-      _toast(tr('该集没有其他可用播放线路'));
-    }
-  }
-
   Future<void> _openDanmakuSettings() async {
-    // HGhubX 3.10.4：首页「更多 → 弹幕」打开完整弹幕设置（显示弹幕、样式、
-    // 合并重复、显示区域、屏蔽词）；设置页里只留一个弹幕开关。
+    final palette = HgPalette.of(context);
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       useRootNavigator: true,
+      backgroundColor: palette.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
       builder: (sheet) {
-        final height = MediaQuery.sizeOf(sheet).height * 0.86;
-        return SizedBox(
-          height: height,
+        final size = MediaQuery.sizeOf(sheet);
+        final height = math.min(640.0, size.height * 0.82);
+        return ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: height),
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 10, 8, 0),
+                padding: const EdgeInsets.fromLTRB(16, 10, 6, 2),
                 child: Row(
                   children: [
                     Expanded(
                       child: Text(
                         tr('弹幕'),
-                        style: Theme.of(sheet).textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w800,
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          color: palette.on,
                         ),
                       ),
                     ),
                     IconButton(
+                      key: const ValueKey('home-danmaku-close'),
                       tooltip: tr('关闭'),
                       onPressed: () => Navigator.pop(sheet),
-                      icon: const Icon(Icons.close_rounded),
+                      icon: Icon(Icons.close_rounded, color: palette.on),
                     ),
                   ],
                 ),
               ),
-              Expanded(
+              Flexible(
+                fit: FlexFit.loose,
                 child: DanmakuSettingsList(
                   session: session,
+                  shrinkWrap: true,
                   onFailure: () => _toast(tr('弹幕设置保存失败')),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
-                child: TextButton.icon(
-                  key: const ValueKey('home-danmaku-server'),
-                  onPressed: () => showDialog<void>(
-                    context: sheet,
-                    builder: (dialog) => AlertDialog(
-                      title: Text(tr('弹幕管理服务器')),
-                      content: Text(
-                        tr(
-                          '小果影视的弹幕由各站源模块直接提供，不连接单独的弹幕服务器，所以这里没有服务器地址可配置。\n\n弹幕显示、字号、颜色、透明度等请在上面的弹幕设置里调整；不支持弹幕的站源本身就没有弹幕。',
-                        ),
-                      ),
-                      actions: [
-                        TextButton(
-                          onPressed: () => Navigator.pop(dialog),
-                          child: Text(tr('知道了')),
-                        ),
-                      ],
-                    ),
-                  ),
-                  icon: const Icon(Icons.dns_outlined),
-                  label: Text(tr('弹幕管理服务器 · 未配置独立弹幕服务器（弹幕由站源模块提供）')),
                 ),
               ),
             ],
@@ -271,6 +245,11 @@ class _FeedPlaybackSettingsPanelState
     );
     if (!mounted) return;
     setState(() => s.danmaku = session.danmakuEnabled);
+  }
+
+  Future<void> _openLineSelector() async {
+    await showPlaybackLineSelector(context, session: session);
+    if (mounted) setState(() {});
   }
 
   String _trackLabel(Object track) {
@@ -352,46 +331,10 @@ class _FeedPlaybackSettingsPanelState
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    const accent = Color(0xFFC9332B);
-    final selectedBg = colors.onSurface;
-    final selectedFg = colors.surface;
-    final chipBg = colors.surfaceContainerHighest;
-    final mutedText = colors.onSurfaceVariant;
-
-    Widget chip(String text, bool active, VoidCallback onTap, {Key? key}) =>
-        Material(
-          key: key,
-          color: active ? selectedBg : chipBg,
-          shape: StadiumBorder(
-            side: BorderSide(
-              color: colors.outlineVariant.withValues(alpha: .6),
-              width: .8,
-            ),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onTap,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minWidth: 28, minHeight: 34),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
-                ),
-                child: Text(
-                  text,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: active ? selectedFg : colors.onSurface,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
+    final palette = HgPalette.of(context);
+    final selectedBg = palette.pc;
+    final selectedFg = palette.onPc;
+    final mutedText = palette.mut;
 
     Widget quickTile(
       String id,
@@ -401,7 +344,7 @@ class _FeedPlaybackSettingsPanelState
       VoidCallback? onTap,
       bool enabled = true,
     }) {
-      final fg = active ? const Color(0xFF8E1F19) : colors.onSurface;
+      final fg = active ? selectedFg : palette.on;
       return Semantics(
         button: true,
         selected: active,
@@ -410,14 +353,14 @@ class _FeedPlaybackSettingsPanelState
           opacity: enabled ? 1 : 0.45,
           child: Material(
             key: ValueKey('feed-setting-$id'),
-            color: active
-                ? const Color(0xFFFDEBE9)
-                : colors.surfaceContainerLow,
+            color: active ? selectedBg : palette.surface,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(14),
               side: BorderSide(
-                color: active ? accent : colors.outlineVariant,
-                width: active ? 1.3 : 0.8,
+                color: active
+                    ? palette.accent.withValues(alpha: .55)
+                    : palette.edge,
+                width: 1,
               ),
             ),
             clipBehavior: Clip.antiAlias,
@@ -432,10 +375,12 @@ class _FeedPlaybackSettingsPanelState
                     const SizedBox(height: 4),
                     Text(
                       label,
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 11.5,
+                        height: 1.25,
                         fontWeight: FontWeight.w600,
                         color: fg,
                       ),
@@ -450,316 +395,329 @@ class _FeedPlaybackSettingsPanelState
     }
 
     Widget quickRow(List<Widget> tiles) => Row(
-      children: [
-        for (var i = 0; i < tiles.length; i++) ...[
-          if (i > 0) const SizedBox(width: 8),
-          Expanded(child: tiles[i]),
-        ],
-      ],
-    );
-
-    Widget optionWrap(
-      List<String> values,
-      String current,
-      ValueChanged<String> onPick, {
-      String prefix = 'feed-setting',
-    }) => Wrap(
       spacing: 8,
-      runSpacing: 8,
-      children: [
-        for (final value in values)
-          chip(
-            value,
-            current == value,
-            () => onPick(value),
-            key: ValueKey('$prefix-$value'),
-          ),
-      ],
+      children: [for (final tile in tiles) Expanded(child: tile)],
     );
 
-    Widget settingCard({
+    void togglePreferHd() {
+      final value = !s.preferHighDefinition;
+      setState(() => s.preferHighDefinition = value);
+      unawaited(_setQuality(value ? '高清' : '标清'));
+    }
+
+    final sleepOptions = const [
+      '关',
+      '本集',
+      '15分',
+      '30分',
+      '45分',
+      '60分',
+      '90分',
+      '自定义',
+    ];
+    const playbackRates = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0];
+
+    Widget panelRow({
       required IconData icon,
       required String title,
       String? subtitle,
       Widget? trailing,
+      Widget? below,
       VoidCallback? onTap,
-      required Widget child,
-    }) {
-      final card = Container(
-        margin: const EdgeInsets.only(top: 10),
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-        decoration: BoxDecoration(
-          color: colors.surface,
-          border: Border.all(
-            color: colors.outlineVariant.withValues(alpha: .7),
-          ),
-          borderRadius: BorderRadius.circular(20),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: .05),
-              blurRadius: 10,
-              offset: const Offset(0, 3),
-            ),
-          ],
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              width: 32,
-              height: 32,
-              decoration: const BoxDecoration(
-                color: Color(0xFFFDEBE9),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(icon, size: 18, color: const Color(0xFF8E1C18)),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          title,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      if (trailing != null) trailing,
-                    ],
-                  ),
-                  if (subtitle != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 2),
-                      child: Text(
-                        subtitle,
-                        style: TextStyle(fontSize: 12, color: mutedText),
-                      ),
-                    ),
-                  if (child is! SizedBox) ...[const SizedBox(height: 8), child],
-                ],
-              ),
-            ),
-          ],
-        ),
-      );
-      if (onTap == null) return card;
-      return GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: card,
-      );
-    }
+      bool trailingExpanded = false,
+      bool divider = true,
+    }) => HgSettingRow(
+      icon: icon,
+      iconSize: 32,
+      iconIconSize: 16,
+      iconBackground: palette.pc,
+      iconForeground: palette.onPc,
+      title: title,
+      subtitle: subtitle,
+      trailing: trailing,
+      trailingExpanded: trailingExpanded,
+      below: below,
+      onTap: onTap,
+      minHeight: 56,
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      gap: 10,
+      divider: divider,
+    );
 
     return DraggableScrollableSheet(
       expand: false,
-      // 用户说 88% 太高了；按 HGhubX 首页「更多」的高度改小一档，可上拉看到全部。
+      // 用户要求保留 68% 初始高度（不是 HGhubX 的 80dvh）。
       initialChildSize: 0.68,
       minChildSize: 0.5,
       maxChildSize: 0.96,
-      builder: (context, scrollController) => ListView(
-        controller: scrollController,
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  tr('播放设置'),
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              IconButton(
-                key: const ValueKey('feed-settings-close'),
-                tooltip: tr('关闭'),
-                onPressed: () => Navigator.pop(context),
-                icon: const Icon(Icons.close_rounded),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          quickRow([
-            quickTile(
-              'episodes',
-              Icons.format_list_numbered_rounded,
-              tr('选集'),
-              onTap: () => Navigator.pop(context, 'episodes'),
-              enabled: session.detail.episodes.isNotEmpty,
-            ),
-            quickTile(
-              'swipe-episode',
-              Icons.swap_vert_rounded,
-              tr('划切集'),
-              active: s.swipeEpisode,
-              onTap: () => setState(() => s.swipeEpisode = !s.swipeEpisode),
-            ),
-            quickTile(
-              'replay',
-              Icons.replay_rounded,
-              tr('重播本集'),
-              onTap: () {
-                unawaited(session.play(session.index, position: 0));
-                Navigator.pop(context);
-              },
-            ),
-            quickTile(
-              'mute',
-              s.muted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
-              s.muted ? tr('取消静音') : tr('静音'),
-              active: s.muted,
-              onTap: _toggleMute,
-            ),
-          ]),
-          const SizedBox(height: 6),
-          quickRow([
-            quickTile(
-              'line',
-              Icons.public_rounded,
-              tr('切换线路'),
-              onTap: () => unawaited(_switchLine()),
-            ),
-            quickTile(
-              'danmaku',
-              Icons.subtitles_outlined,
-              tr('弹幕'),
-              active: session.danmakuEnabled,
-              onTap: () => unawaited(_openDanmakuSettings()),
-            ),
-            quickTile(
-              'pip',
-              Icons.picture_in_picture_alt_rounded,
-              tr('小窗播放'),
-              onTap: () => Navigator.pop(context, 'pip'),
-            ),
-            quickTile(
-              'lock',
-              Icons.lock_outline_rounded,
-              tr('锁定屏幕'),
-              onTap: () => Navigator.pop(context, 'lock'),
-            ),
-          ]),
-          if (s.quality == '高清' || s.quality == '标清')
-            settingCard(
-              icon: Icons.high_quality_rounded,
-              title: tr('画质'),
-              child: optionWrap(
-                const ['高清', '标清'],
-                s.quality,
-                (value) => unawaited(_setQuality(value)),
-                prefix: 'feed-setting-quality',
-              ),
-            ),
-          settingCard(
-            icon: Icons.hd_outlined,
-            title: tr('优先高清'),
-            subtitle: tr('开启后默认高清，关闭后默认标清'),
-            trailing: Switch(
-              key: const ValueKey('feed-setting-prefer-hd'),
-              value: s.preferHighDefinition,
-              onChanged: (value) {
-                setState(() => s.preferHighDefinition = value);
-                unawaited(_setQuality(value ? '高清' : '标清'));
-              },
-            ),
-            child: const SizedBox.shrink(),
-          ),
-          settingCard(
-            icon: Icons.aspect_ratio_rounded,
-            title: tr('画面尺寸'),
-            child: optionWrap(
-              const ['适应', '铺满', '拉伸'],
-              s.fit,
-              _setFit,
-              prefix: 'feed-setting-fit',
-            ),
-          ),
-          settingCard(
-            icon: Icons.play_circle_outline_rounded,
-            title: tr('自动连播'),
-            child: optionWrap(
-              const ['播完暂停', '仅同剧', '连续播放'],
-              s.autoplay,
-              (value) => setState(() => s.autoplay = value),
-              prefix: 'feed-setting-autoplay',
-            ),
-          ),
-          settingCard(
-            icon: Icons.subtitles_outlined,
-            title: tr('音轨、字幕与章节'),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => unawaited(_openTracks()),
-            child: const SizedBox.shrink(),
-          ),
-          settingCard(
-            icon: Icons.speed_rounded,
-            title: tr('倍速'),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
+      builder: (context, scrollController) => ColoredBox(
+        color: palette.surface,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 6, 10),
               child: Row(
                 children: [
-                  for (final value in const [
-                    0.5,
-                    0.75,
-                    1.0,
-                    1.25,
-                    1.5,
-                    2.0,
-                    2.5,
-                    3.0,
-                    4.0,
-                    5.0,
-                  ]) ...[
-                    chip(
-                      '${value}x',
-                      s.speed == value,
-                      () => _setSpeed(value),
-                      key: ValueKey('feed-setting-speed-$value'),
+                  Expanded(
+                    child: Text(
+                      tr('播放设置'),
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        color: palette.on,
+                      ),
                     ),
-                    const SizedBox(width: 7),
-                  ],
+                  ),
+                  IconButton(
+                    key: const ValueKey('feed-settings-close'),
+                    tooltip: tr('关闭'),
+                    onPressed: () => Navigator.pop(context),
+                    icon: Icon(Icons.close_rounded, color: palette.on),
+                  ),
                 ],
               ),
             ),
-          ),
-          settingCard(
-            icon: Icons.timer_outlined,
-            title: tr('定时退出'),
-            child: optionWrap(
-              const ['关', '本集', '15分', '30分', '45分', '60分', '90分', '自定义'],
-              s.sleep,
-              _setSleep,
-              prefix: 'feed-setting-sleep',
-            ),
-          ),
-          const SizedBox(height: 14),
-          SizedBox(
-            height: 46,
-            child: OutlinedButton.icon(
-              key: const ValueKey('feed-setting-cast'),
-              style: OutlinedButton.styleFrom(
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  side: BorderSide(color: colors.outlineVariant),
-                ),
-                textStyle: const TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w600,
-                ),
+            Expanded(
+              child: ListView(
+                controller: scrollController,
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 14),
+                children: [
+                  quickRow([
+                    quickTile(
+                      'episodes',
+                      Icons.format_list_numbered_rounded,
+                      tr('选集'),
+                      onTap: () => Navigator.pop(context, 'episodes'),
+                      enabled: session.detail.episodes.isNotEmpty,
+                    ),
+                    quickTile(
+                      'swipe-episode',
+                      Icons.swap_vert_rounded,
+                      tr('划切集'),
+                      active: s.swipeEpisode,
+                      onTap: () =>
+                          setState(() => s.swipeEpisode = !s.swipeEpisode),
+                    ),
+                    quickTile(
+                      'replay',
+                      Icons.replay_rounded,
+                      tr('重播本集'),
+                      onTap: () {
+                        unawaited(session.play(session.index, position: 0));
+                        Navigator.pop(context);
+                      },
+                    ),
+                    quickTile(
+                      'mute',
+                      s.muted
+                          ? Icons.volume_off_rounded
+                          : Icons.volume_up_rounded,
+                      s.muted ? tr('取消静音') : tr('静音'),
+                      active: s.muted,
+                      onTap: _toggleMute,
+                    ),
+                  ]),
+                  const SizedBox(height: 8),
+                  quickRow([
+                    quickTile(
+                      'line',
+                      Icons.public_rounded,
+                      tr('切换线路'),
+                      onTap: () => unawaited(_openLineSelector()),
+                    ),
+                    quickTile(
+                      'danmaku',
+                      Icons.subtitles_outlined,
+                      tr('弹幕'),
+                      active: session.danmakuEnabled,
+                      onTap: () => unawaited(_openDanmakuSettings()),
+                    ),
+                    quickTile(
+                      'pip',
+                      Icons.picture_in_picture_alt_rounded,
+                      tr('小窗播放'),
+                      onTap: () => Navigator.pop(context, 'pip'),
+                    ),
+                    quickTile(
+                      'lock',
+                      Icons.lock_outline_rounded,
+                      tr('锁定屏幕'),
+                      onTap: () => Navigator.pop(context, 'lock'),
+                    ),
+                  ]),
+                  const SizedBox(height: 10),
+                  HgSurfaceCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (s.quality == '高清' || s.quality == '标清')
+                          panelRow(
+                            icon: Icons.high_quality_rounded,
+                            title: tr('画质'),
+                            below: HgSegmented<String>(
+                              value: s.quality,
+                              itemHeight: 34,
+                              fontSize: 12.5,
+                              keyFor: (value) =>
+                                  ValueKey('feed-setting-quality-$value'),
+                              options: const [
+                                (value: '高清', label: '高清'),
+                                (value: '标清', label: '标清'),
+                              ],
+                              onChanged: (value) =>
+                                  unawaited(_setQuality(value)),
+                            ),
+                          ),
+                        panelRow(
+                          icon: Icons.hd_outlined,
+                          title: tr('优先高清'),
+                          subtitle: tr('开启后默认高清，关闭后默认标清'),
+                          trailing: AppSwitch(
+                            key: const ValueKey('feed-setting-prefer-hd'),
+                            value: s.preferHighDefinition,
+                            onChanged: (_) => togglePreferHd(),
+                          ),
+                          onTap: togglePreferHd,
+                        ),
+                        panelRow(
+                          icon: Icons.aspect_ratio_rounded,
+                          title: tr('画面尺寸'),
+                          trailingExpanded: true,
+                          trailing: HgSegmented<String>(
+                            value: s.fit,
+                            itemHeight: 34,
+                            fontSize: 12.5,
+                            itemPadding: const EdgeInsets.symmetric(
+                              horizontal: 2,
+                            ),
+                            keyFor: (value) =>
+                                ValueKey('feed-setting-fit-$value'),
+                            options: const [
+                              (value: '适应', label: '适应'),
+                              (value: '铺满', label: '铺满'),
+                              (value: '拉伸', label: '拉伸'),
+                            ],
+                            onChanged: _setFit,
+                          ),
+                        ),
+                        panelRow(
+                          icon: Icons.skip_next_rounded,
+                          title: tr('自动连播'),
+                          trailingExpanded: true,
+                          trailing: HgSegmented<String>(
+                            value: s.autoplay,
+                            itemHeight: 34,
+                            fontSize: 12.5,
+                            itemPadding: const EdgeInsets.symmetric(
+                              horizontal: 2,
+                            ),
+                            keyFor: (value) =>
+                                ValueKey('feed-setting-autoplay-$value'),
+                            options: const [
+                              (value: '播完暂停', label: '播完暂停'),
+                              (value: '仅同剧', label: '仅同剧'),
+                              (value: '连续播放', label: '连续播放'),
+                            ],
+                            onChanged: (value) =>
+                                setState(() => s.autoplay = value),
+                          ),
+                        ),
+                        panelRow(
+                          icon: Icons.subtitles_outlined,
+                          title: tr('音轨、字幕与章节'),
+                          trailing: Icon(
+                            Icons.chevron_right_rounded,
+                            size: 18,
+                            color: mutedText,
+                          ),
+                          onTap: () => unawaited(_openTracks()),
+                        ),
+                        panelRow(
+                          icon: Icons.schedule_rounded,
+                          title: tr('倍速'),
+                          below: HgSegmented<double>(
+                            value: s.speed,
+                            itemHeight: 34,
+                            fontSize: 11.5,
+                            itemPadding: const EdgeInsets.symmetric(
+                              horizontal: 2,
+                            ),
+                            keyFor: (value) =>
+                                ValueKey('feed-setting-speed-$value'),
+                            options: [
+                              for (final rate in playbackRates)
+                                (
+                                  value: rate,
+                                  label:
+                                      '${rate == rate.roundToDouble() ? rate.toInt() : rate}×',
+                                ),
+                            ],
+                            onChanged: (value) => _setSpeed(value),
+                          ),
+                        ),
+                        panelRow(
+                          icon: Icons.nightlight_round,
+                          title: tr('定时退出'),
+                          below: SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Row(
+                              spacing: 6,
+                              children: [
+                                for (final option in sleepOptions)
+                                  HgPillButton(
+                                    key: ValueKey('feed-setting-sleep-$option'),
+                                    label: option,
+                                    active: s.sleep == option,
+                                    onTap: () => unawaited(_setSleep(option)),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          divider: false,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    height: 46,
+                    child: Material(
+                      color: palette.surface,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                        side: BorderSide(color: palette.edge),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        key: const ValueKey('feed-setting-cast'),
+                        onTap: () => Navigator.pop(context, 'cast'),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.cast_rounded,
+                              size: 18,
+                              color: palette.on,
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              tr('投送到其他设备'),
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                                color: palette.on,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              onPressed: () => Navigator.pop(context, 'cast'),
-              icon: const Icon(Icons.cast_rounded, size: 18),
-              label: Text(tr('投送到其他设备')),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

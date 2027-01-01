@@ -38,6 +38,7 @@ class DanmakuController extends ChangeNotifier {
   List<String> _normalizedWords = const [];
   bool _blockEnabled = true;
   int _blocked = 0;
+  int _offsetMs = 0;
   DateTime? _anchorTime;
   int _anchorPosition = 0;
   double _anchorRate = 1;
@@ -60,6 +61,7 @@ class DanmakuController extends ChangeNotifier {
   bool get blockEnabled => _blockEnabled;
   int get itemCount => items.fold<int>(0, (total, item) => total + item.count);
   int get blockedCount => _blocked;
+  int get offsetMs => _offsetMs;
   String get status {
     if (!_enabled) return tr('弹幕已关闭');
     if (_plan != null && !supported) return tr('本集暂不支持弹幕');
@@ -108,7 +110,12 @@ class DanmakuController extends ChangeNotifier {
     if (listEquals(next, _words)) return;
     _words = next;
     _normalizedWords = List.unmodifiable(
-      next.map(normalizedSearchText).where((word) => word.isNotEmpty),
+      next
+          .where(
+            (w) => !(w.length >= 2 && w.startsWith('/') && w.endsWith('/')),
+          )
+          .map(normalizedSearchText)
+          .where((word) => word.isNotEmpty),
     );
     if (_blockEnabled) {
       _rebuildItems();
@@ -120,7 +127,7 @@ class DanmakuController extends ChangeNotifier {
   void setBlockEnabled(bool enabled) {
     if (_closed || _blockEnabled == enabled) return;
     _blockEnabled = enabled;
-    if (_normalizedWords.isNotEmpty) {
+    if (_words.isNotEmpty) {
       _rebuildItems();
       _resetMotion();
     }
@@ -133,6 +140,19 @@ class DanmakuController extends ChangeNotifier {
     _rebuildItems();
     _resetMotion();
     notifyListeners();
+  }
+
+  /// 时间偏移：正数让弹幕提前显示（有效时间 = 播放时间 + 偏移）。
+  void setOffsetMs(int value) {
+    if (_closed) return;
+    final next = value.clamp(-600000, 600000).toInt();
+    if (next == _offsetMs) return;
+    final delta = next - _offsetMs;
+    _offsetMs = next;
+    positionMs = (positionMs + delta).clamp(0, danmakuMaxDurationMs);
+    _resetMotion();
+    notifyListeners();
+    _ensureWindow();
   }
 
   void update({
@@ -151,7 +171,11 @@ class DanmakuController extends ChangeNotifier {
     final previousRate = rate;
     final previousDataRevision = dataRevision;
     final previousPending = _pendingStart;
-    final nextPosition = position.inMilliseconds.clamp(0, danmakuMaxDurationMs);
+    final rawPosition = position.inMilliseconds.clamp(0, danmakuMaxDurationMs);
+    final nextPosition = (rawPosition + _offsetMs).clamp(
+      0,
+      danmakuMaxDurationMs,
+    );
     final nextDuration = duration.inMilliseconds;
     final normalizedDuration =
         nextDuration > 0 && nextDuration <= danmakuMaxDurationMs
@@ -405,8 +429,23 @@ class DanmakuController extends ChangeNotifier {
   }
 
   bool _isBlocked(String text) {
-    if (!_blockEnabled || _normalizedWords.isEmpty) return false;
+    if (!_blockEnabled || _words.isEmpty) return false;
     final normalized = normalizedSearchText(text);
+    // HGhubX 的「关键词或正则」：/.../ 之间按正则（忽略大小写）匹配。
+    for (final word in _words) {
+      if (word.length >= 2 && word.startsWith('/') && word.endsWith('/')) {
+        try {
+          if (RegExp(
+            word.substring(1, word.length - 1),
+            caseSensitive: false,
+          ).hasMatch(text)) {
+            return true;
+          }
+        } catch (_) {
+          // 无效正则当作普通关键词处理。
+        }
+      }
+    }
     if (normalized.isEmpty) return false;
     for (final word in _normalizedWords) {
       if (normalized.contains(word)) return true;

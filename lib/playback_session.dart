@@ -77,6 +77,10 @@ String _diagnosticPlaybackTarget(String? address) {
 }
 
 class PlaybackSession extends ChangeNotifier {
+  /// 最近创建且仍存活的播放会话。设置→播放的「定时退出」和「选择播放线路」
+  /// 需要拿到当前会话；播放页、Feed、底栏共用同一个会话对象。
+  static PlaybackSession? active;
+
   PlaybackSession({
     required this.repository,
     required this.store,
@@ -90,6 +94,7 @@ class PlaybackSession extends ChangeNotifier {
   }) : _engaged = autoplay,
        _index = index,
        _epoch = store.profileEpoch {
+    active = this;
     final preferences = store.playbackPreferences;
     _speed = preferences.speed;
     // 默认 1080p：旧偏好存的自动(0)也按 1080 起播，不可用时源站回退。
@@ -115,7 +120,8 @@ class PlaybackSession extends ChangeNotifier {
       ..setEnabled(_danmakuEnabled)
       ..setMergeWindow(preferences.danmakuMerge)
       ..setBlockedWords(preferences.danmakuWords)
-      ..setBlockEnabled(preferences.danmakuBlockEnabled);
+      ..setBlockEnabled(preferences.danmakuBlockEnabled)
+      ..setOffsetMs(preferences.danmakuOffsetMs);
     store.addListener(_accessChanged);
     store.addListener(_syncDanmakuOptions);
     store.addListener(_syncMedia);
@@ -718,6 +724,7 @@ class PlaybackSession extends ChangeNotifier {
     danmaku.setMergeWindow(preferences.danmakuMerge);
     danmaku.setBlockedWords(preferences.danmakuWords);
     danmaku.setBlockEnabled(preferences.danmakuBlockEnabled);
+    danmaku.setOffsetMs(preferences.danmakuOffsetMs);
     if (!preferences.preload) {
       _preloader.clear();
       _dropStandby();
@@ -824,7 +831,8 @@ class PlaybackSession extends ChangeNotifier {
           _openedIndex == _index &&
           _usable &&
           !store.locked &&
-          store.allowsSource(detail.drama.source),
+          store.allowsSource(detail.drama.source) &&
+          store.playbackPreferences.danmakuAutoLoad,
     );
   }
 
@@ -2759,7 +2767,9 @@ class PlaybackSession extends ChangeNotifier {
 
   Future<void> switchLine([int? target]) async {
     final plan = _plan;
-    if (plan == null || !plan.hasAlternative) {
+    // 从「选择播放线路」面板可以明确指定任意一条线路（包括往回选）。
+    // 旧逻辑用 hasAlternative 挡住最后一条，导致无法手动切回前面的线路。
+    if (plan == null || plan.session.isEmpty || plan.routeCount <= 1) {
       throw StateError(tr('该集没有其他可用播放线路'));
     }
     final pos = currentPosition;
@@ -2881,6 +2891,44 @@ class PlaybackSession extends ChangeNotifier {
     _notify();
   }
 
+  Future<void> setDanmakuAutoLoad(bool enabled) async {
+    await _savePreferences(_preferences.copyWith(danmakuAutoLoad: enabled));
+    _syncDanmaku();
+    _notify();
+  }
+
+  Future<void> setDanmakuMaxOnScreen(int value) async {
+    await _savePreferences(_preferences.copyWith(danmakuMaxOnScreen: value));
+    _notify();
+  }
+
+  Future<void> setDanmakuBlockTop(bool value) async {
+    await _savePreferences(_preferences.copyWith(danmakuBlockTop: value));
+    _notify();
+  }
+
+  Future<void> setDanmakuBlockBottom(bool value) async {
+    await _savePreferences(_preferences.copyWith(danmakuBlockBottom: value));
+    _notify();
+  }
+
+  Future<void> setDanmakuBlockScroll(bool value) async {
+    await _savePreferences(_preferences.copyWith(danmakuBlockScroll: value));
+    _notify();
+  }
+
+  Future<void> setDanmakuBlockColor(bool value) async {
+    await _savePreferences(_preferences.copyWith(danmakuBlockColor: value));
+    _notify();
+  }
+
+  Future<void> setDanmakuOffsetMs(int value) async {
+    final offset = value.clamp(-600000, 600000).toInt();
+    await _savePreferences(_preferences.copyWith(danmakuOffsetMs: offset));
+    danmaku.setOffsetMs(offset);
+    _notify();
+  }
+
   Future<void> setBackgroundPlayback(bool value) async {
     if (value == _backgroundPlayback) return;
     await _savePreferences(_preferences.copyWith(backgroundPlayback: value));
@@ -2997,6 +3045,7 @@ class PlaybackSession extends ChangeNotifier {
 
   @override
   void dispose() {
+    if (identical(active, this)) active = null;
     if (_disposal != null) return;
     _disposal = _disposeSession();
     unawaited(_disposal);

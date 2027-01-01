@@ -167,4 +167,19 @@ void main() {
       expect(session.danmaku.blockedWords, ['剧透']);
     },
   );
+
+  test(
+    'slash keyword is matched as an ignore-case regular expression',
+    () async {
+      final controller = DanmakuController(_Repository())
+        ..setPlan(_plan)
+        ..setBlockedWords(['/剧.弹幕/']);
+      addTearDown(controller.dispose);
+      await _update(controller);
+      expect(controller.items, isEmpty);
+      expect(controller.blockedCount, 1);
+      controller.setBlockedWords(['/不匹配/']);
+      expect(controller.items, hasLength(1));
+    },
+  );
 }

@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../app_language.dart';
 import '../../module_subscriptions.dart';
+import '../widgets/app_switch.dart';
 
 Future<bool> showModuleSubscriptionManager(
   BuildContext context,
@@ -218,7 +219,7 @@ class _SubscriptionManagerState extends State<_SubscriptionManager> {
                                   ),
                                 ),
                               ),
-                              Switch(
+                              AppSwitch(
                                 value: item.enabled,
                                 onChanged: (value) => _toggle(item, value),
                               ),

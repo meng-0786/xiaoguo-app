@@ -1,47 +1,619 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../app_language.dart';
 import '../../catalog_sort.dart';
 import '../../playback_preferences.dart';
 import '../../playback_session.dart';
+import '../widgets/app_switch.dart';
 import '../widgets/focus_ring.dart';
 import '../widgets/form_text_field.dart';
+import '../widgets/hg_settings_ui.dart';
 import '../widgets/slider_tile.dart';
 
-class DanmakuSettingsList extends StatelessWidget {
+/// HGhubX 3.10.4「弹幕」面板：控制 / 搜弹幕 / 样式 三个 tab。
+/// 首页「更多 → 弹幕」直接打开这个列表；其他播放页的弹幕抽屉也共用。
+class DanmakuSettingsList extends StatefulWidget {
   const DanmakuSettingsList({
     super.key,
     required this.session,
     required this.onFailure,
+    this.shrinkWrap = false,
   });
 
   final PlaybackSession session;
   final VoidCallback onFailure;
 
+  /// true = 外层高度随内容自适应（首页底部弹层用 max-height 限制）；
+  /// false = 撑满父级给的高度（播放页侧栏/抽屉里）。
+  final bool shrinkWrap;
+
+  @override
+  State<DanmakuSettingsList> createState() => _DanmakuSettingsListState();
+}
+
+class _DanmakuSettingsListState extends State<DanmakuSettingsList> {
+  int _tab = 0;
+  final _keyword = TextEditingController();
+
+  PlaybackSession get session => widget.session;
+
+  @override
+  void dispose() {
+    _keyword.dispose();
+    super.dispose();
+  }
+
+  Future<void> _apply(Future<void> Function() change) async {
+    try {
+      await change();
+    } catch (_) {
+      widget.onFailure();
+    }
+    if (mounted) setState(() {});
+  }
+
   Future<void> _toggle() async {
     try {
       await session.toggleDanmaku();
     } catch (_) {
-      onFailure();
+      widget.onFailure();
     }
+    if (mounted) setState(() {});
+  }
+
+  void _addKeyword() {
+    final value = _keyword.text.trim();
+    if (value.isEmpty) return;
+    if (value.length > danmakuWordLength) {
+      _toast(tr('单个屏蔽词最多 {0} 个字', [danmakuWordLength]));
+      return;
+    }
+    final current = session.preferences.danmakuWords;
+    final normalized = normalizeDanmakuWords([...current, value]);
+    if (normalized.length == current.length) {
+      _keyword.clear();
+      return;
+    }
+    _keyword.clear();
+    _apply(() async {
+      if (!session.preferences.danmakuBlockEnabled) {
+        await session.setDanmakuBlockEnabled(true);
+      }
+      await session.setDanmakuWords(normalized);
+    });
+  }
+
+  void _removeKeyword(String word) {
+    _apply(
+      () => session.setDanmakuWords([
+        for (final item in session.preferences.danmakuWords)
+          if (item != word) item,
+      ]),
+    );
+  }
+
+  void _toast(String message) {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _showServerInfo() async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(tr('弹幕管理服务器')),
+        content: Text(
+          tr(
+            '小果影视的弹幕由各站源模块直接提供，不连接单独的弹幕服务器，所以这里没有服务器地址可配置。\n\n弹幕显示、字号、颜色、透明度等请在上面的弹幕设置里调整；不支持弹幕的站源本身就没有弹幕。',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: Text(tr('知道了')),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([session, session.danmaku]),
-    builder: (context, _) => ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-      children: [
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(tr('显示弹幕')),
-          value: session.danmakuEnabled,
-          onChanged: (_) => _toggle(),
+    builder: (context, _) {
+      final p = HgPalette.of(context);
+      return Column(
+        mainAxisSize: widget.shrinkWrap ? MainAxisSize.min : MainAxisSize.max,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+            child: HgSegmented<int>(
+              value: _tab,
+              itemHeight: 36,
+              fontSize: 13.5,
+              options: const [
+                (value: 0, label: '控制'),
+                (value: 1, label: '搜弹幕'),
+                (value: 2, label: '样式'),
+              ],
+              keyFor: (value) => ValueKey(
+                'danmaku-tab-${const ['control', 'search', 'style'][value]}',
+              ),
+              onChanged: (value) => setState(() => _tab = value),
+            ),
+          ),
+          if (widget.shrinkWrap)
+            Flexible(
+              fit: FlexFit.loose,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: switch (_tab) {
+                    1 => _searchTab(p),
+                    2 => _styleTab(p),
+                    _ => _controlTab(p),
+                  },
+                ),
+              ),
+            )
+          else
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 18),
+                children: switch (_tab) {
+                  1 => _searchTab(p),
+                  2 => _styleTab(p),
+                  _ => _controlTab(p),
+                },
+              ),
+            ),
+        ],
+      );
+    },
+  );
+
+  Widget _dmSwitchRow({
+    required String title,
+    String? subtitle,
+    required bool value,
+    required VoidCallback onTap,
+    bool divider = true,
+  }) => HgSettingRow(
+    title: title,
+    subtitle: subtitle,
+    titleSize: 13.5,
+    minHeight: 48,
+    padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+    divider: divider,
+    trailing: AppSwitch(value: value, onChanged: (_) => onTap()),
+    onTap: onTap,
+  );
+
+  List<Widget> _controlTab(HgPalette p) {
+    final prefs = session.preferences;
+    final offset = prefs.danmakuOffsetMs / 1000;
+    final offsetLabel = offset > 0
+        ? '+${_trimSeconds(offset)}s'
+        : '${_trimSeconds(offset)}s';
+    final status = session.danmaku.status;
+    return [
+      HgSurfaceCard(
+        radius: 12,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _dmSwitchRow(
+              title: tr('显示弹幕'),
+              value: session.danmakuEnabled,
+              onTap: () => unawaited(_toggle()),
+            ),
+            _dmSwitchRow(
+              title: tr('本源自动加载弹幕'),
+              subtitle: tr('开启后播放本源视频时自动匹配当前服务器'),
+              value: prefs.danmakuAutoLoad,
+              onTap: () => unawaited(
+                _apply(
+                  () => session.setDanmakuAutoLoad(!prefs.danmakuAutoLoad),
+                ),
+              ),
+              divider: false,
+            ),
+          ],
         ),
-        DanmakuSettings(session: session, onFailure: onFailure, dense: true),
+      ),
+      const SizedBox(height: 12),
+      HgSurfaceCard(
+        radius: 12,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(status, style: TextStyle(fontSize: 12.5, color: p.mut)),
+              if (session.danmakuSupported) ...[
+                const SizedBox(height: 6),
+                Text(
+                  '${session.detail.drama.title} · ${session.episode.title}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 13, color: p.on),
+                ),
+              ],
+              const SizedBox(height: 8),
+              Container(height: 1, color: p.edge),
+              const SizedBox(height: 8),
+              Row(
+                spacing: 8,
+                children: [
+                  Expanded(
+                    child: HgButton(
+                      label: tr('重新匹配'),
+                      icon: Icons.refresh_rounded,
+                      onTap: () {
+                        session.danmaku.retry();
+                        setState(() {});
+                      },
+                    ),
+                  ),
+                  Expanded(
+                    child: HgButton(
+                      label: tr('管理服务器'),
+                      onTap: () => unawaited(_showServerInfo()),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+      const SizedBox(height: 12),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(tr('时间偏移'), style: TextStyle(fontSize: 13, color: p.on)),
+              Text(offsetLabel, style: TextStyle(fontSize: 13, color: p.mut)),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            spacing: 6,
+            children: [
+              for (final step in const [-5.0, -0.5, 0.0, 0.5, 5.0])
+                Expanded(
+                  child: HgButton(
+                    label: step == 0
+                        ? tr('归零')
+                        : step > 0
+                        ? '+${_trimSeconds(step)}s'
+                        : '${_trimSeconds(step)}s',
+                    minHeight: 40,
+                    onTap: step == 0 && offset == 0
+                        ? null
+                        : () => unawaited(
+                            _apply(
+                              () => session.setDanmakuOffsetMs(
+                                ((step == 0 ? 0.0 : offset + step) * 1000)
+                                    .round(),
+                              ),
+                            ),
+                          ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    ];
+  }
+
+  List<Widget> _searchTab(HgPalette p) => [
+    HgSurfaceCard(
+      radius: 12,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          children: [
+            Text(
+              tr('尚未添加弹幕服务器，小果的弹幕由各站源模块直接提供'),
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 13, height: 1.4, color: p.mut),
+            ),
+            const SizedBox(height: 12),
+            HgButton(
+              label: tr('管理服务器'),
+              primary: true,
+              onTap: () => unawaited(_showServerInfo()),
+            ),
+          ],
+        ),
+      ),
+    ),
+  ];
+
+  double _nearestSpeed(double value) {
+    const options = [0.6, 1.0, 1.35, 1.7];
+    var best = options.first;
+    for (final option in options) {
+      if ((option - value).abs() < (best - value).abs()) best = option;
+    }
+    return best;
+  }
+
+  List<Widget> _styleTab(HgPalette p) {
+    final prefs = session.preferences;
+    final opacity = prefs.danmakuOpacity.clamp(.2, 1.0).toDouble();
+    final fontPx = (16 * prefs.danmakuScale).clamp(14.0, 32.0).toDouble();
+    final speed = _nearestSpeed(prefs.danmakuSpeed);
+    return [
+      _field(
+        p,
+        label: tr('透明度'),
+        value: '${(opacity * 100).round()}%',
+        child: HgSlider(
+          value: opacity,
+          min: .2,
+          max: 1,
+          divisions: 40,
+          onChanged: (value) =>
+              unawaited(_apply(() => session.setDanmakuOpacity(value))),
+        ),
+      ),
+      _field(
+        p,
+        label: tr('字号'),
+        value: '${fontPx.round()}px',
+        child: HgSlider(
+          value: fontPx,
+          min: 14,
+          max: 32,
+          divisions: 18,
+          onChanged: (value) =>
+              unawaited(_apply(() => session.setDanmakuScale(value / 16))),
+        ),
+      ),
+      _field(
+        p,
+        label: tr('显示区域'),
+        child: HgSegmented<DanmakuCoverage>(
+          value: prefs.danmakuCoverage,
+          itemHeight: 36,
+          options: const [
+            (value: DanmakuCoverage.quarter, label: '25%'),
+            (value: DanmakuCoverage.half, label: '50%'),
+            (value: DanmakuCoverage.threeQuarters, label: '75%'),
+            (value: DanmakuCoverage.full, label: '全屏'),
+          ],
+          onChanged: (value) =>
+              unawaited(_apply(() => session.setDanmakuCoverage(value))),
+        ),
+      ),
+      _field(
+        p,
+        label: tr('滚动速度'),
+        child: HgSegmented<double>(
+          value: speed,
+          itemHeight: 36,
+          options: const [
+            (value: 0.6, label: '慢'),
+            (value: 1.0, label: '中'),
+            (value: 1.35, label: '快'),
+            (value: 1.7, label: '极快'),
+          ],
+          onChanged: (value) =>
+              unawaited(_apply(() => session.setDanmakuSpeed(value))),
+        ),
+      ),
+      _field(
+        p,
+        label: tr('同屏上限'),
+        child: Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final value in const [25, 50, 80, 120, 0])
+              HgPillButton(
+                label: value == 0 ? tr('不限') : '$value',
+                active: prefs.danmakuMaxOnScreen == value,
+                onTap: () => unawaited(
+                  _apply(() => session.setDanmakuMaxOnScreen(value)),
+                ),
+              ),
+          ],
+        ),
+      ),
+      HgSurfaceCard(
+        radius: 12,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _dmSwitchRow(
+              title: tr('合并重复弹幕'),
+              value: prefs.danmakuMerge != DanmakuMerge.off,
+              onTap: () => unawaited(
+                _apply(
+                  () => session.setDanmakuMerge(
+                    prefs.danmakuMerge != DanmakuMerge.off
+                        ? DanmakuMerge.off
+                        : DanmakuMerge.ten,
+                  ),
+                ),
+              ),
+            ),
+            _dmSwitchRow(
+              title: tr('屏蔽顶部弹幕'),
+              value: prefs.danmakuBlockTop,
+              onTap: () => unawaited(
+                _apply(
+                  () => session.setDanmakuBlockTop(!prefs.danmakuBlockTop),
+                ),
+              ),
+            ),
+            _dmSwitchRow(
+              title: tr('屏蔽底部弹幕'),
+              value: prefs.danmakuBlockBottom,
+              onTap: () => unawaited(
+                _apply(
+                  () =>
+                      session.setDanmakuBlockBottom(!prefs.danmakuBlockBottom),
+                ),
+              ),
+            ),
+            _dmSwitchRow(
+              title: tr('屏蔽滚动弹幕'),
+              value: prefs.danmakuBlockScroll,
+              onTap: () => unawaited(
+                _apply(
+                  () =>
+                      session.setDanmakuBlockScroll(!prefs.danmakuBlockScroll),
+                ),
+              ),
+            ),
+            _dmSwitchRow(
+              title: tr('屏蔽彩色弹幕'),
+              value: prefs.danmakuBlockColor,
+              onTap: () => unawaited(
+                _apply(
+                  () => session.setDanmakuBlockColor(!prefs.danmakuBlockColor),
+                ),
+              ),
+              divider: false,
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 12),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(tr('屏蔽关键词或正则'), style: TextStyle(fontSize: 12, color: p.mut)),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _keyword,
+                  style: TextStyle(fontSize: 15, color: p.on),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    hintText: tr('输入关键词或 /正则/'),
+                    hintStyle: TextStyle(fontSize: 13.5, color: p.dim),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 13,
+                    ),
+                    filled: true,
+                    fillColor: p.s2,
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(color: p.edge),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(color: p.accent, width: 1.4),
+                    ),
+                  ),
+                  onSubmitted: (_) => _addKeyword(),
+                ),
+              ),
+              const SizedBox(width: 8),
+              HgButton(label: tr('添加'), onTap: _addKeyword),
+            ],
+          ),
+          if (prefs.danmakuWords.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final word in prefs.danmakuWords)
+                    Container(
+                      padding: const EdgeInsets.fromLTRB(10, 5, 4, 5),
+                      decoration: BoxDecoration(
+                        color: p.s2,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: p.edge),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              word,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 12, color: p.on),
+                            ),
+                          ),
+                          const SizedBox(width: 2),
+                          Semantics(
+                            button: true,
+                            label: tr('移除'),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(999),
+                              onTap: () => _removeKeyword(word),
+                              child: Padding(
+                                padding: const EdgeInsets.all(3),
+                                child: Icon(
+                                  Icons.close_rounded,
+                                  size: 14,
+                                  color: p.mut,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    ];
+  }
+
+  Widget _field(
+    HgPalette p, {
+    required String label,
+    String? value,
+    required Widget child,
+  }) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(label, style: TextStyle(fontSize: 13, color: p.on)),
+              if (value != null)
+                Text(value, style: TextStyle(fontSize: 13, color: p.mut)),
+            ],
+          ),
+        ),
+        child,
       ],
     ),
   );
+}
+
+String _trimSeconds(double value) {
+  final text = value.toStringAsFixed(2).replaceFirst(RegExp(r'0+$'), '');
+  return text.replaceFirst(RegExp(r'\.$'), '');
 }
 
 class DanmakuSettings extends StatelessWidget {

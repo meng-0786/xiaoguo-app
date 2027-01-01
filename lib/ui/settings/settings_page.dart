@@ -15,7 +15,7 @@ import '../../playback_preferences.dart';
 import '../users/users_view.dart';
 import '../widgets/bar_button.dart';
 import '../widgets/focus_ring.dart';
-import '../widgets/group_card.dart';
+import '../widgets/hg_settings_ui.dart';
 import '../modules/modules_page.dart';
 import 'appearance_settings.dart';
 import 'lan_interconnect_page.dart';
@@ -124,6 +124,66 @@ BoxDecoration _settingsAmbientDecoration(BuildContext context) {
       ],
     ),
   );
+}
+
+/// HGhubX 3.10.4 设置首页每组图标的语义色：浅色用源码里的浅色值，
+/// 深色用源码 `rgb(... / .17~.18)` 叠在 --p-s1 上的效果色。
+({Color bg, Color fg}) _hgHomeIconColors(SettingsGroup group, HgPalette p) {
+  Color tint(Color color, double alpha) =>
+      Color.alphaBlend(color.withValues(alpha: alpha), p.surface);
+  return switch (group) {
+    SettingsGroup.appearance =>
+      p.dark
+          ? (
+              bg: tint(const Color(0xFF38BDF8), .17),
+              fg: const Color(0xFF7DD3FC),
+            )
+          : (bg: const Color(0xFFE0F2FE), fg: const Color(0xFF0369A1)),
+    SettingsGroup.playback =>
+      p.dark
+          ? (
+              bg: tint(const Color(0xFF34D399), .17),
+              fg: const Color(0xFF6EE7B7),
+            )
+          : (bg: const Color(0xFFD1FAE5), fg: const Color(0xFF047857)),
+    SettingsGroup.content =>
+      p.dark
+          ? (
+              bg: tint(const Color(0xFFE879F9), .17),
+              fg: const Color(0xFFF0ABFC),
+            )
+          : (bg: const Color(0xFFFAE8FF), fg: const Color(0xFFA21CAF)),
+    SettingsGroup.sources =>
+      p.dark
+          ? (
+              bg: tint(const Color(0xFF818CF8), .18),
+              fg: const Color(0xFFA5B4FC),
+            )
+          : (bg: const Color(0xFFE0E7FF), fg: const Color(0xFF4338CA)),
+    SettingsGroup.lan =>
+      p.dark
+          ? (
+              bg: tint(const Color(0xFF22D3EE), .17),
+              fg: const Color(0xFF67E8F9),
+            )
+          : (bg: const Color(0xFFCFFAFE), fg: const Color(0xFF0E7490)),
+    SettingsGroup.network =>
+      p.dark
+          ? (
+              bg: tint(const Color(0xFFFBBF24), .17),
+              fg: const Color(0xFFFCD34D),
+            )
+          : (bg: const Color(0xFFFEF3C7), fg: const Color(0xFFB45309)),
+    SettingsGroup.storage =>
+      p.dark
+          ? (
+              bg: tint(const Color(0xFF94A3B8), .18),
+              fg: const Color(0xFFCBD5E1),
+            )
+          : (bg: const Color(0xFFE2E8F0), fg: const Color(0xFF334155)),
+    SettingsGroup.about => (bg: p.pc, fg: p.accent),
+    _ => (bg: p.pc, fg: p.onPc),
+  };
 }
 
 void _openFullPage(BuildContext context, String title, WidgetBuilder body) =>
@@ -428,41 +488,30 @@ class _SettingsPageState extends State<SettingsPage> {
     String title,
     List<SettingsGroup> groups,
   ) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final p = HgPalette.of(context);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.only(bottom: 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(2, 7, 2, 6),
+            padding: const EdgeInsets.fromLTRB(2, 20, 2, 8),
             child: Semantics(
               header: true,
               child: Text(
                 title,
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontSize: 14,
-                  height: 1.25,
-                  fontWeight: FontWeight.w700,
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.35,
+                  fontWeight: FontWeight.w500,
+                  color: p.mut,
                 ),
               ),
             ),
           ),
-          // 图七：每组是一张连续白色圆角卡，行间用细分隔线，不再每行
-          // 一个独立胶囊。
-          Material(
-            // HGhubX 的玻璃卡片：半透明表面，透出后面的淡渐变。
-            color: colors.surfaceContainerLowest.withValues(
-              alpha: theme.brightness == Brightness.dark ? 0.80 : 0.76,
-            ),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(21),
-              side: BorderSide(
-                color: colors.outlineVariant.withValues(alpha: 0.35),
-              ),
-            ),
-            clipBehavior: Clip.antiAlias,
+          // HGhubX 3.10.4：每组是一张连续白色圆角卡（--p-s1 / 细边），
+          // 行间用 1px 细线，组标题 13/500 灰字。
+          HgSurfaceCard(
             child: Column(
               children: [
                 for (final (index, group) in groups.indexed) ...[
@@ -470,9 +519,10 @@ class _SettingsPageState extends State<SettingsPage> {
                   if (index != groups.length - 1)
                     Divider(
                       height: 1,
+                      thickness: 1,
                       indent: 60,
-                      endIndent: 14,
-                      color: colors.outlineVariant.withValues(alpha: 0.35),
+                      endIndent: 0,
+                      color: p.edge,
                     ),
                 ],
               ],
@@ -484,42 +534,66 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Widget _homeTile(BuildContext context, SettingsGroup group) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final accent = switch (group) {
-      SettingsGroup.appearance => const Color(0xFF7B4DC7),
-      SettingsGroup.playback => const Color(0xFF2D6DB5),
-      SettingsGroup.content => const Color(0xFFB34E78),
-      SettingsGroup.danmaku => const Color(0xFFB34E78),
-      SettingsGroup.download => const Color(0xFF288675),
-      SettingsGroup.storage => const Color(0xFFB16A1B),
-      SettingsGroup.data => const Color(0xFF3370AE),
-      SettingsGroup.network => const Color(0xFF23868C),
-      SettingsGroup.sources => const Color(0xFF6D66C3),
-      SettingsGroup.lan => const Color(0xFF23868C),
-      SettingsGroup.users => const Color(0xFFB55B45),
-      SettingsGroup.about => const Color(0xFF6D66C3),
-      SettingsGroup.diagnostics => const Color(0xFF4F7484),
-      SettingsGroup.privacy => const Color(0xFF527966),
-      SettingsGroup.bindings => const Color(0xFF6B7280),
-    };
-    final dark = theme.brightness == Brightness.dark;
-    final background = Color.alphaBlend(
-      accent.withValues(alpha: dark ? 0.30 : 0.16),
-      colors.surfaceContainerLowest,
-    );
-    final foreground = dark
-        ? Color.lerp(accent, Colors.white, 0.36)!
-        : Color.lerp(accent, Colors.black, 0.12)!;
-    return SettingsTile(
+    final p = HgPalette.of(context);
+    final iconColors = _hgHomeIconColors(group, p);
+    final bg = iconColors.bg;
+    final fg = iconColors.fg;
+    return InkWell(
       key: ValueKey('settings-home-${group.name}'),
-      icon: group.icon,
-      iconBackground: background,
-      iconForeground: foreground,
-      title: group.label,
-      subtitle: _summary(group),
-      compact: true,
       onTap: () => _openGroup(group),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 62),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 10, 14, 10),
+          child: Row(
+            children: [
+              HgSettingIcon(
+                icon: group.icon,
+                size: 36,
+                iconSize: 18,
+                background: bg,
+                foreground: fg,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        group.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 15,
+                          height: 1.4,
+                          fontWeight: FontWeight.w600,
+                          color: p.on,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        _summary(group),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.right,
+                        style: TextStyle(
+                          fontSize: 13,
+                          height: 1.4,
+                          color: p.mut,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 4),
+              Icon(Icons.chevron_right_rounded, size: 18, color: p.mut),
+            ],
+          ),
+        ),
+      ),
     );
   }
 

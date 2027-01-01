@@ -129,7 +129,7 @@ void main() {
   });
 
   test('invalid or off-step speeds still reject the payload', () {
-    for (final speed in [0.45, 1.31, 3.05, double.nan, double.infinity]) {
+    for (final speed in [0.45, 1.31, 5.05, double.nan, double.infinity]) {
       expect(
         () => PlaybackPreferences.fromJson({'speed': speed}),
         throwsFormatException,

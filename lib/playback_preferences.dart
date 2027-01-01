@@ -5,9 +5,11 @@ import 'app_language.dart';
 import 'catalog_sort.dart';
 import 'desktop_player_bindings.dart';
 
-const playbackSpeeds = [.5, .75, 1.0, 1.1, 1.25, 1.5, 2.0, 3.0];
+// HGhubX 3.10.4 的固定倍速档位：0.5×～5×。旧的自定义/1.1× 值由
+// playbackSpeedOptions 自动补进选项，不会丢。
+const playbackSpeeds = [.5, .75, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0];
 const minPlaybackSpeed = 0.5;
-const maxPlaybackSpeed = 3.0;
+const maxPlaybackSpeed = 5.0;
 const playbackStepsPerUnit = 20;
 
 double snapPlaybackSpeed(double speed) =>
@@ -28,6 +30,18 @@ const danmakuColors = [
 ];
 
 enum AndroidPlayerEngine { exoplayer, mpv }
+
+/// HGhubX 的「播放引擎」三档。自动/系统优先仍走现有的 ExoPlayer 主引擎，
+/// 兼容模式走 mpv；实际播放内核/回退链路没有改。
+enum PlaybackEngineMode {
+  auto('自动'),
+  system('系统优先'),
+  compat('兼容模式');
+
+  const PlaybackEngineMode(this._label);
+  final String _label;
+  String get label => tr(_label);
+}
 
 enum PlaybackLoopMode {
   sequence('顺序连播'),
@@ -84,6 +98,7 @@ enum TelevisionDecoder { optimized, hardware, software, hardwareDirect }
 enum DanmakuCoverage {
   quarter(.25, '顶部四分之一'),
   half(.5, '顶部一半'),
+  threeQuarters(.75, '顶部四分之三'),
   full(1, '全部');
 
   const DanmakuCoverage(this.fraction, this._label);
@@ -174,6 +189,15 @@ class PlaybackPreferences {
     this.danmakuMerge = DanmakuMerge.ten,
     this.danmakuWords = const [],
     this.danmakuBlockEnabled = true,
+    this.danmakuAutoLoad = true,
+    this.danmakuMaxOnScreen = 50,
+    this.danmakuBlockTop = false,
+    this.danmakuBlockBottom = false,
+    this.danmakuBlockScroll = false,
+    this.danmakuBlockColor = false,
+    this.danmakuOffsetMs = 0,
+    this.preferHighDefinition = true,
+    this.playbackEngineMode = PlaybackEngineMode.auto,
     this.preload = true,
     this.bufferMode = PlaybackBufferMode.standard,
     this.resolveRetry = true,
@@ -224,6 +248,23 @@ class PlaybackPreferences {
       tr('{0} 倍速', [boostSpeed % 1 == 0 ? boostSpeed.toInt() : boostSpeed]);
   final List<String> danmakuWords;
   final bool danmakuBlockEnabled;
+
+  /// 「本源自动加载弹幕」。关闭后不自动加载该源的弹幕（可再打开）。
+  final bool danmakuAutoLoad;
+
+  /// 同屏上限：25 / 50 / 80 / 120，0 = 不限。
+  final int danmakuMaxOnScreen;
+  final bool danmakuBlockTop;
+  final bool danmakuBlockBottom;
+  final bool danmakuBlockScroll;
+  final bool danmakuBlockColor;
+
+  /// 弹幕时间偏移（毫秒），正数表示弹幕提前显示。
+  final int danmakuOffsetMs;
+
+  /// HGhubX 的「优先高清」开关。小果暂不改播放内核的清晰度策略。
+  final bool preferHighDefinition;
+  final PlaybackEngineMode playbackEngineMode;
   final bool preload;
   final PlaybackBufferMode bufferMode;
   final bool resolveRetry;
@@ -284,6 +325,15 @@ class PlaybackPreferences {
     double? boostSpeed,
     List<String>? danmakuWords,
     bool? danmakuBlockEnabled,
+    bool? danmakuAutoLoad,
+    int? danmakuMaxOnScreen,
+    bool? danmakuBlockTop,
+    bool? danmakuBlockBottom,
+    bool? danmakuBlockScroll,
+    bool? danmakuBlockColor,
+    int? danmakuOffsetMs,
+    bool? preferHighDefinition,
+    PlaybackEngineMode? playbackEngineMode,
     bool? preload,
     PlaybackBufferMode? bufferMode,
     bool? resolveRetry,
@@ -330,6 +380,15 @@ class PlaybackPreferences {
     boostSpeed: boostSpeed ?? this.boostSpeed,
     danmakuWords: danmakuWords ?? this.danmakuWords,
     danmakuBlockEnabled: danmakuBlockEnabled ?? this.danmakuBlockEnabled,
+    danmakuAutoLoad: danmakuAutoLoad ?? this.danmakuAutoLoad,
+    danmakuMaxOnScreen: danmakuMaxOnScreen ?? this.danmakuMaxOnScreen,
+    danmakuBlockTop: danmakuBlockTop ?? this.danmakuBlockTop,
+    danmakuBlockBottom: danmakuBlockBottom ?? this.danmakuBlockBottom,
+    danmakuBlockScroll: danmakuBlockScroll ?? this.danmakuBlockScroll,
+    danmakuBlockColor: danmakuBlockColor ?? this.danmakuBlockColor,
+    danmakuOffsetMs: danmakuOffsetMs ?? this.danmakuOffsetMs,
+    preferHighDefinition: preferHighDefinition ?? this.preferHighDefinition,
+    playbackEngineMode: playbackEngineMode ?? this.playbackEngineMode,
     preload: preload ?? this.preload,
     bufferMode: bufferMode ?? this.bufferMode,
     resolveRetry: resolveRetry ?? this.resolveRetry,
@@ -380,6 +439,16 @@ class PlaybackPreferences {
     'boostSpeed': boostSpeed,
     'danmakuWords': danmakuWords,
     'danmakuBlockEnabled': danmakuBlockEnabled,
+    if (!danmakuAutoLoad) 'danmakuAutoLoad': danmakuAutoLoad,
+    if (danmakuMaxOnScreen != 50) 'danmakuMaxOnScreen': danmakuMaxOnScreen,
+    if (danmakuBlockTop) 'danmakuBlockTop': danmakuBlockTop,
+    if (danmakuBlockBottom) 'danmakuBlockBottom': danmakuBlockBottom,
+    if (danmakuBlockScroll) 'danmakuBlockScroll': danmakuBlockScroll,
+    if (danmakuBlockColor) 'danmakuBlockColor': danmakuBlockColor,
+    if (danmakuOffsetMs != 0) 'danmakuOffsetMs': danmakuOffsetMs,
+    if (!preferHighDefinition) 'preferHighDefinition': preferHighDefinition,
+    if (playbackEngineMode != PlaybackEngineMode.auto)
+      'playbackEngineMode': playbackEngineMode.name,
     'preload': preload,
     if (bufferMode != PlaybackBufferMode.standard)
       'bufferMode': bufferMode.name,
@@ -467,6 +536,23 @@ class PlaybackPreferences {
           DanmakuMerge.ten,
       danmakuWords: normalizeDanmakuWords(value['danmakuWords']),
       danmakuBlockEnabled: value['danmakuBlockEnabled'] as bool? ?? true,
+      danmakuAutoLoad: value['danmakuAutoLoad'] as bool? ?? true,
+      danmakuMaxOnScreen:
+          const {25, 50, 80, 120, 0}.contains(value['danmakuMaxOnScreen'])
+          ? value['danmakuMaxOnScreen'] as int
+          : 50,
+      danmakuBlockTop: value['danmakuBlockTop'] as bool? ?? false,
+      danmakuBlockBottom: value['danmakuBlockBottom'] as bool? ?? false,
+      danmakuBlockScroll: value['danmakuBlockScroll'] as bool? ?? false,
+      danmakuBlockColor: value['danmakuBlockColor'] as bool? ?? false,
+      danmakuOffsetMs: ((value['danmakuOffsetMs'] as num? ?? 0).toInt()).clamp(
+        -600000,
+        600000,
+      ),
+      preferHighDefinition: value['preferHighDefinition'] as bool? ?? true,
+      playbackEngineMode:
+          PlaybackEngineMode.values.asNameMap()[value['playbackEngineMode']] ??
+          PlaybackEngineMode.auto,
       preload: preload,
       bufferMode:
           PlaybackBufferMode.values.asNameMap()[value['bufferMode']] ??

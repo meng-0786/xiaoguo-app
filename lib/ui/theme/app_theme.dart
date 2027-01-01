@@ -456,20 +456,16 @@ abstract final class AppTheme {
         ),
       ),
       switchTheme: SwitchThemeData(
-        trackOutlineColor: WidgetStateProperty.resolveWith(
-          (s) => s.contains(WidgetState.selected)
-              ? scheme.primary
-              : scheme.outline,
-        ),
+        // 2027-01-01 用户确认：旧页面里仍用 Material Switch 的地方也统一
+        // 成 HGhubX 的普通红/灰胶囊。
+        trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
         trackColor: WidgetStateProperty.resolveWith(
           (s) => s.contains(WidgetState.selected)
-              ? scheme.primary
-              : scheme.surfaceContainerHighest,
+              ? (dark ? const Color(0xFFFF6E66) : const Color(0xFFC9332B))
+              : (dark ? const Color(0xFF353C4D) : const Color(0xFFD0D7E2)),
         ),
-        thumbColor: WidgetStateProperty.resolveWith(
-          (s) => s.contains(WidgetState.selected) ? scheme.onPrimary : muted,
-        ),
-        overlayColor: overlay(scheme.primary),
+        thumbColor: const WidgetStatePropertyAll(Color(0xFFFFFFFF)),
+        overlayColor: overlay(const Color(0xFFC9332B)),
       ),
       radioTheme: RadioThemeData(
         fillColor: WidgetStateProperty.resolveWith(
