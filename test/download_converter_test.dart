@@ -129,12 +129,12 @@ void main() {
     final executor = _Executor();
     final (_, converter) = await start(repository, executor);
 
-    expect(repository.begun, ['hongguo:a:1']);
+    expect(repository.begun, ['hanxiaoquan:a:1']);
     expect(executor.runs.single, [
       '-decryption_key',
       'abcd',
       '-i',
-      '/work/hongguo:a:1/media.mp4',
+      '/work/hanxiaoquan:a:1/media.mp4',
       '-map',
       '0:v:0?',
       '-map',
@@ -143,16 +143,16 @@ void main() {
       'copy',
       '-movflags',
       '+faststart',
-      '/work/hongguo:a:1/.convert.mp4',
+      '/work/hanxiaoquan:a:1/.convert.mp4',
     ]);
     executor.progress.single!(.5);
-    expect(converter.progressOf('hongguo:a:1'), .5);
-    expect(converter.progressOf('hongguo:a:2'), isNull);
+    expect(converter.progressOf('hanxiaoquan:a:1'), .5);
+    expect(converter.progressOf('hanxiaoquan:a:2'), isNull);
 
     executor.finish();
     await pumpEventQueue();
-    expect(repository.finished, ['hongguo:a:1|done']);
-    expect(repository.begun, ['hongguo:a:1', 'hongguo:a:2']);
+    expect(repository.finished, ['hanxiaoquan:a:1|done']);
+    expect(repository.begun, ['hanxiaoquan:a:1', 'hanxiaoquan:a:2']);
     expect(executor.runs.last.take(5), [
       '-allowed_extensions',
       'ALL',
@@ -173,7 +173,7 @@ void main() {
 
     executor.finish();
     await pumpEventQueue();
-    expect(repository.finished, ['hongguo:a:1|done']);
+    expect(repository.finished, ['hanxiaoquan:a:1|done']);
   });
 
   test('output without any media track fails', () async {
@@ -184,7 +184,7 @@ void main() {
 
     executor.finish();
     await pumpEventQueue();
-    expect(repository.finished, ['hongguo:a:1|failed']);
+    expect(repository.finished, ['hanxiaoquan:a:1|failed']);
   });
 
   test('a failed conversion is reported and logged', () async {
@@ -195,7 +195,7 @@ void main() {
 
     executor.finish(AppFailure('本地媒体处理失败（1），原分集已保留。'));
     await pumpEventQueue();
-    expect(repository.finished, ['hongguo:a:1|failed']);
+    expect(repository.finished, ['hanxiaoquan:a:1|failed']);
     expect(DiaryService.entries.last, contains('剧甲 第 1 集转换失败'));
   });
 
@@ -209,20 +209,20 @@ void main() {
     await overview.refresh();
     await pumpEventQueue();
     expect(executor.cancels, 1);
-    expect(repository.finished, ['hongguo:a:1|cancel']);
+    expect(repository.finished, ['hanxiaoquan:a:1|cancel']);
   });
 
   test('an episode that cannot start is not retried in a loop', () async {
     final repository = _ConvertingRepository()
       ..jobs = [downloadJob(show, 2, state: 'converting')]
-      ..failingBegins.add('hongguo:a:2');
+      ..failingBegins.add('hanxiaoquan:a:2');
     final executor = _Executor();
     final (overview, _) = await start(repository, executor);
     await overview.refresh();
     await pumpEventQueue();
 
-    expect(repository.begun, ['hongguo:a:2']);
-    expect(repository.finished, ['hongguo:a:2|cancel']);
+    expect(repository.begun, ['hanxiaoquan:a:2']);
+    expect(repository.finished, ['hanxiaoquan:a:2|cancel']);
     expect(executor.runs, isEmpty);
   });
 
@@ -235,9 +235,9 @@ void main() {
 
     executor.finish();
     await pumpEventQueue();
-    expect(repository.finished, ['hongguo:a:1|done']);
-    expect(repository.finishedDurations['hongguo:a:1'], 12000);
-    expect(repository.cachedDanmaku, [('hongguo:a:1', 12000)]);
+    expect(repository.finished, ['hanxiaoquan:a:1|done']);
+    expect(repository.finishedDurations['hanxiaoquan:a:1'], 12000);
+    expect(repository.cachedDanmaku, [('hanxiaoquan:a:1', 12000)]);
     expect(DiaryService.entries.last, contains('剧甲 第 1 集弹幕缓存失败'));
   });
 
@@ -252,7 +252,7 @@ void main() {
 
     executor.finish();
     await pumpEventQueue();
-    expect(repository.finished, ['hongguo:a:1|done']);
+    expect(repository.finished, ['hanxiaoquan:a:1|done']);
     expect(repository.cachedDanmaku, isEmpty);
   });
 }

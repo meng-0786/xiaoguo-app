@@ -31,7 +31,7 @@ SourceSite _site(
 
 void installSourceFixture() => SourceSite.install([
   _site('hongguo', '红果', hongguo: true),
-  _site('hanxiaoquan', '韩小圈'),
+  _site('hanxiaoquan', '韩小圈', hongguo: true),
   _site('guipian', '鬼片'),
   _site('sorani', '青空', account: true),
   _site('huangdou', '黄豆', search: false),
