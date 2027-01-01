@@ -46,6 +46,10 @@ import '../widgets/source_bar.dart';
 /// 当前 AppShell 是否正在显示首页 Feed（离开首页时 Feed 必须暂停）。
 final ValueNotifier<bool> homeFeedTabActive = ValueNotifier<bool>(true);
 
+/// 首页 Feed 的 3 秒/点击屏幕控件隐藏状态。底部 Dock 跟着它一起出现/滑走；
+/// 其它 tab（分类/追剧/我的）的 Dock 固定，不跟页面滚动隐藏。
+final ValueNotifier<bool> homeFeedChromeHidden = ValueNotifier<bool>(false);
+
 enum AppTab {
   explore('首页', Icons.home_outlined, Icons.home_rounded),
   anime('动漫', Icons.animation_outlined, Icons.animation_rounded),
@@ -111,7 +115,7 @@ class AppShell extends StatefulWidget {
 }
 
 class AppShellState extends State<AppShell>
-    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
+    with WidgetsBindingObserver, TickerProviderStateMixin {
   final _navigators = [
     for (final _ in AppTab.values) GlobalKey<NavigatorState>(),
   ];
@@ -124,6 +128,9 @@ class AppShellState extends State<AppShell>
   final _pagesKey = GlobalKey();
   final _explore = GlobalKey<ExplorePageState>();
   late final _bars = AnimationController(vsync: this);
+  // 只给首页 Feed 共用的底栏滑出/滑入：控件隐藏 Dock 一起走，控件出现
+  // Dock 一起回来。其它 tab 的底栏始终 0（固定），不再跟滚动隐藏。
+  late final _dockHidden = AnimationController(vsync: this);
   late var _tab = switch (widget.store.startPage) {
     'category' when widget.store.canBrowse => AppTab.category,
     'mine' => AppTab.mine,
@@ -159,6 +166,8 @@ class AppShellState extends State<AppShell>
   void initState() {
     super.initState();
     loadNavPrefs();
+    homeFeedChromeHidden.addListener(_homeChromeChanged);
+    _dockHidden.value = homeFeedChromeHidden.value ? 1 : 0;
     mergeFavorites.addListener(_mergeChanged);
     restrictedEnabled.addListener(_restrictedChanged);
     _sectionsInstalled = (
@@ -309,6 +318,8 @@ class AppShellState extends State<AppShell>
     _mineEntry.dispose();
     _header.dispose();
     _bars.dispose();
+    _dockHidden.dispose();
+    homeFeedChromeHidden.removeListener(_homeChromeChanged);
     _exitWindow?.cancel();
     _startupTimer?.cancel();
     _converter?.dispose();
@@ -355,6 +366,11 @@ class AppShellState extends State<AppShell>
     // 在 setState 前同步首页可见性：点回首页时立刻 setPlaying(true)，
     // 不等 AppShell 下一帧的 postFrame（之前会晚一拍/看似还是暂停）。
     homeFeedTabActive.value = tab == AppTab.explore;
+    // 进首页前先把 Dock 对齐到 Feed 当前的控件状态；其它 tab 的 Dock
+    // 用 AlwaysStoppedAnimation(0)，固定不动。
+    if (tab == AppTab.explore) {
+      _dockHidden.value = homeFeedChromeHidden.value ? 1 : 0;
+    }
     setState(() => _tab = tab);
     if (tab == AppTab.follow) _followUpdater?.trigger();
   }
@@ -403,6 +419,26 @@ class AppShellState extends State<AppShell>
       return;
     }
     _bars.animateTo(
+      target,
+      duration: PageAnimationScope.of(context) == PageAnimation.none
+          ? Duration.zero
+          : Motion.of(context, Motion.short),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  /// 首页 Feed 控件 3 秒自动隐藏 / 点屏幕切换时，底部 Dock 与它一起走。
+  void _homeChromeChanged() {
+    if (!mounted || _tab != AppTab.explore) return;
+    _settleDock(homeFeedChromeHidden.value ? 1 : 0);
+  }
+
+  void _settleDock(double target) {
+    if (_dockHidden.value == target) {
+      _dockHidden.stop();
+      return;
+    }
+    _dockHidden.animateTo(
       target,
       duration: PageAnimationScope.of(context) == PageAnimation.none
           ? Duration.zero
@@ -713,7 +749,11 @@ class AppShellState extends State<AppShell>
             // 玻璃、不读取视频帧 backdrop）；Feed 自己的控件另留出底栏高度。
             bottomNavigationBar: _PhoneBottomBar(
               foreground: foreground,
-              hidden: _bars,
+              // 分类/追剧/我的：底栏不跟滚动隐藏（固定）。首页：跟 Feed
+              // 控件的 3 秒自动隐藏/点屏切换一起，用单独的 _dockHidden。
+              hidden: _tab == AppTab.explore
+                  ? _dockHidden
+                  : const AlwaysStoppedAnimation<double>(0),
               store: widget.store,
               dock: _sectionDock(tabs),
             ),
@@ -1188,9 +1228,8 @@ class _PhoneBottomBar extends StatelessWidget {
 
   final bool foreground;
 
-  /// 与头顶共用的滚动隐藏动画：上滑 0→1 导航滑出底部隐藏，
-  /// 下滑回 0 显现。进出详情不改这个值（回主页时壳层
-  /// 平滑 settle 回 0），来回切换不跳动。
+  /// 首页 Feed 用 _dockHidden（与控件同步）；其它 tab 传固定的 0，
+  /// 不管上下滑都留在原位。进出详情不改这个值。
   final Animation<double> hidden;
   final LocalStore store;
   final NavigationDock dock;

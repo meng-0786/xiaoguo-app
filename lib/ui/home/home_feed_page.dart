@@ -557,6 +557,15 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
   double _horizontalSeekDx = 0;
   String _error = '';
 
+  /// 首页 Feed 的底栏由 AppShell 持有：把当前控件显隐传给壳层，让底部
+  /// Dock 和选集/进度条/标签等一起 3 秒隐藏、点屏幕一起切换。
+  /// 只有首页 tab 的 Feed（defaultMuted == showTopBar）才驱动；从分类/
+  /// 搜索推入的 Feed 不影响底栏。
+  void _publishHomeChrome({bool? hidden}) {
+    if (!widget.defaultMuted || !widget.active) return;
+    homeFeedChromeHidden.value = hidden ?? _minimalChrome;
+  }
+
   void _openTag(String tag) {
     final source =
         widget.store.sources
@@ -615,6 +624,11 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
       _started = true;
       unawaited(_load());
     }
+    if (widget.active) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.active) _publishHomeChrome();
+      });
+    }
   }
 
   @override
@@ -640,6 +654,11 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
     } else if (widget.active) {
       unawaited(_load());
     }
+    if (widget.active) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.active) _publishHomeChrome();
+      });
+    }
   }
 
   @override
@@ -661,6 +680,7 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
     _autoHideTimer?.cancel();
     _autoHideTimer = null;
     setState(() => _minimalChrome = next);
+    _publishHomeChrome(hidden: next);
     if (!next) _scheduleAutoHide();
   }
 
@@ -676,6 +696,7 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
       if (widget.store.autoHideControls == 'off') return;
       if (_handle == null || _handle!.session.paused) return;
       setState(() => _minimalChrome = true);
+      _publishHomeChrome(hidden: true);
     });
   }
 
