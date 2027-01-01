@@ -3593,28 +3593,51 @@ class _ModulesPageState extends State<ModulesPage>
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _store,
-    builder: (context, _) => AppScope.of(context).television
-        ? _television()
-        : Scaffold(
-            appBar: GlassAppBar(
-              title: Text(tr('站源模块')),
-              actions: [
-                IconButton(
-                  key: const ValueKey('module-manage-subscriptions'),
-                  onPressed: _tabs.index == 0 ? null : _manageSubscriptions,
-                  tooltip: tr('管理订阅源'),
-                  icon: const Icon(Icons.rss_feed_rounded),
-                ),
-                _refreshButton(),
-                const SizedBox(width: 8),
-              ],
-              bottom: PreferredSize(
-                preferredSize: const Size.fromHeight(48),
-                child: _tabBar(),
-              ),
+    builder: (context, _) {
+      if (AppScope.of(context).television) return _television();
+      final colors = Theme.of(context).colorScheme;
+      return Scaffold(
+        appBar: GlassAppBar(
+          title: Text(tr('站源模块')),
+          actions: [
+            IconButton(
+              key: const ValueKey('module-manage-subscriptions'),
+              onPressed: _tabs.index == 0 ? null : _manageSubscriptions,
+              tooltip: tr('管理订阅源'),
+              icon: const Icon(Icons.rss_feed_rounded),
             ),
-            body: _body(),
+            _refreshButton(),
+            const SizedBox(width: 8),
+          ],
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(48),
+            child: _tabBar(),
           ),
+        ),
+        // HGhubX 3.10.4：模块页同样用淡氛围渐变底。
+        body: DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.surface,
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Color.alphaBlend(
+                  colors.primary.withValues(alpha: 0.10),
+                  colors.surface,
+                ),
+                colors.surface,
+                Color.alphaBlend(
+                  colors.tertiary.withValues(alpha: 0.08),
+                  colors.surface,
+                ),
+              ],
+            ),
+          ),
+          child: _body(),
+        ),
+      );
+    },
   );
 }
 
