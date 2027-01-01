@@ -8,6 +8,17 @@ import 'package:flutter/services.dart';
 
 import '../../dock_preferences.dart';
 
+/// HGhubX Crystal Clear：backdrop-filter: blur(28px) saturate(210%)。
+ui.ImageFilter _dockSaturated(ui.ImageFilter inner) => ui.ImageFilter.compose(
+  outer: const ui.ColorFilter.matrix([
+    1.8657, -0.7865, -0.0792, 0, 0, //
+    -0.2343, 1.3135, -0.0792, 0, 0, //
+    -0.2343, -0.7865, 2.0208, 0, 0, //
+    0, 0, 0, 1, 0, //
+  ]),
+  inner: inner,
+);
+
 class DockGlass extends StatefulWidget {
   const DockGlass({
     super.key,
@@ -24,10 +35,12 @@ class DockGlass extends StatefulWidget {
 
   // 顶部留足阴影淡出空间，避免阴影被硬裁成灰色带（2.0.13 修复保留）。
   static const bleed = 28.0;
-  static final frostedBlur = ui.ImageFilter.blur(
-    sigmaX: 10,
-    sigmaY: 10,
-    tileMode: ui.TileMode.clamp,
+  static final frostedBlur = _dockSaturated(
+    ui.ImageFilter.blur(
+      sigmaX: 10,
+      sigmaY: 10,
+      tileMode: ui.TileMode.clamp,
+    ),
   );
 
   final Rect selection;
@@ -56,8 +69,10 @@ class _DockGlassState extends State<DockGlass>
   static ui.FragmentProgram? _loadedProgram;
   static Future<ui.FragmentProgram> _loadProgram() =>
       _programCache ??= ui.FragmentProgram.fromAsset('shaders/dock_glass.frag');
-  // HGhubX Crystal Clear：backdrop-filter blur(28px)。
-  static final _frost = ui.ImageFilter.blur(sigmaX: 28, sigmaY: 28);
+  // HGhubX Crystal Clear：backdrop-filter blur(28px) saturate(210%)。
+  static final _frost = _dockSaturated(
+    ui.ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+  );
   // 倾斜感应量化+去重：传感器高频事件不再每帧重建整条底栏（卡顿来源），
   // 0.05 步进对 rim 光泽移动无可见差别。
   static final _tilt = const EventChannel('duanju/dock_tilt')
