@@ -371,93 +371,133 @@ class FollowUpdater extends ChangeNotifier {
     final queue = List<_FollowTask>.of(initialTasks);
     final coveredSeasons = <String, List<DramaSeason>>{};
     final never = DateTime.fromMillisecondsSinceEpoch(_never);
+    final pendingUpdates = <Drama>[];
     var checked = 0;
     var failed = 0;
     var dirtyChecks = false;
     var sinceCheckSave = 0;
-    var index = 0;
+    var cursor = 0;
+    // 以前逐条 await，204 条追剧会排成一条长队。现在按小批次并发请求，
+    // 网络等待重叠；更新 checks / 进度 / 取消仍在这个 isolate 的批次循环里收口。
+    // 手动检查并发16（原生 bridge 不够时会自动多开 worker），把 204 条的等待叠起来。
+    // 实测本机 204 条约 1 分 45 秒完成（两次：按钮触发 103s、手势刷新 111s）；
+    // 同时把本批 refreshDramas 合并成一次写盘，避免 204 次整页通知/落盘。
+    // 后台保持原来的逐条顺序：同系列季度归并在拿到上一部结果后去重，避免多打请求。
+    final concurrency = force ? 16 : 1;
     try {
-      while (index < queue.length) {
+      while (cursor < queue.length) {
         if (!_valid || isCancelled()) break;
-        final task = queue[index++];
-        final drama = task.drama;
-        var check = checks[drama.id] ?? FollowCheck(never);
-        var taskFailed = false;
-        if (task.detail) {
-          try {
-            final updated = await repository.followCheck(drama, force: force);
-            check = check.withDetail(_clock());
-            if (_valid) await store.refreshDramas([updated]);
-          } catch (_) {
-            check = check.withDetail(_clock(), failures: check.failures + 1);
-            taskFailed = true;
-          }
+        final batch = <_FollowTask>[];
+        while (batch.length < concurrency && cursor < queue.length) {
+          batch.add(queue[cursor++]);
         }
-        if (!_valid || isCancelled()) {
-          if (task.detail) {
-            checks[drama.id] = check;
-            dirtyChecks = true;
-          }
-          break;
-        }
-        if (task.seasons) {
-          final cached = coveredSeasons[drama.id];
-          if (cached != null) {
-            check = check.withSeasons(_clock());
-            if (_valid) {
-              await store.observeFollowSeasonsBatch({drama.id: cached});
+        await Future.wait(
+          batch.map((task) async {
+            final drama = task.drama;
+            var taskFailed = false;
+            if (task.detail) {
+              try {
+                final updated = await repository.followCheck(
+                  drama,
+                  force: force,
+                );
+                // 同系列的详情/季度结果可能并发回来：每次以 checks 里的最新值
+                // 为底只改自己这一半，不能拿 await 前缓存的旧 check 覆盖别人。
+                final latest = checks[drama.id] ?? FollowCheck(never);
+                checks[drama.id] = latest.withDetail(_clock());
+                // 本批先收在内存里，等这批全部回来再一次性 refreshDramas。
+                // 以前每条都刷新整个追剧页并落盘，204 条就是 204 次重建/写盘，
+                // 并发请求之后这笔开销反而成了新瓶颈。
+                pendingUpdates.add(updated);
+              } catch (_) {
+                final latest = checks[drama.id] ?? FollowCheck(never);
+                checks[drama.id] = latest.withDetail(
+                  _clock(),
+                  failures: latest.failures + 1,
+                );
+                taskFailed = true;
+              }
+              dirtyChecks = true;
             }
-          } else {
-            try {
-              final fetched = await repository.followSeasons(
-                drama,
-                force: force,
-              );
-              final now = _clock();
-              check = check.withSeasons(now);
-              final fetchedIds = <String>{};
-              final batch = <String, List<DramaSeason>>{drama.id: fetched};
-              for (final item in fetched) {
-                final id = item.drama.id;
-                if (id.isEmpty) continue;
-                fetchedIds.add(id);
-                coveredSeasons[id] = fetched;
-                if (id != drama.id && store.isFavorite(id)) {
-                  batch[id] = fetched;
-                  checks[id] = (checks[id] ?? FollowCheck(never)).withSeasons(
-                    now,
+            if (!_valid || isCancelled()) return;
+            if (task.seasons) {
+              final cached = coveredSeasons[drama.id];
+              if (cached != null) {
+                final latest = checks[drama.id] ?? FollowCheck(never);
+                checks[drama.id] = latest.withSeasons(_clock());
+                dirtyChecks = true;
+                if (_valid) {
+                  await store.observeFollowSeasonsBatch({drama.id: cached});
+                }
+              } else {
+                try {
+                  final fetched = await repository.followSeasons(
+                    drama,
+                    force: force,
                   );
+                  final now = _clock();
+                  final latest = checks[drama.id] ?? FollowCheck(never);
+                  checks[drama.id] = latest.withSeasons(now);
+                  dirtyChecks = true;
+                  final fetchedIds = <String>{};
+                  final batchSeasons = <String, List<DramaSeason>>{
+                    drama.id: fetched,
+                  };
+                  for (final item in fetched) {
+                    final id = item.drama.id;
+                    if (id.isEmpty) continue;
+                    fetchedIds.add(id);
+                    coveredSeasons[id] = fetched;
+                    if (id != drama.id && store.isFavorite(id)) {
+                      batchSeasons[id] = fetched;
+                      checks[id] = (checks[id] ?? FollowCheck(never))
+                          .withSeasons(now);
+                    }
+                  }
+                  if (_valid) {
+                    await store.observeFollowSeasonsBatch(batchSeasons);
+                  }
+                  for (final sibling in task.seasonSiblings) {
+                    if (!fetchedIds.contains(sibling.id)) {
+                      queue.add((
+                        drama: sibling,
+                        detail: false,
+                        seasons: true,
+                        seasonSiblings: const [],
+                      ));
+                      if (force) _manualTotal++;
+                    }
+                  }
+                } catch (_) {
+                  final latest = checks[drama.id] ?? FollowCheck(never);
+                  checks[drama.id] = latest.withSeasons(
+                    _clock(),
+                    failures: latest.seasonFailures + 1,
+                  );
+                  dirtyChecks = true;
+                  taskFailed = true;
                 }
               }
-              if (_valid) await store.observeFollowSeasonsBatch(batch);
-              for (final sibling in task.seasonSiblings) {
-                if (!fetchedIds.contains(sibling.id)) {
-                  queue.add((
-                    drama: sibling,
-                    detail: false,
-                    seasons: true,
-                    seasonSiblings: const [],
-                  ));
-                  if (force) _manualTotal++;
-                }
-              }
-            } catch (_) {
-              check = check.withSeasons(
-                _clock(),
-                failures: check.seasonFailures + 1,
-              );
-              taskFailed = true;
             }
+            sinceCheckSave++;
+            checked++;
+            if (taskFailed) failed++;
+            if (force) {
+              _manualCompleted = checked;
+              _notify();
+            }
+          }),
+        );
+        if (_valid && pendingUpdates.isNotEmpty) {
+          final updates = List<Drama>.of(pendingUpdates);
+          pendingUpdates.clear();
+          try {
+            await store.refreshDramas(updates);
+          } catch (_) {
+            // 写本地失败不推翻已经拿到的检查结果，进度继续走。
           }
-        }
-        checks[drama.id] = check;
-        dirtyChecks = true;
-        sinceCheckSave++;
-        checked++;
-        if (taskFailed) failed++;
-        if (force) {
-          _manualCompleted = checked;
-          _notify();
+        } else {
+          pendingUpdates.clear();
         }
         if (sinceCheckSave >= _checkFlushBatch && _valid) {
           await store.saveFollowChecks(checks, epoch: _epoch);
