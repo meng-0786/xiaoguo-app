@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 
 import '../../app_language.dart';
 import '../../app_update.dart';
-import '../../dock_preferences.dart';
 import '../../local_store.dart';
 import '../../resource_settings_editor.dart';
 import '../app_scope.dart';
@@ -208,21 +207,14 @@ class _SettingsPageState extends State<SettingsPage> {
     return switch (group) {
       SettingsGroup.appearance => [
         themeModes[store.themeMode] ?? store.themeMode,
-        scope.systemColorAvailable && store.followSystemColor
-            ? tr('系统取色')
-            : store.themeColor.label,
-        tr('玻璃效果：{0}', [
-          switch (store.dockPreferences.material) {
-            DockMaterial.solid => tr('关闭'),
-            DockMaterial.frosted => tr('毛玻璃'),
-            // 与「我的」卡片一致：默认液态玻璃材质对外显示为自动。
-            DockMaterial.liquidGlass => tr('自动'),
-            DockMaterial.clearGlass => tr('液态玻璃'),
-            DockMaterial.particleDots => tr('自动'),
-          },
-        ]),
+        appLanguages[store.language] ?? store.language,
+        LocalStore.startPageLabels[store.startPage] ?? tr('首页'),
       ].join(' · '),
       SettingsGroup.playback => [engine, speed, playbackQuality].join(' · '),
+      SettingsGroup.content =>
+        store.blockedTags.isEmpty
+            ? tr('未设置屏蔽')
+            : tr('已屏蔽 {0} 个标签', [store.blockedTags.length]),
       SettingsGroup.danmaku =>
         '${playback.danmaku ? tr('开启') : tr('关闭')} · ${(playback.danmakuOpacity * 100).round()}%',
       SettingsGroup.bindings => tr('播放器键位与鼠标控制'),
@@ -379,7 +371,7 @@ class _SettingsPageState extends State<SettingsPage> {
             final experience = [
               SettingsGroup.appearance,
               SettingsGroup.playback,
-              SettingsGroup.danmaku,
+              SettingsGroup.content,
             ].where(matches).toList();
             final sources = [SettingsGroup.network].where(matches).toList();
             final content = [
@@ -498,6 +490,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final accent = switch (group) {
       SettingsGroup.appearance => const Color(0xFF7B4DC7),
       SettingsGroup.playback => const Color(0xFF2D6DB5),
+      SettingsGroup.content => const Color(0xFFB34E78),
       SettingsGroup.danmaku => const Color(0xFFB34E78),
       SettingsGroup.download => const Color(0xFF288675),
       SettingsGroup.storage => const Color(0xFFB16A1B),

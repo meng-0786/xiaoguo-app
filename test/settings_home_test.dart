@@ -31,7 +31,7 @@ void main() {
     for (final group in [
       'appearance',
       'playback',
-      'danmaku',
+      'content',
       'download',
       'storage',
       'data',
@@ -50,14 +50,14 @@ void main() {
     expect(find.byKey(const ValueKey('settings-home-privacy')), findsOneWidget);
     expect(find.text('备份'), findsOneWidget);
     expect(find.text('网络与安全'), findsOneWidget);
-    expect(find.textContaining('玻璃效果：'), findsOneWidget);
+    expect(find.byKey(const ValueKey('settings-home-danmaku')), findsNothing);
+    expect(find.text('内容偏好'), findsOneWidget);
+    expect(find.text('未设置屏蔽'), findsOneWidget);
+    expect(find.textContaining('玻璃效果：'), findsNothing);
     final playback = store.playbackPreferences;
     final quality = playback.quality == 0 ? '自动（优先高清）' : '${playback.quality}P';
     expect(find.text('ExoPlayer · 1.0× · $quality'), findsOneWidget);
-    expect(
-      find.textContaining('· ${(playback.danmakuOpacity * 100).round()}%'),
-      findsOneWidget,
-    );
+    expect(find.text('跟随系统 · 简体中文 · 首页'), findsOneWidget);
     expect(find.textContaining('同时下载 2 集'), findsOneWidget);
     expect(find.text('下载目录、清理缓存、删除全部数据'), findsOneWidget);
 

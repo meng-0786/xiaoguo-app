@@ -39,6 +39,7 @@ import '../../vpn/vpn_page.dart';
 enum SettingsGroup {
   appearance('外观与通用', Icons.palette_outlined),
   playback('播放', Icons.play_arrow_rounded),
+  content('内容偏好', Icons.tune_rounded),
   danmaku('弹幕', Icons.subtitles_outlined),
   bindings('控制', Icons.keyboard_outlined),
   privacy('隐私', Icons.shield_outlined),
@@ -127,6 +128,7 @@ class SettingsSection extends StatelessWidget {
             spacing: 12,
             children: switch (group) {
               SettingsGroup.playback => _playback(context),
+              SettingsGroup.content => _content(context),
               SettingsGroup.danmaku => _danmaku(context),
               SettingsGroup.bindings => [PlayerBindingsSettings(store: store)],
               SettingsGroup.privacy => _privacy(context),
@@ -198,6 +200,40 @@ class SettingsSection extends StatelessWidget {
               preferences: preferences,
               save: savePreferences,
             ),
+          ),
+        ],
+      ),
+    ];
+  }
+
+  /// HGhubX 3.10.4 把「内容偏好」独立成组；从播放页挪来这三项。
+  List<Widget> _content(BuildContext context) {
+    return [
+      SettingsCard(
+        children: [
+          SwitchTile(
+            key: const ValueKey('settings-block-tag-content'),
+            title: tr('内容屏蔽'),
+            subtitle: tr('自动隐藏含已屏蔽标签的内容，不删除收藏和观看记录'),
+            value: store.blockTaggedContent,
+            onChanged: (value) =>
+                saveSetting(context, () => store.setBlockTaggedContent(value)),
+          ),
+          SwitchTile(
+            key: const ValueKey('settings-hide-untagged'),
+            title: tr('隐藏无标签视频'),
+            subtitle: tr('同时隐藏未标注标签的内容'),
+            value: store.hideUntaggedContent,
+            onChanged: (value) =>
+                saveSetting(context, () => store.setHideUntaggedContent(value)),
+          ),
+          SettingsTile(
+            key: const ValueKey('settings-blocked-tags'),
+            title: tr('已屏蔽标签（{0}）', [store.blockedTags.length]),
+            subtitle: store.blockedTags.isEmpty
+                ? tr('点击添加要屏蔽的标签')
+                : store.blockedTags.join('、'),
+            onTap: () => _editBlockedTagsDialog(context, store),
           ),
         ],
       ),
@@ -316,30 +352,6 @@ class SettingsSection extends StatelessWidget {
             value: store.autoSelectRoute,
             onChanged: (value) =>
                 saveSetting(context, () => store.setAutoSelectRoute(value)),
-          ),
-          SwitchTile(
-            key: const ValueKey('settings-block-tag-content'),
-            title: tr('内容屏蔽'),
-            subtitle: tr('自动隐藏含已屏蔽标签的内容，不删除收藏和观看记录'),
-            value: store.blockTaggedContent,
-            onChanged: (value) =>
-                saveSetting(context, () => store.setBlockTaggedContent(value)),
-          ),
-          SwitchTile(
-            key: const ValueKey('settings-hide-untagged'),
-            title: tr('隐藏无标签视频'),
-            subtitle: tr('同时隐藏未标注标签的内容'),
-            value: store.hideUntaggedContent,
-            onChanged: (value) =>
-                saveSetting(context, () => store.setHideUntaggedContent(value)),
-          ),
-          SettingsTile(
-            key: const ValueKey('settings-blocked-tags'),
-            title: tr('已屏蔽标签（{0}）', [store.blockedTags.length]),
-            subtitle: store.blockedTags.isEmpty
-                ? tr('点击添加要屏蔽的标签')
-                : store.blockedTags.join('、'),
-            onTap: () => _editBlockedTagsDialog(context, store),
           ),
           ValueTile<int>(
             key: const ValueKey('settings-default-intro-skip'),
@@ -693,6 +705,8 @@ class SettingsSection extends StatelessWidget {
               ),
           ],
         ),
+      // 弹幕不再单独占设置首页一项；按 HGhubX 并回播放里。
+      ..._danmaku(context),
     ];
   }
 
