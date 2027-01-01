@@ -16,7 +16,9 @@ import '../users/users_view.dart';
 import '../widgets/bar_button.dart';
 import '../widgets/focus_ring.dart';
 import '../widgets/group_card.dart';
+import '../modules/modules_page.dart';
 import 'appearance_settings.dart';
+import 'lan_interconnect_page.dart';
 import 'settings_rows.dart';
 import 'settings_sections.dart';
 import '../widgets/page_header.dart';
@@ -237,6 +239,8 @@ class _SettingsPageState extends State<SettingsPage> {
                   _ => tr('自动'),
                 },
               ].join(' · '),
+      SettingsGroup.sources => tr('管理站源模块与视频源'),
+      SettingsGroup.lan => tr('同一 Wi-Fi 下互传与同步'),
       SettingsGroup.data =>
         scope.webDavSync?.configured == true
             ? tr('WebDAV 已配置 · 导出与恢复备份')
@@ -373,18 +377,13 @@ class _SettingsPageState extends State<SettingsPage> {
               SettingsGroup.playback,
               SettingsGroup.content,
             ].where(matches).toList();
-            final sources = [SettingsGroup.network].where(matches).toList();
-            final content = [
-              SettingsGroup.download,
-              SettingsGroup.storage,
-              SettingsGroup.data,
-              SettingsGroup.diagnostics,
-              SettingsGroup.privacy,
+            final sources = [
+              SettingsGroup.sources,
+              SettingsGroup.lan,
+              SettingsGroup.network,
             ].where(matches).toList();
-            final account = [
-              SettingsGroup.users,
-              SettingsGroup.about,
-            ].where(matches).toList();
+            final content = [SettingsGroup.storage].where(matches).toList();
+            final account = [SettingsGroup.about].where(matches).toList();
             final any =
                 experience.isNotEmpty ||
                 sources.isNotEmpty ||
@@ -496,6 +495,8 @@ class _SettingsPageState extends State<SettingsPage> {
       SettingsGroup.storage => const Color(0xFFB16A1B),
       SettingsGroup.data => const Color(0xFF3370AE),
       SettingsGroup.network => const Color(0xFF23868C),
+      SettingsGroup.sources => const Color(0xFF6D66C3),
+      SettingsGroup.lan => const Color(0xFF23868C),
       SettingsGroup.users => const Color(0xFFB55B45),
       SettingsGroup.about => const Color(0xFF6D66C3),
       SettingsGroup.diagnostics => const Color(0xFF4F7484),
@@ -522,20 +523,42 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
-  void _openGroup(SettingsGroup group) => openPage<void>(
-    context,
-    (context) => Scaffold(
-      appBar: GlassAppBar(frosted: false, title: Text(group.label)),
-      body: DecoratedBox(
-        decoration: _settingsAmbientDecoration(context),
-        child: ListView(
-          dragStartBehavior: AppScope.dragStartOf(context),
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-          children: [_section(group)],
+  void _openGroup(SettingsGroup group) {
+    // HGhubX 首页的「视频源」「局域网互联」直接进入对应页面。
+    if (group == SettingsGroup.sources) {
+      openPage<void>(context, (_) => ModulesPage(store: widget.store));
+      return;
+    }
+    if (group == SettingsGroup.lan) {
+      openPage<void>(context, (_) => LanInterconnectPage(store: widget.store));
+      return;
+    }
+    // HGhubX 把下载/存储/备份/诊断/隐私都收在「存储与诊断」一页。
+    final shown = switch (group) {
+      SettingsGroup.storage => const [
+        SettingsGroup.storage,
+        SettingsGroup.download,
+        SettingsGroup.data,
+        SettingsGroup.diagnostics,
+        SettingsGroup.privacy,
+      ],
+      _ => [group],
+    };
+    openPage<void>(
+      context,
+      (context) => Scaffold(
+        appBar: GlassAppBar(frosted: false, title: Text(group.label)),
+        body: DecoratedBox(
+          decoration: _settingsAmbientDecoration(context),
+          child: ListView(
+            dragStartBehavior: AppScope.dragStartOf(context),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+            children: [for (final item in shown) _section(item)],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 
   Widget _split(BuildContext context) {
     final television = AppScope.of(context).television;

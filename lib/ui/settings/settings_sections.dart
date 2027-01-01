@@ -44,11 +44,13 @@ enum SettingsGroup {
   bindings('控制', Icons.keyboard_outlined),
   privacy('隐私', Icons.shield_outlined),
   download('下载', Icons.download_rounded),
-  storage('存储', Icons.sd_storage_outlined),
+  storage('存储与诊断', Icons.sd_storage_outlined),
   data('备份', Icons.backup_outlined),
   network('网络与安全', Icons.route_rounded),
+  sources('视频源', Icons.video_library_outlined),
+  lan('局域网互联', Icons.devices_other_rounded),
   users('用户', Icons.manage_accounts_outlined),
-  about('关于', Icons.info_outline_rounded),
+  about('更新与关于', Icons.info_outline_rounded),
   diagnostics('诊断', Icons.monitor_heart_outlined);
 
   const SettingsGroup(this._label, this.icon);
@@ -135,9 +137,14 @@ class SettingsSection extends StatelessWidget {
               SettingsGroup.download => _download(context),
               SettingsGroup.storage => _storage(context),
               SettingsGroup.network => _network(context),
+              SettingsGroup.sources => const [],
+              SettingsGroup.lan => const [],
               SettingsGroup.data => _data(context),
               SettingsGroup.users => [UsersView(store: store, open: open)],
-              SettingsGroup.about => _about(context),
+              SettingsGroup.about => [
+                UsersView(store: store, open: open),
+                ..._about(context),
+              ],
               SettingsGroup.diagnostics => _diagnostics(context),
               SettingsGroup.appearance => const [],
             },

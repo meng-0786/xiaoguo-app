@@ -26,19 +26,17 @@ void main() {
     for (final heading in ['基础体验', '源与连接', '数据与诊断', '应用']) {
       expect(find.text(heading), findsOneWidget);
     }
-    // 对齐 HGhubX：设置首页四个分组，组内连续白色圆角卡。
-    expect(find.byType(Divider), findsNWidgets(7));
+    // 对齐 HGhubX 3.10.4：设置首页四个分组共 8 项，组内连续圆角卡。
+    expect(find.byType(Divider), findsNWidgets(4));
     for (final group in [
       'appearance',
       'playback',
       'content',
-      'download',
-      'storage',
-      'data',
+      'sources',
+      'lan',
       'network',
-      'users',
+      'storage',
       'about',
-      'diagnostics',
     ]) {
       expect(
         find.byKey(ValueKey('settings-home-$group')),
@@ -46,11 +44,25 @@ void main() {
         reason: '设置首页缺少 $group',
       );
     }
-    // 额外保留 Mnyyds 的无痕隐私入口，不丢原有能力。
-    expect(find.byKey(const ValueKey('settings-home-privacy')), findsOneWidget);
-    expect(find.text('备份'), findsOneWidget);
+    for (final hidden in [
+      'danmaku',
+      'download',
+      'data',
+      'diagnostics',
+      'privacy',
+      'users',
+    ]) {
+      expect(
+        find.byKey(ValueKey('settings-home-$hidden')),
+        findsNothing,
+        reason: '$hidden 应该并入其它项',
+      );
+    }
     expect(find.text('网络与安全'), findsOneWidget);
-    expect(find.byKey(const ValueKey('settings-home-danmaku')), findsNothing);
+    expect(find.text('视频源'), findsOneWidget);
+    expect(find.text('局域网互联'), findsOneWidget);
+    expect(find.text('存储与诊断'), findsOneWidget);
+    expect(find.text('更新与关于'), findsOneWidget);
     expect(find.text('内容偏好'), findsOneWidget);
     expect(find.text('未设置屏蔽'), findsOneWidget);
     expect(find.textContaining('玻璃效果：'), findsNothing);
@@ -58,14 +70,7 @@ void main() {
     final quality = playback.quality == 0 ? '自动（优先高清）' : '${playback.quality}P';
     expect(find.text('ExoPlayer · 1.0× · $quality'), findsOneWidget);
     expect(find.text('跟随系统 · 简体中文 · 首页'), findsOneWidget);
-    expect(find.textContaining('同时下载 2 集'), findsOneWidget);
     expect(find.text('下载目录、清理缓存、删除全部数据'), findsOneWidget);
-
-    // 分组详情仍保留原功能：诊断里能看到调试日记与兼容规则。
-    await tester.tap(find.byKey(const ValueKey('settings-home-diagnostics')));
-    await tester.pumpAndSettle();
-    expect(find.text('播放调试日记'), findsOneWidget);
-    expect(find.text('导出已学兼容规则'), findsOneWidget);
   });
 
   testWidgets('手机外观页按 HGhubX 3.10.4 精简为五项，旧功能入口已移除', (tester) async {
