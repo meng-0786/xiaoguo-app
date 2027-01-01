@@ -764,11 +764,12 @@ class _LandscapePlayerPageState extends State<LandscapePlayerPage>
                 const PlayerHomeButton(size: 44),
               const Spacer(),
               if (widget.onMiniWindow case final onMiniWindow?)
-                _icon(
-                  Icons.picture_in_picture_alt_rounded,
-                  tr('小窗'),
-                  onMiniWindow,
-                ),
+                if (_session.store.feedButtonVisible('landscape_mini'))
+                  _icon(
+                    Icons.picture_in_picture_alt_rounded,
+                    tr('小窗'),
+                    onMiniWindow,
+                  ),
               _icon(Icons.settings_rounded, tr('播放设置'), _openSettings),
             ],
           ),
@@ -848,7 +849,8 @@ class _LandscapePlayerPageState extends State<LandscapePlayerPage>
             child: _Shade(height: 150, top: false),
           ),
         ),
-        if (!desktopPlatform)
+        if (!desktopPlatform &&
+            session.store.feedButtonVisible('landscape_lock'))
           Align(
             alignment: Alignment.centerLeft,
             child: Padding(
@@ -932,11 +934,12 @@ class _LandscapePlayerPageState extends State<LandscapePlayerPage>
                 ),
               ],
               if (widget.onMiniWindow case final onMiniWindow?)
-                _icon(
-                  Icons.picture_in_picture_alt_rounded,
-                  tr('小窗'),
-                  onMiniWindow,
-                ),
+                if (_session.store.feedButtonVisible('landscape_mini'))
+                  _icon(
+                    Icons.picture_in_picture_alt_rounded,
+                    tr('小窗'),
+                    onMiniWindow,
+                  ),
               _icon(
                 Icons.settings_rounded,
                 tr('播放设置'),
@@ -978,31 +981,34 @@ class _LandscapePlayerPageState extends State<LandscapePlayerPage>
                 iconSize: 28,
               ),
               const Spacer(),
-              _icon(
-                Icons.playlist_play_rounded,
-                tr('选集'),
-                () => _openPanel(_Panel.episodes),
-                iconSize: 28,
-              ),
-              CompositedTransformTarget(
-                link: _links[_Panel.quality]!,
-                child: _textButton(
-                  session.qualityLabel,
-                  tr('清晰度'),
-                  ready && !session.local
-                      ? () => _openPanel(_Panel.quality)
-                      : null,
+              if (_session.store.feedButtonVisible('landscape_episodes'))
+                _icon(
+                  Icons.playlist_play_rounded,
+                  tr('选集'),
+                  () => _openPanel(_Panel.episodes),
+                  iconSize: 28,
                 ),
-              ),
-              CompositedTransformTarget(
-                link: _links[_Panel.speed]!,
-                child: _textButton(
-                  '${session.speed}x',
-                  tr('倍速'),
-                  ready ? () => _openPanel(_Panel.speed) : null,
-                  bold: true,
+              if (_session.store.feedButtonVisible('landscape_quality'))
+                CompositedTransformTarget(
+                  link: _links[_Panel.quality]!,
+                  child: _textButton(
+                    session.qualityLabel,
+                    tr('清晰度'),
+                    ready && !session.local
+                        ? () => _openPanel(_Panel.quality)
+                        : null,
+                  ),
                 ),
-              ),
+              if (_session.store.feedButtonVisible('landscape_speed'))
+                CompositedTransformTarget(
+                  link: _links[_Panel.speed]!,
+                  child: _textButton(
+                    '${session.speed}x',
+                    tr('倍速'),
+                    ready ? () => _openPanel(_Panel.speed) : null,
+                    bold: true,
+                  ),
+                ),
               CompositedTransformTarget(
                 link: _links[_Panel.fit]!,
                 child: _icon(

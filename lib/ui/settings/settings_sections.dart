@@ -235,6 +235,23 @@ class SettingsSection extends StatelessWidget {
                 () => store.setFeedButtonVisible(entry.$1, value),
               ),
             ),
+          for (final entry in const [
+            ('landscape_episodes', '横屏：选集按钮'),
+            ('landscape_quality', '横屏：清晰度按钮'),
+            ('landscape_speed', '横屏：倍速按钮'),
+            ('landscape_mini', '横屏：小窗按钮'),
+            ('landscape_lock', '横屏：锁定屏幕按钮'),
+          ])
+            SwitchTile(
+              key: ValueKey('settings-feed-button-${entry.$1}'),
+              title: tr(entry.$2),
+              subtitle: tr('关闭后横屏全屏隐藏这个画面按钮'),
+              value: store.feedButtonVisible(entry.$1),
+              onChanged: (value) => saveSetting(
+                context,
+                () => store.setFeedButtonVisible(entry.$1, value),
+              ),
+            ),
           SwitchTile(
             key: const ValueKey('settings-ambient-glow'),
             title: tr('微光效果'),
