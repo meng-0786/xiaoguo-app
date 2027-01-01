@@ -549,6 +549,7 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
   bool _started = false;
   bool _locked = false;
   bool _minimalChrome = false;
+  Timer? _autoHideTimer;
   String _continuousAdvancedKey = '';
   double? _seekPreview;
   double _horizontalSeekStart = 0;
@@ -650,11 +651,37 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
 
   @override
   void dispose() {
+    _autoHideTimer?.cancel();
     _detach();
     super.dispose();
   }
 
+  void _toggleChrome() {
+    final next = !_minimalChrome;
+    _autoHideTimer?.cancel();
+    _autoHideTimer = null;
+    setState(() => _minimalChrome = next);
+    if (!next) _scheduleAutoHide();
+  }
+
+  void _scheduleAutoHide() {
+    _autoHideTimer?.cancel();
+    _autoHideTimer = null;
+    final value = widget.store.autoHideControls;
+    if (value == 'off' || _minimalChrome) return;
+    final seconds = int.tryParse(value) ?? 3;
+    _autoHideTimer = Timer(Duration(seconds: seconds), () {
+      _autoHideTimer = null;
+      if (!mounted || !widget.active || _minimalChrome) return;
+      if (widget.store.autoHideControls == 'off') return;
+      if (_handle == null || _handle!.session.paused) return;
+      setState(() => _minimalChrome = true);
+    });
+  }
+
   void _detach() {
+    _autoHideTimer?.cancel();
+    _autoHideTimer = null;
     final handle = _handle;
     _handle = null;
     if (handle == null) return;
@@ -673,6 +700,14 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
     setState(() {});
     _syncPip();
     final handle = _handle;
+    if (_autoHideTimer == null &&
+        !_minimalChrome &&
+        widget.active &&
+        handle != null &&
+        !handle.session.paused &&
+        widget.store.autoHideControls != 'off') {
+      _scheduleAutoHide();
+    }
     if (handle == null ||
         !widget.active ||
         _settings.autoplay != '连续播放' ||
@@ -1135,7 +1170,7 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
           Expanded(
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTap: () => setState(() => _minimalChrome = !_minimalChrome),
+              onTap: _toggleChrome,
               onDoubleTap: session.togglePlayback,
               onHorizontalDragStart: (details) {
                 if (session.loading || session.error != null) return;

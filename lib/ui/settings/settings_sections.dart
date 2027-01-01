@@ -209,6 +209,15 @@ class SettingsSection extends StatelessWidget {
             onChanged: (value) =>
                 saveSetting(context, () => store.setShowPlaybackInfo(value)),
           ),
+          ValueTile<String>(
+            key: const ValueKey('settings-auto-hide-controls'),
+            title: tr('闲置时自动隐藏控件'),
+            subtitle: tr('播放时不操作，过一会儿自动隐藏播放控件；点一下画面恢复'),
+            options: const {'off': '关', '3': '3秒', '5': '5秒', '10': '10秒'},
+            value: store.autoHideControls,
+            onChanged: (value) =>
+                saveSetting(context, () => store.setAutoHideControls(value)),
+          ),
           SwitchTile(
             key: const ValueKey('settings-block-tag-content'),
             title: tr('内容屏蔽'),

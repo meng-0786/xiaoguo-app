@@ -1691,6 +1691,22 @@ class LocalStore extends ChangeNotifier {
 
   Future<void> setShowPlaybackInfo(bool value) =>
       _setting('showPlaybackInfo', value);
+
+  /// 首页播放闲置时自动隐藏控件的秒数：off/3/5/10（默认关，不改变旧行为）。
+  String get autoHideControls {
+    final value = _settings['autoHideControls'];
+    return value == 'off' || value == '3' || value == '5' || value == '10'
+        ? value as String
+        : 'off';
+  }
+
+  Future<void> setAutoHideControls(String value) => _setting(
+    'autoHideControls',
+    switch (value) {
+      'off' || '3' || '5' || '10' => value,
+      _ => 'off',
+    },
+  );
   Future<void> setTranslateContent(bool value) =>
       _setting('translateContent', value);
   Future<void> setBlurCoversButton(bool value) =>
