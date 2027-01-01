@@ -21,7 +21,6 @@ import '../../resource_settings_editor.dart';
 import '../../window_on_top.dart';
 import '../app_scope.dart';
 import '../home/playback_settings_panel.dart';
-import '../player/danmaku_settings.dart';
 import '../users/users_view.dart';
 import '../widgets/focus_ring.dart';
 import '../widgets/form_text_field.dart';
@@ -162,51 +161,22 @@ class SettingsSection extends StatelessWidget {
     null => null,
   };
 
+  /// HGhubX 3.10.4 的设置→播放里，弹幕只是一个开关；
+  /// 字号/透明度/样式/合并重复/屏蔽词等详细设置在首页「更多 → 弹幕」里。
   List<Widget> _danmaku(BuildContext context) {
     final preferences = store.playbackPreferences;
-    void savePreferences(PlaybackPreferences next) =>
-        saveSetting(context, () => store.setPlaybackPreferences(next));
-
     return [
       SettingsCard(
         children: [
           SwitchTile(
-            title: tr('显示弹幕'),
+            key: const ValueKey('settings-danmaku'),
+            title: tr('弹幕'),
             value: preferences.danmaku,
-            onChanged: (value) =>
-                savePreferences(preferences.copyWith(danmaku: value)),
-          ),
-          SettingsTile(
-            key: const ValueKey('settings-danmaku-server'),
-            title: tr('弹幕管理服务器'),
-            subtitle: tr('未配置独立弹幕服务器（弹幕由站源模块提供）'),
-            onTap: () => showDialog<void>(
-              context: context,
-              builder: (dialog) => AlertDialog(
-                title: Text(tr('弹幕管理服务器')),
-                content: Text(
-                  tr(
-                    '小果影视的弹幕由各站源模块直接提供，不连接单独的弹幕服务器，所以这里没有服务器地址可配置。\n\n弹幕显示、字号、颜色、透明度等请在下面的弹幕设置里调整；不支持弹幕的站源本身就没有弹幕。',
-                  ),
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(dialog),
-                    child: Text(tr('知道了')),
-                  ),
-                ],
+            onChanged: (value) => saveSetting(
+              context,
+              () => store.setPlaybackPreferences(
+                preferences.copyWith(danmaku: value),
               ),
-            ),
-          ),
-        ],
-      ),
-      SettingsCard(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-            child: DanmakuSettings(
-              preferences: preferences,
-              save: savePreferences,
             ),
           ),
         ],

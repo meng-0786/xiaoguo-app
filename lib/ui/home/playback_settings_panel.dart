@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../app_language.dart';
 import '../../playback_preferences.dart';
 import '../../playback_session.dart';
+import '../player/danmaku_settings.dart';
 
 /// Feed 的播放设置（只给 Feed 的「更多」用；不动现有详情播放器的设置）。
 class FeedPlaybackSettings {
@@ -198,17 +199,80 @@ class _FeedPlaybackSettingsPanelState
     }
   }
 
-  Future<void> _toggleDanmaku() async {
+  Future<void> _openDanmakuSettings() async {
     if (!session.danmakuSupported) {
       _toast(tr('这部片源没有弹幕'));
       return;
     }
-    try {
-      await session.toggleDanmaku();
-    } catch (_) {
-      _toast(tr('弹幕切换失败'));
-      return;
-    }
+    // HGhubX 3.10.4：首页「更多 → 弹幕」打开完整弹幕设置（显示弹幕、样式、
+    // 合并重复、显示区域、屏蔽词）；设置页里只留一个弹幕开关。
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      useRootNavigator: true,
+      builder: (sheet) {
+        final height = MediaQuery.sizeOf(sheet).height * 0.86;
+        return SizedBox(
+          height: height,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 10, 8, 0),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        tr('弹幕'),
+                        style: Theme.of(sheet).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: tr('关闭'),
+                      onPressed: () => Navigator.pop(sheet),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: DanmakuSettingsList(
+                  session: session,
+                  onFailure: () => _toast(tr('弹幕设置保存失败')),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+                child: TextButton.icon(
+                  key: const ValueKey('home-danmaku-server'),
+                  onPressed: () => showDialog<void>(
+                    context: sheet,
+                    builder: (dialog) => AlertDialog(
+                      title: Text(tr('弹幕管理服务器')),
+                      content: Text(
+                        tr(
+                          '小果影视的弹幕由各站源模块直接提供，不连接单独的弹幕服务器，所以这里没有服务器地址可配置。\n\n弹幕显示、字号、颜色、透明度等请在上面的弹幕设置里调整；不支持弹幕的站源本身就没有弹幕。',
+                        ),
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(dialog),
+                          child: Text(tr('知道了')),
+                        ),
+                      ],
+                    ),
+                  ),
+                  icon: const Icon(Icons.dns_outlined),
+                  label: Text(tr('弹幕管理服务器 · 未配置独立弹幕服务器（弹幕由站源模块提供）')),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
     if (!mounted) return;
     setState(() => s.danmaku = session.danmakuEnabled);
   }
@@ -570,7 +634,7 @@ class _FeedPlaybackSettingsPanelState
               Icons.subtitles_outlined,
               tr('弹幕'),
               active: session.danmakuEnabled,
-              onTap: () => unawaited(_toggleDanmaku()),
+              onTap: () => unawaited(_openDanmakuSettings()),
             ),
             quickTile(
               'pip',
