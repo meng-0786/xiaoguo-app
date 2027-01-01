@@ -303,6 +303,28 @@ class _DockGlassState extends State<DockGlass>
       fit: StackFit.expand,
       children: [
         background,
+        // HGhubX Crystal Clear 的 ::before 130deg 高光（近似）：玻璃顶部
+        // 亮白扫光、对角中段透明、右下再回一点高光。
+        if (!contrast && widget.material != DockMaterial.solid)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      Colors.white.withValues(alpha: dark ? .08 : .26),
+                      Colors.white.withValues(alpha: .03),
+                      Colors.transparent,
+                      Colors.white.withValues(alpha: dark ? .04 : .10),
+                    ],
+                    stops: const [0.0, 0.38, 0.62, 1.0],
+                  ),
+                ),
+              ),
+            ),
+          ),
         Positioned.fromRect(
           rect: widget.selection,
           child: switch (widget.material) {
