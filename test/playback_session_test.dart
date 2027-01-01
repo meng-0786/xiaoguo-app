@@ -244,7 +244,7 @@ void main() {
     expect(session.ready, isTrue);
     expect(player.opened, hasLength(2));
     expect(player.opened.last.start, isNull);
-    expect(repository.released, contains('session-1'));
+    expect(repository.released, isNot(contains('session-1')));
     expect(store.watched(_show.id)!.episode, 1);
   });
 
@@ -546,7 +546,7 @@ void main() {
     expect(standby.opened, hasLength(1));
     expect(repository.resolved, hasLength(1));
     expect(player.stops, greaterThan(0));
-    expect(repository.released, contains('session-1'));
+    expect(repository.released, isNot(contains('session-1')));
     expect(session.standbyIndex, -1);
   });
 
@@ -636,7 +636,8 @@ void main() {
       await pumpEventQueue();
 
       expect(player.state.playing, isFalse);
-      expect(session.standbyIndex, 1);
+      // 现在只在一集真正播放时才预开 standby；暂停后不再预载。
+      expect(session.standbyIndex, -1);
     },
   );
 
@@ -757,7 +758,7 @@ void main() {
       expect(session.index, 1);
       expect(session.ready, isTrue);
       expect(player.opened, hasLength(1));
-      expect(repository.released, contains('session-1'));
+      expect(repository.released, isNot(contains('session-1')));
       expect(store.watched(_show.id)!.episode, 1);
     },
   );
@@ -864,7 +865,7 @@ void main() {
       expect(platform.advanceCalls, 1);
       expect(session.index, 1);
       expect(player.opened, hasLength(1));
-      expect(repository.released, contains('session-1'));
+      expect(repository.released, isNot(contains('session-1')));
     },
   );
 
@@ -1152,7 +1153,7 @@ void main() {
       expect(session.ready, isTrue);
       expect(sawLoading, isFalse);
       expect(player.opened, hasLength(1));
-      expect(repository.released, contains('local-1'));
+      expect(repository.released, isNot(contains('local-1')));
 
       player.progress(_seconds(60), duration: _seconds(100));
       await Future<void>.delayed(const Duration(milliseconds: 700));
@@ -1169,7 +1170,7 @@ void main() {
       expect(session.ready, isTrue);
       expect(sawLoading, isFalse);
       expect(player.opened, hasLength(1));
-      expect(repository.released, contains('local-2'));
+      expect(repository.released, contains('local-1'));
     },
   );
 
@@ -1213,7 +1214,7 @@ void main() {
       expect(standby.state.playing, isTrue);
       expect(sawLoading, isFalse);
       expect(repository.resolved, hasLength(1));
-      expect(repository.released, contains('local-1'));
+      expect(repository.released, isNot(contains('local-1')));
     },
   );
 
@@ -1673,7 +1674,8 @@ void main() {
       player.progress(_seconds(130), duration: _seconds(300));
       await Future<void>.delayed(const Duration(milliseconds: 700));
       await pumpEventQueue();
-      expect(repository.preloaded, isEmpty);
+      // 现在开播缓冲达标就预开下一集，不再等片尾 45 秒窗口。
+      expect(repository.preloaded, [2]);
 
       player.progress(_seconds(140), duration: _seconds(300));
       await Future<void>.delayed(const Duration(milliseconds: 700));
