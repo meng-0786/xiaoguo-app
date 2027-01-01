@@ -21,6 +21,7 @@ import '../modules/modules_page.dart';
 import 'lan_interconnect_page.dart';
 import 'settings_rows.dart';
 import 'settings_sections.dart';
+import 'storage_view.dart';
 import '../widgets/page_header.dart';
 import '../discovery/discovery_widgets.dart';
 
@@ -231,6 +232,8 @@ class _SettingsPageState extends State<SettingsPage> {
   final Set<SettingsGroup> _openGroups = {};
   List<SourceModule>? _modules;
   bool _modulesRequested = false;
+  int? _cacheBytes;
+  bool _cacheRequested = false;
 
   @override
   void didChangeDependencies() {
@@ -243,6 +246,10 @@ class _SettingsPageState extends State<SettingsPage> {
       _modulesRequested = true;
       _loadModules();
     }
+    if (!_cacheRequested) {
+      _cacheRequested = true;
+      _loadCacheBytes();
+    }
   }
 
   Future<void> _loadModules() async {
@@ -251,6 +258,15 @@ class _SettingsPageState extends State<SettingsPage> {
       if (mounted) setState(() => _modules = modules);
     } catch (_) {
       // 摘要读取失败时仍显示当前站源名。
+    }
+  }
+
+  Future<void> _loadCacheBytes() async {
+    try {
+      final bytes = await AppScope.of(context).repository.cacheBytes();
+      if (mounted) setState(() => _cacheBytes = bytes);
+    } catch (_) {
+      // 读不到缓存占用时仍显示缓存上限。
     }
   }
 
@@ -332,8 +348,7 @@ class _SettingsPageState extends State<SettingsPage> {
             ? tr('并发数读取中')
             : tr('同时下载 {0} 集', [settings.downloadConcurrency]),
       ].join(' · '),
-      SettingsGroup.storage =>
-        store.cacheLimitMb == 0 ? tr('无上限') : '${store.cacheLimitMb} MB',
+      SettingsGroup.storage => _storageSummary(store),
       SettingsGroup.network =>
         store.strictSecurityMode ? tr('严格安全模式') : tr('兼容模式'),
       SettingsGroup.sources => sourceSummary,
@@ -349,6 +364,15 @@ class _SettingsPageState extends State<SettingsPage> {
             : 'v${formatDisplayVersion(scope.version)}',
       SettingsGroup.diagnostics => tr('播放调试日记'),
     };
+  }
+
+  String _storageSummary(LocalStore store) {
+    final limit = store.cacheLimitMb == 0
+        ? tr('无上限')
+        : '${store.cacheLimitMb} MB';
+    final bytes = _cacheBytes;
+    if (bytes == null || bytes < 0) return limit;
+    return '${storageSize(bytes)} / $limit';
   }
 
   Widget _section(SettingsGroup group) => SettingsSection(
@@ -634,17 +658,15 @@ class _SettingsPageState extends State<SettingsPage> {
               Expanded(
                 child: Row(
                   children: [
-                    Flexible(
-                      child: Text(
-                        group.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 15,
-                          height: 1.4,
-                          fontWeight: FontWeight.w600,
-                          color: p.on,
-                        ),
+                    Text(
+                      group.label,
+                      maxLines: 1,
+                      softWrap: false,
+                      style: TextStyle(
+                        fontSize: 15,
+                        height: 1.4,
+                        fontWeight: FontWeight.w600,
+                        color: p.on,
                       ),
                     ),
                     if (!expanded && summary != null) ...[

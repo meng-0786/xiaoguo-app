@@ -1362,6 +1362,17 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
                                   ),
                               ],
                             ),
+                            if (!widget.store.feedTagHintDismissed) ...[
+                              const SizedBox(height: 4),
+                              _FeedTagHint(
+                                onDismiss: () async {
+                                  await widget.store.setFeedTagHintDismissed(
+                                    true,
+                                  );
+                                  if (mounted) setState(() {});
+                                },
+                              ),
+                            ],
                           ],
                         ],
                       ),
@@ -1622,6 +1633,60 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// HGhubX 的 MobileTagHint：标签下方的提示字（可点「不再显示」永久关闭）。
+/// 文案、字号、颜色、阴影、下划线都照 HGhubX `current-video-tags-hint`。
+class _FeedTagHint extends StatelessWidget {
+  const _FeedTagHint({required this.onDismiss});
+
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final shadow = Shadow(
+      color: Colors.black.withValues(alpha: .72),
+      blurRadius: 8,
+    );
+    return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 10,
+      runSpacing: 2,
+      children: [
+        Text(
+          tr('点按查看同类 · 长按屏蔽'),
+          style: TextStyle(
+            color: Colors.white.withValues(alpha: .68),
+            fontSize: 11,
+            height: 1.4,
+            shadows: [shadow],
+          ),
+        ),
+        Semantics(
+          button: true,
+          label: tr('不再显示'),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onDismiss,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: Text(
+                tr('不再显示'),
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: .82),
+                  fontSize: 11,
+                  height: 1.4,
+                  decoration: TextDecoration.underline,
+                  decorationColor: Colors.white.withValues(alpha: .82),
+                  shadows: [shadow],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

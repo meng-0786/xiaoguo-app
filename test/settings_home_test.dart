@@ -69,7 +69,7 @@ void main() {
     // 摘要按 HGhubX 3.10.4 收短，在同一行右对齐，不再被省略号截断。
     expect(find.text('优先高清'), findsOneWidget);
     expect(find.text('跟随 · 简体中文 · 首页'), findsOneWidget);
-    expect(find.text('${store.cacheLimitMb} MB'), findsOneWidget);
+    expect(find.textContaining('/ ${store.cacheLimitMb} MB'), findsOneWidget);
   });
 
   testWidgets('手机外观页按 HGhubX 3.10.4 精简为五项，旧功能入口已移除', (tester) async {

@@ -780,6 +780,12 @@ class LocalStore extends ChangeNotifier {
   Future<void> setFeedPlaybackSettings(Map<String, Object?> value) =>
       _setting('feedPlaybackSettings', value);
 
+  /// 首页 Feed 标签操作提示「点按查看同类 · 长按屏蔽 / 不再显示」。
+  bool get feedTagHintDismissed => _settings['feedTagHintDismissed'] == true;
+
+  Future<void> setFeedTagHintDismissed(bool value) =>
+      _setting('feedTagHintDismissed', value);
+
   /// 站点 Cookie（2026-12-31）：只保存在本机 settings，不进备份导出、不写日志。
   /// 值格式就是手动粘贴的 `name=value; name2=value2`，上限 16 KB。
   Map<String, ({String value, int updatedAt})> get siteCookies {
