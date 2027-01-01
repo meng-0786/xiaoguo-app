@@ -558,8 +558,9 @@ class _FeedPlaybackSettingsPanelState
 
     return DraggableScrollableSheet(
       expand: false,
-      initialChildSize: 0.88,
-      minChildSize: 0.55,
+      // 用户说 88% 太高了；按 HGhubX 首页「更多」的高度改小一档，可上拉看到全部。
+      initialChildSize: 0.68,
+      minChildSize: 0.5,
       maxChildSize: 0.96,
       builder: (context, scrollController) => ListView(
         controller: scrollController,

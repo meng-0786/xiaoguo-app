@@ -8,14 +8,6 @@ import '../widgets/focus_ring.dart';
 import '../widgets/form_text_field.dart';
 import '../widgets/slider_tile.dart';
 
-List<String> get _colorLabels => [
-  tr('白色'),
-  tr('黄色'),
-  tr('青色'),
-  tr('粉色'),
-  tr('绿色'),
-];
-
 class DanmakuSettingsList extends StatelessWidget {
   const DanmakuSettingsList({
     super.key,
@@ -87,8 +79,6 @@ class DanmakuSettings extends StatelessWidget {
 
   double get _scale => _preferences.danmakuScale;
   double get _opacity => _preferences.danmakuOpacity;
-  double get _stroke => _preferences.danmakuStroke;
-  double get _shadow => _preferences.danmakuShadow;
 
   Widget _scaleTile() => SliderTile(
     title: tr('字号'),
@@ -111,30 +101,6 @@ class DanmakuSettings extends StatelessWidget {
     label: (value) => '${(value * 100).round()}%',
     onChanged: (value) => _apply(
       () => session?.setDanmakuOpacity(value) ?? _asyncSave(opacity: value),
-    ),
-  );
-
-  Widget _strokeTile() => SliderTile(
-    title: tr('描边'),
-    value: _stroke,
-    min: danmakuStrokeMin,
-    max: danmakuStrokeMax,
-    divisions: 12,
-    label: (value) => value == 0 ? tr('关闭') : value.toStringAsFixed(1),
-    onChanged: (value) => _apply(
-      () => session?.setDanmakuStroke(value) ?? _asyncSave(stroke: value),
-    ),
-  );
-
-  Widget _shadowTile() => SliderTile(
-    title: tr('阴影'),
-    value: _shadow,
-    min: danmakuShadowMin,
-    max: danmakuShadowMax,
-    divisions: 12,
-    label: (value) => value == 0 ? tr('关闭') : value.toStringAsFixed(1),
-    onChanged: (value) => _apply(
-      () => session?.setDanmakuShadow(value) ?? _asyncSave(shadow: value),
     ),
   );
 
@@ -241,39 +207,7 @@ class DanmakuSettings extends StatelessWidget {
         ),
         _section(context, tr('外观')),
         _scaleTile(),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(0, 4, 0, 8),
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final (index, color) in danmakuColors.indexed)
-                ChoiceChip(
-                  avatar: CircleAvatar(backgroundColor: Color(color)),
-                  label: Text(_colorLabels[index]),
-                  selected: preferences.danmakuColor == color,
-                  showCheckmark: false,
-                  shape: const StadiumBorder(),
-                  onSelected: (_) => _apply(
-                    () =>
-                        session?.setDanmakuColor(color) ??
-                        _asyncSave(color: color),
-                  ),
-                ),
-            ],
-          ),
-        ),
         _opacityTile(),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(tr('加粗')),
-          value: preferences.danmakuBold,
-          onChanged: (value) => _apply(
-            () => session?.setDanmakuBold(value) ?? _asyncSave(bold: value),
-          ),
-        ),
-        _strokeTile(),
-        _shadowTile(),
         _section(context, tr('滚动')),
         _speedTile(),
         _section(context, tr('合并重复')),
