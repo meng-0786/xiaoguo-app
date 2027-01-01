@@ -169,7 +169,21 @@ class _SourceImportPanelState extends State<SourceImportPanel> {
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
       decoration: BoxDecoration(
-        color: colors.surfaceContainerLow,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color.alphaBlend(
+              colors.primary.withValues(alpha: 0.08),
+              colors.surfaceContainerLow,
+            ),
+            colors.surfaceContainerLow,
+            Color.alphaBlend(
+              colors.tertiary.withValues(alpha: 0.06),
+              colors.surfaceContainerLow,
+            ),
+          ],
+        ),
         borderRadius: radius,
         border: Border.all(color: colors.outlineVariant.withValues(alpha: 0.5)),
       ),
