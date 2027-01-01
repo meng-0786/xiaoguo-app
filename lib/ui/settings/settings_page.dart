@@ -339,20 +339,23 @@ class _SettingsPageState extends State<SettingsPage> {
             SettingsGroup.playback,
             SettingsGroup.danmaku,
           ].where(matches).toList();
+          final sources = [SettingsGroup.network].where(matches).toList();
           final content = [
             SettingsGroup.download,
             SettingsGroup.storage,
             SettingsGroup.data,
-            SettingsGroup.network,
+            SettingsGroup.diagnostics,
+            SettingsGroup.privacy,
           ].where(matches).toList();
           final account = [
             SettingsGroup.users,
             SettingsGroup.about,
-            SettingsGroup.diagnostics,
-            SettingsGroup.privacy,
           ].where(matches).toList();
           final any =
-              experience.isNotEmpty || content.isNotEmpty || account.isNotEmpty;
+              experience.isNotEmpty ||
+              sources.isNotEmpty ||
+              content.isNotEmpty ||
+              account.isNotEmpty;
           return ListView(
             dragStartBehavior: AppScope.dragStartOf(context),
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
@@ -367,9 +370,11 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
               ),
               if (experience.isNotEmpty)
-                _homeGroup(context, tr('个性化与体验'), experience),
-              if (content.isNotEmpty) _homeGroup(context, tr('内容与数据'), content),
-              if (account.isNotEmpty) _homeGroup(context, tr('账号与系统'), account),
+                _homeGroup(context, tr('基础体验'), experience),
+              if (sources.isNotEmpty)
+                _homeGroup(context, tr('源与连接'), sources),
+              if (content.isNotEmpty) _homeGroup(context, tr('数据与诊断'), content),
+              if (account.isNotEmpty) _homeGroup(context, tr('应用'), account),
               if (!any)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 36),

@@ -24,11 +24,11 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    for (final heading in ['个性化与体验', '内容与数据', '账号与系统']) {
+    for (final heading in ['基础体验', '源与连接', '数据与诊断', '应用']) {
       expect(find.text(heading), findsOneWidget);
     }
-    // 图七：三组是连续白色圆角卡，行间细线，而不是逐行独立胶囊。
-    expect(find.byType(Divider), findsNWidgets(8));
+    // 对齐 HGhubX：设置首页四个分组，组内连续白色圆角卡。
+    expect(find.byType(Divider), findsNWidgets(7));
     for (final group in [
       'appearance',
       'playback',
@@ -50,7 +50,7 @@ void main() {
     // 额外保留 Mnyyds 的无痕隐私入口，不丢原有能力。
     expect(find.byKey(const ValueKey('settings-home-privacy')), findsOneWidget);
     expect(find.text('备份'), findsOneWidget);
-    expect(find.text('代理'), findsOneWidget);
+    expect(find.text('网络与安全'), findsOneWidget);
     expect(find.textContaining('玻璃效果：'), findsOneWidget);
     final playback = store.playbackPreferences;
     final quality = playback.quality == 0 ? '自动（优先高清）' : '${playback.quality}P';

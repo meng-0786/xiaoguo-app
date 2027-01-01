@@ -37,7 +37,7 @@ import 'webdav_card.dart';
 import '../../vpn/vpn_page.dart';
 
 enum SettingsGroup {
-  appearance('外观', Icons.palette_outlined),
+  appearance('外观与通用', Icons.palette_outlined),
   playback('播放', Icons.play_arrow_rounded),
   danmaku('弹幕', Icons.subtitles_outlined),
   bindings('控制', Icons.keyboard_outlined),
@@ -45,7 +45,7 @@ enum SettingsGroup {
   download('下载', Icons.download_rounded),
   storage('存储', Icons.sd_storage_outlined),
   data('备份', Icons.backup_outlined),
-  network('代理', Icons.route_rounded),
+  network('网络与安全', Icons.route_rounded),
   users('用户', Icons.manage_accounts_outlined),
   about('关于', Icons.info_outline_rounded),
   diagnostics('诊断', Icons.monitor_heart_outlined);
