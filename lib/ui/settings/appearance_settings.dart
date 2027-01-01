@@ -401,6 +401,7 @@ class _PhoneAppearance extends StatelessWidget {
   const _PhoneAppearance({required this.store});
   final LocalStore store;
 
+  // ignore: unused_element
   Future<void> _chooseGlass(BuildContext context) async {
     final current = store.dockPreferences.material;
     DockMaterial? picked;
@@ -545,6 +546,7 @@ class _PhoneAppearance extends StatelessWidget {
     );
   }
 
+  // ignore: unused_element
   String _glassStatus() => switch (store.dockPreferences.material) {
     DockMaterial.solid => tr('关闭'),
     DockMaterial.frosted => tr('毛玻璃已启用'),
@@ -552,6 +554,7 @@ class _PhoneAppearance extends StatelessWidget {
     DockMaterial.liquidGlass || DockMaterial.particleDots => tr('自动 · 液态玻璃已启用'),
   };
 
+  // ignore: unused_element
   Future<void> _chooseDisplayMode(BuildContext context) async {
     final current = platformDisplayMode(store.displayMode);
     final picked = await showOptionDialog<String>(
@@ -566,61 +569,27 @@ class _PhoneAppearance extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final following = store.followSystemColor;
-    final scope = AppScope.of(context);
-    final first = [
-      ValueTile(
-        key: const ValueKey('appearance-language'),
-        title: tr('语言'),
-        subtitle: _languageLabel(store.language),
-        options: {
-          for (final key in appLanguages.keys) key: _languageLabel(key),
-        },
-        value: store.language,
-        onChanged: (value) =>
-            saveSetting(context, () => store.setLanguage(value)),
-      ),
-      ValueTile<String>(
-        key: const ValueKey('appearance-start-page'),
-        title: tr('启动时打开的页面'),
-        subtitle: LocalStore.startPageLabels[store.startPage] ?? tr('首页'),
-        options: LocalStore.startPageLabels,
-        value: store.startPage,
-        onChanged: (value) =>
-            saveSetting(context, () => store.setStartPage(value)),
-      ),
+    // HGhubX 3.10.4「外观与通用」只保留这 5 项。
+    // OLED 防烧屏已挪到「播放」；纯黑深色、关怀大字、玻璃效果、跟随系统取色、
+    // 预设色板、手机列表布局、发现页横幅卡片、界面模式等小果旧项已删除入口。
+    final first = <Widget>[
       ValueTile<String>(
         key: const ValueKey('appearance-theme-mode'),
-        title: tr('主题模式'),
+        title: tr('外观模式'),
         subtitle: themeModes[store.themeMode] ?? store.themeMode,
         options: themeModes,
         value: store.themeMode,
         onChanged: (value) =>
             saveSetting(context, () => store.setThemeMode(value)),
       ),
-      SwitchTile(
-        title: tr('纯黑深色模式'),
-        subtitle: tr('深色时背景改为纯黑，适合 OLED 屏幕'),
-        value: store.pureBlack,
+      ValueTile<String>(
+        key: const ValueKey('appearance-font-weight'),
+        title: tr('字体加粗'),
+        subtitle: tr('加粗界面文字：可跟随系统辅助功能，也可手动开启或关闭'),
+        options: const {'system': '跟随系统', 'on': '开启', 'off': '关闭'},
+        value: store.fontWeightMode,
         onChanged: (value) =>
-            saveSetting(context, () => store.setPureBlack(value)),
-      ),
-      SwitchTile(
-        key: const ValueKey('appearance-oled-burn-in'),
-        title: tr('OLED 防烧屏'),
-        subtitle: tr('深色模式下强制纯黑背景，减少 OLED 亮像素'),
-        value: store.oledBurnInProtection,
-        onChanged: (value) =>
-            saveSetting(context, () => store.setOledBurnInProtection(value)),
-      ),
-      SwitchTile(
-        title: tr('关怀大字模式'),
-        subtitle: tr('放大界面文字，最高可达两倍'),
-        value: store.largeTextMode,
-        onChanged: (value) =>
-            saveSetting(context, () => store.setLargeTextMode(value)),
+            saveSetting(context, () => store.setFontWeightMode(value)),
       ),
       ValueTile<String>(
         key: const ValueKey('appearance-haptic-feedback'),
@@ -632,115 +601,29 @@ class _PhoneAppearance extends StatelessWidget {
             saveSetting(context, () => store.setHapticFeedbackLevel(value)),
       ),
       ValueTile<String>(
-        key: const ValueKey('appearance-font-weight'),
-        title: tr('字体加粗'),
-        subtitle: tr('加粗界面文字：可跟随系统辅助功能，也可手动开启或关闭'),
-        options: const {'system': '跟随系统', 'on': '开启', 'off': '关闭'},
-        value: store.fontWeightMode,
+        key: const ValueKey('appearance-start-page'),
+        title: tr('启动时打开的页面'),
+        subtitle: LocalStore.startPageLabels[store.startPage] ?? tr('首页'),
+        options: LocalStore.startPageLabels,
+        value: store.startPage,
         onChanged: (value) =>
-            saveSetting(context, () => store.setFontWeightMode(value)),
+            saveSetting(context, () => store.setStartPage(value)),
       ),
-      SettingsTile(
-        key: const ValueKey('appearance-glass-effect'),
-        icon: Icons.grain_rounded,
-        iconBackground: colors.surfaceContainerHighest,
-        iconForeground: colors.onSurfaceVariant,
-        title: tr('玻璃效果'),
-        subtitle: _glassStatus(),
-        onTap: () => _chooseGlass(context),
-      ),
-      SwitchTile(
-        title: tr('跟随系统取色'),
-        subtitle: tr('Android 12 及以上跟随壁纸，Windows 跟随系统强调色'),
-        value: scope.systemColorAvailable && following,
-        onChanged: scope.systemColorAvailable
-            ? (value) =>
-                  saveSetting(context, () => store.setFollowSystemColor(value))
-            : null,
-      ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              tr('预设色板'),
-              style: theme.textTheme.titleSmall?.copyWith(
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              tr('关闭「跟随系统取色」后可选'),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 12),
-            LayoutBuilder(
-              builder: (context, box) {
-                const count = 4;
-                const gap = 9.0;
-                final width = (box.maxWidth - gap * (count - 1)) / count;
-                return Wrap(
-                  spacing: gap,
-                  runSpacing: 9,
-                  children: [
-                    for (final color in ThemeColor.values)
-                      if (color != ThemeColor.indigo)
-                        SizedBox(
-                          width: width,
-                          child: _PaletteChoice(
-                            color: color,
-                            selected: !following && store.themeColor == color,
-                            enabled: !following,
-                            onTap: following
-                                ? null
-                                : () => saveSetting(
-                                    context,
-                                    () => store.setThemeColor(
-                                      color,
-                                      usePreset: true,
-                                    ),
-                                  ),
-                          ),
-                        ),
-                  ],
-                );
-              },
-            ),
-          ],
-        ),
-      ),
-    ];
-    final second = <Widget>[
-      SettingsTile(
-        key: const ValueKey('appearance-mobile-layout'),
-        title: tr('手机列表布局'),
-        subtitle: tr('三列海报'),
-      ),
-      SwitchTile(
-        title: tr('发现页显示横幅卡片'),
-        subtitle: tr('关闭后不显示发现页顶部的继续观看与今日推荐横幅'),
-        value: store.exploreBanner,
+      ValueTile(
+        key: const ValueKey('appearance-language'),
+        title: tr('语言'),
+        subtitle: _languageLabel(store.language),
+        options: {
+          for (final key in appLanguages.keys) key: _languageLabel(key),
+        },
+        value: store.language,
         onChanged: (value) =>
-            saveSetting(context, () => store.setExploreBanner(value)),
-      ),
-      SettingsTile(
-        key: const ValueKey('appearance-display-mode'),
-        title: tr('界面模式'),
-        subtitle: availableDisplayModes[platformDisplayMode(store.displayMode)],
-        onTap: () => _chooseDisplayMode(context),
+            saveSetting(context, () => store.setLanguage(value)),
       ),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 14,
-      children: [
-        _AppearancePanel(children: first),
-        _AppearancePanel(children: second),
-      ],
+      children: [_AppearancePanel(children: first)],
     );
   }
 }
@@ -792,6 +675,7 @@ class _AppearancePanel extends StatelessWidget {
   }
 }
 
+// ignore: unused_element
 class _PaletteChoice extends StatelessWidget {
   const _PaletteChoice({
     required this.color,

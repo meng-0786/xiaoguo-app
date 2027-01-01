@@ -300,6 +300,16 @@ class SettingsSection extends StatelessWidget {
                 saveSetting(context, () => store.setAmbientGlow(value)),
           ),
           SwitchTile(
+            key: const ValueKey('settings-oled-burn-in'),
+            title: tr('OLED 防烧屏'),
+            subtitle: tr('深色模式下强制纯黑背景，减少 OLED 亮像素'),
+            value: store.oledBurnInProtection,
+            onChanged: (value) => saveSetting(
+              context,
+              () => store.setOledBurnInProtection(value),
+            ),
+          ),
+          SwitchTile(
             key: const ValueKey('settings-auto-select-route'),
             title: tr('自动选择线路'),
             subtitle: tr('默认线路不可用时自动试下一条可用线路；关闭后保留手动切换'),

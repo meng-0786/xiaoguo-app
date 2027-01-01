@@ -575,8 +575,7 @@ const englishTexts = <String, String>{
   '游客账号注册未完成': 'Guest account registration incomplete',
   '{0} 已安装，但{1}；稍后可在模块页手动登录':
       '{0} is installed, but {1}. You can sign in manually from the Modules page later',
-  '自动清理该站源缓存失败：{0}':
-      'Couldn\'t clear this source\'s cache automatically: {0}',
+  '自动清理该站源缓存失败：{0}': 'Couldn\'t clear this source\'s cache automatically: {0}',
   '{0}：{1}': '{0}: {1}',
   '站源{0}失败：{1}': 'Source {0} failed: {1}',
   '安装': 'Install',
@@ -835,6 +834,7 @@ const englishTexts = <String, String>{
   '窗口': 'Window',
   '语言': 'Language',
   '主题模式': 'Theme',
+  '外观模式': 'Appearance',
   '主题色': 'Accent color',
   '界面与语言': 'Interface & language',
   '页面内容': 'Page content',

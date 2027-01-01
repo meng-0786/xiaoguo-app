@@ -1,4 +1,3 @@
-import 'package:duanju_app/models.dart';
 import 'package:duanju_app/ui/app_scope.dart';
 import 'package:duanju_app/ui/settings/settings_page.dart';
 import 'package:flutter/material.dart';
@@ -69,7 +68,7 @@ void main() {
     expect(find.text('导出已学兼容规则'), findsOneWidget);
   });
 
-  testWidgets('手机外观页按官方分组，玻璃效果可选自动/液态/毛玻璃/关闭', (tester) async {
+  testWidgets('手机外观页按 HGhubX 3.10.4 精简为五项，旧功能入口已移除', (tester) async {
     tester.view.physicalSize = const Size(500, 1800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -87,9 +86,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('settings-home-appearance')));
     await tester.pumpAndSettle();
+    for (final label in ['外观模式', '字体加粗', '按键震动反馈', '启动时打开的页面', '语言']) {
+      expect(find.text(label), findsOneWidget, reason: label);
+    }
+    // HGhubX 没有的这些外观旧设置全部移除了入口。
     for (final label in [
-      '语言',
-      '主题模式',
       '纯黑深色模式',
       '关怀大字模式',
       '玻璃效果',
@@ -98,23 +99,14 @@ void main() {
       '手机列表布局',
       '发现页显示横幅卡片',
       '界面模式',
+      'OLED 防烧屏',
+      '在主页显示模糊封面按钮',
+      '模糊所有界面的封面',
+      '开屏自动模糊封面',
     ]) {
-      expect(find.text(label), findsOneWidget, reason: label);
+      expect(find.text(label), findsNothing, reason: label);
     }
-    // 封面模糊设置已废弃（封面直接显示），不应再出现在外观页。
-    expect(find.text('在主页显示模糊封面按钮'), findsNothing);
-    expect(find.text('模糊所有界面的封面'), findsNothing);
-    expect(find.text('开屏自动模糊封面'), findsNothing);
-    expect(find.text('三列海报'), findsOneWidget);
-    expect(find.text('自动 · 液态玻璃已启用'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('appearance-glass-effect')));
-    await tester.pumpAndSettle();
-    for (final key in ['auto', 'liquid', 'frosted', 'off']) {
-      expect(find.byKey(ValueKey('glass-effect-$key')), findsOneWidget);
-    }
-    await tester.tap(find.byKey(const ValueKey('glass-effect-frosted')));
-    await tester.pumpAndSettle();
-    expect(store.dockPreferences.material.name, 'frosted');
-    expect(find.text('毛玻璃已启用'), findsOneWidget);
+    expect(find.byKey(const ValueKey('appearance-glass-effect')), findsNothing);
+    expect(find.byKey(const ValueKey('appearance-theme-mode')), findsOneWidget);
   });
 }
