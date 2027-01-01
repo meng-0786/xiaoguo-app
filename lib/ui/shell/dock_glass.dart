@@ -8,12 +8,12 @@ import 'package:flutter/services.dart';
 
 import '../../dock_preferences.dart';
 
-/// HGhubX Crystal Clear：backdrop-filter: blur(28px) saturate(210%)。
+/// HGhubX Crystal Clear：backdrop-filter: blur(28px) saturate(210%) brightness(1.03)。
 ui.ImageFilter _dockSaturated(ui.ImageFilter inner) => ui.ImageFilter.compose(
   outer: const ui.ColorFilter.matrix([
-    1.8657, -0.7865, -0.0792, 0, 0, //
-    -0.2343, 1.3135, -0.0792, 0, 0, //
-    -0.2343, -0.7865, 2.0208, 0, 0, //
+    1.921671, -0.810095, -0.081576, 0, 0, //
+    -0.241329, 1.352905, -0.081576, 0, 0, //
+    -0.241329, -0.810095, 2.081424, 0, 0, //
     0, 0, 0, 1, 0, //
   ]),
   inner: inner,
