@@ -467,6 +467,7 @@ class ChannelFeed {
     this.nextBefore,
     this.fetchedAt,
     this.recognized = true,
+    this.webPreviewUnavailable = false,
     this.fromTdlib = false,
     this.error = '',
   });
@@ -479,6 +480,10 @@ class ChannelFeed {
   final int? nextBefore;
   final DateTime? fetchedAt;
   final bool recognized;
+
+  /// 频道公开主页存在（t.me/<name> 能看到频道名/订阅数），但 Telegram
+  /// 没有开放 t.me/s 的帖子网页预览（会 302 回频道介绍页）。这不是“找不到”。
+  final bool webPreviewUnavailable;
   final bool fromTdlib;
   final String error;
 
@@ -493,6 +498,7 @@ class ChannelFeed {
     bool clearNextBefore = false,
     DateTime? fetchedAt,
     bool? recognized,
+    bool? webPreviewUnavailable,
     bool? fromTdlib,
     String? error,
   }) => ChannelFeed(
@@ -504,6 +510,7 @@ class ChannelFeed {
     nextBefore: clearNextBefore ? null : (nextBefore ?? this.nextBefore),
     fetchedAt: fetchedAt ?? this.fetchedAt,
     recognized: recognized ?? this.recognized,
+    webPreviewUnavailable: webPreviewUnavailable ?? this.webPreviewUnavailable,
     fromTdlib: fromTdlib ?? this.fromTdlib,
     error: error ?? this.error,
   );
@@ -556,7 +563,11 @@ String _normalizeBaseUrl(String input) {
   final uri = Uri.tryParse(value);
   if (uri == null ||
       !uri.hasAuthority ||
-      (uri.scheme != 'http' && uri.scheme != 'https')) {
+      (uri.scheme != 'http' && uri.scheme != 'https') ||
+      uri.userInfo.isNotEmpty ||
+      uri.path.isNotEmpty ||
+      uri.hasQuery ||
+      uri.hasFragment) {
     return '';
   }
   return value;

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../app_language.dart';
 import '../../app_device.dart';
@@ -556,6 +557,7 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
   double _horizontalSeekStart = 0;
   double _horizontalSeekDx = 0;
   String _error = '';
+  bool _boostHolding = false;
 
   /// 首页 Feed 的底栏由 AppShell 持有：把当前控件显隐传给壳层，让底部
   /// Dock 和选集/进度条/标签等一起 3 秒隐藏、点屏幕一起切换。
@@ -615,6 +617,32 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(SnackBar(content: Text(tr('已屏蔽标签「{0}」', [cleaned]))));
+  }
+
+  // 首页 Feed 的长按倍速：长按画面（不是标签胶囊）临时提速，松开恢复。
+  // 标签自己的长按由子级 _FeedTag 的 GestureDetector 优先接收，仍然只
+  // 用于「长按屏蔽标签」，两种手势互不抢占。
+  void _boostPressStart(LongPressStartDetails details) {
+    final session = _handle?.session;
+    if (_locked ||
+        session == null ||
+        session.loading ||
+        session.error != null ||
+        session.paused ||
+        _boostHolding) {
+      return;
+    }
+    unawaited(HapticFeedback.selectionClick());
+    session.holdBoost();
+    setState(() => _boostHolding = true);
+  }
+
+  void _boostPressEnd() {
+    if (!_boostHolding) return;
+    _handle?.session.endBoost();
+    if (mounted) {
+      setState(() => _boostHolding = false);
+    }
   }
 
   @override
@@ -1201,6 +1229,9 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
               behavior: HitTestBehavior.opaque,
               onTap: _toggleChrome,
               onDoubleTap: session.togglePlayback,
+              onLongPressStart: _boostPressStart,
+              onLongPressEnd: (_) => _boostPressEnd(),
+              onLongPressCancel: _boostPressEnd,
               onHorizontalDragStart: (details) {
                 if (session.loading || session.error != null) return;
                 _horizontalSeekStart = session.currentPosition;
@@ -1274,6 +1305,54 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
                                 Theme.of(
                                   context,
                                 ).colorScheme.primary.withValues(alpha: 0.0),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (session.boosting)
+                    Positioned(
+                      top: MediaQuery.paddingOf(context).top + 76,
+                      left: 16,
+                      right: 16,
+                      child: IgnorePointer(
+                        child: Center(
+                          child: Container(
+                            key: const ValueKey('feed-boost-badge'),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 7,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: .62),
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: .16),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.fast_forward_rounded,
+                                  size: 16,
+                                  color: Colors.white,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  tr('{0} 播放中 · 松开结束', [
+                                    session
+                                        .store
+                                        .playbackPreferences
+                                        .boostLabel,
+                                  ]),
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
                               ],
                             ),
                           ),

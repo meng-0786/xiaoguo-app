@@ -45,7 +45,7 @@ class ChannelPublicFetcher {
         baseUrl: base,
       );
       if (!feed.recognized) {
-        throw ChannelException('找不到这个公开频道，或该频道没有开启网页预览');
+        throw ChannelException('找不到这个公开频道（用户名可能拼错，或它不是公开频道）');
       }
       return feed;
     } on ChannelException {
@@ -357,7 +357,7 @@ class ChannelController extends ChangeNotifier {
         );
       }
       if (!fetched.recognized) {
-        throw ChannelException('找不到这个公开频道，或该频道没有开启网页预览');
+        throw ChannelException('找不到这个公开频道（用户名可能拼错，或它不是公开频道）');
       }
       if (!fetched.fromTdlib) {
         final title = fetched.title.trim();
@@ -392,6 +392,14 @@ class ChannelController extends ChangeNotifier {
       _feeds[targetKey] = next;
       _errors.remove(targetKey);
       if (tdlibFallbackNotice != null) _errors[targetKey] = tdlibFallbackNotice;
+      if (fetched.webPreviewUnavailable) {
+        final name = fetched.title.trim();
+        _errors[targetKey] = name.isNotEmpty
+            ? '已找到公开频道「$name」，但 Telegram 没有为它开启网页预览'
+                  '（t.me/s 会跳到频道介绍页）；需要先完成 TDLib 登录才能读取帖子。'
+            : '已找到这个公开频道，但 Telegram 没有为它开启网页预览；'
+                  '需要先完成 TDLib 登录才能读取帖子。';
+      }
       if (targetKey != key) {
         _feeds.remove(key);
         _errors.remove(key);

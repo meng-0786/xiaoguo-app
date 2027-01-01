@@ -307,7 +307,10 @@ class ChannelStore extends ChangeNotifier {
   Future<void> setBaseUrl(String raw) async {
     final normalized = normalizeChannelBaseUrl(raw);
     if (normalized.isEmpty) {
-      throw ChannelException('网页访问地址不正确，例如 https://t.me');
+      throw ChannelException(
+        '网页访问地址不正确：这里只填网站地址，例如 https://t.me；'
+        '频道用户名/链接请填到上方「添加公开频道」。',
+      );
     }
     await setPrefs(_state.prefs.copyWith(baseUrl: normalized));
   }

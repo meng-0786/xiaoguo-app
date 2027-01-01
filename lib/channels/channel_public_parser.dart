@@ -16,19 +16,46 @@ ChannelFeed parsePublicChannelPage(
   final info = doc.querySelector('.tgme_channel_info');
   final history = doc.querySelector('.tgme_channel_history') ??
       doc.querySelector('.tgme_widget_message_wrap');
-  final recognized =
-      info != null ||
-      history != null ||
-      doc.querySelector('.tgme_widget_message[data-post]') != null;
-  final title = _cleanText(
-    doc.querySelector('.tgme_channel_info_header_title')?.text ??
-        _meta(doc, 'og:title'),
+  final hasMessages = doc.querySelector('.tgme_widget_message[data-post]') != null;
+  final headerTitle = _cleanText(
+    doc.querySelector('.tgme_channel_info_header_title')?.text ?? '',
+  );
+  final landingTitle = _cleanText(doc.querySelector('.tgme_page_title')?.text ?? '');
+  final pageExtra = _cleanText(doc.querySelector('.tgme_page_extra')?.text ?? '');
+  final contextLink = doc.querySelector('.tgme_page_context_link[href*="/s/"]');
+  var landingUsername = '';
+  if (contextLink != null) {
+    final segments = Uri.tryParse(contextLink.attributes['href'] ?? '')
+            ?.pathSegments
+            .where((s) => s.isNotEmpty)
+            .toList() ??
+        const <String>[];
+    if (segments.isNotEmpty) landingUsername = segments.last.toLowerCase();
+  }
+  // 有些公开频道存在公开主页（t.me/<name> 能看到频道名/订阅数），但
+  // Telegram 没有开放 t.me/s 帖子预览：/s 会 302 回 t.me/<name> 介绍页
+  // （页面有「Preview channel」链回 /s）。这不是找不到频道。
+  final isChannelLanding =
+      info == null &&
+      history == null &&
+      !hasMessages &&
+      landingTitle.isNotEmpty &&
+      contextLink != null &&
+      (landingUsername == channel ||
+          pageExtra.toLowerCase().contains('subscriber') ||
+          pageExtra.contains('订阅') ||
+          pageExtra.contains('成员'));
+  final recognized = info != null || history != null || hasMessages || isChannelLanding;
+  var title = _cleanText(
+    headerTitle.isNotEmpty ? headerTitle : _meta(doc, 'og:title'),
   ).replaceFirst(RegExp(r'\s*[–-]\s*Telegram$'), '');
+  if (isChannelLanding && landingTitle.isNotEmpty) title = landingTitle;
   final description = _cleanText(
     doc.querySelector('.tgme_channel_info_description')?.text ?? '',
   );
   final avatar = _absoluteUrl(
     doc.querySelector('.tgme_page_photo_image img')?.attributes['src'] ??
+        doc.querySelector('img.tgme_page_photo_image')?.attributes['src'] ??
         doc.querySelector('.tgme_channel_info_header .tgme_page_photo_image')
             ?.attributes['src'] ??
         '',
@@ -71,6 +98,7 @@ ChannelFeed parsePublicChannelPage(
     nextBefore: nextBefore,
     fetchedAt: DateTime.now(),
     recognized: recognized,
+    webPreviewUnavailable: isChannelLanding,
   );
 }
 

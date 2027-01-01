@@ -185,95 +185,100 @@ class _ChannelPageState extends State<ChannelPage> {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      // 用根导航器：弹层盖在 AppShell 底栏之上，且 MediaQuery 的底部
+      // padding 只含系统手势区，不会把整条 Dock 高度算成弹层空白。
+      useRootNavigator: true,
       showDragHandle: true,
       builder: (sheetContext) => StatefulBuilder(
         builder: (context, setSheet) {
           final subs = controller.subscriptions;
           return SafeArea(
             top: false,
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                20,
-                0,
-                20,
-                20 + MediaQuery.paddingOf(context).bottom,
+            child: ConstrainedBox(
+              // 内容少时按实际高度收紧；频道多了才长高，最多到屏幕 80%
+              // 后用 SingleChildScrollView 自己滚动（shrinkWrap 保住短内容）。
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(context).height * .8,
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '全部频道',
-                              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                                fontWeight: FontWeight.w700,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '全部频道',
+                                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              '${subs.length} 个',
-                              style: TextStyle(
-                                color: Theme.of(context).colorScheme.onSurfaceVariant,
-                                fontSize: 13,
+                              const SizedBox(height: 4),
+                              Text(
+                                '${subs.length} 个',
+                                style: TextStyle(
+                                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                  fontSize: 13,
+                                ),
                               ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: '关闭',
-                        onPressed: () => Navigator.pop(sheetContext),
-                        icon: const Icon(Icons.close_rounded),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 10,
-                    children: [
-                      ChoiceChip(
-                        key: const ValueKey('channel-filter-all'),
-                        label: const Text('全部'),
-                        selected: controller.selectedKey == null,
-                        onSelected: (_) {
-                          controller.selectChannel(null);
-                          Navigator.pop(sheetContext);
-                        },
-                      ),
-                      for (final sub in subs)
-                        ChoiceChip(
-                          key: ValueKey('channel-filter-${sub.key}'),
-                          label: Text(
-                            sub.displayName,
-                            overflow: TextOverflow.ellipsis,
+                            ],
                           ),
-                          selected: controller.selectedKey == sub.key,
+                        ),
+                        IconButton(
+                          tooltip: '关闭',
+                          onPressed: () => Navigator.pop(sheetContext),
+                          icon: const Icon(Icons.close_rounded),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      children: [
+                        ChoiceChip(
+                          key: const ValueKey('channel-filter-all'),
+                          label: const Text('全部'),
+                          selected: controller.selectedKey == null,
                           onSelected: (_) {
-                            controller.selectChannel(sub.key);
+                            controller.selectChannel(null);
                             Navigator.pop(sheetContext);
                           },
                         ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  ListTile(
-                    key: const ValueKey('channel-open-manage'),
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.tune_rounded),
-                    title: const Text('管理频道'),
-                    onTap: () {
-                      Navigator.pop(sheetContext);
-                      unawaited(_openManage());
-                    },
-                  ),
-                ],
+                        for (final sub in subs)
+                          ChoiceChip(
+                            key: ValueKey('channel-filter-${sub.key}'),
+                            label: Text(
+                              sub.displayName,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            selected: controller.selectedKey == sub.key,
+                            onSelected: (_) {
+                              controller.selectChannel(sub.key);
+                              Navigator.pop(sheetContext);
+                            },
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    ListTile(
+                      key: const ValueKey('channel-open-manage'),
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.tune_rounded),
+                      title: const Text('管理频道'),
+                      onTap: () {
+                        Navigator.pop(sheetContext);
+                        unawaited(_openManage());
+                      },
+                    ),
+                  ],
+                ),
               ),
             ),
           );

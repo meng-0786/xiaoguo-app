@@ -643,6 +643,11 @@ class _ChannelManagePageState extends State<ChannelManagePage> {
                         hint: 'https://t.me',
                       ),
                     ),
+                    const SizedBox(height: 8),
+                    Text(
+                      '这里只填网站地址（https://t.me）；频道链接/用户名请填到上方「添加公开频道」。',
+                      style: TextStyle(color: p.mut, fontSize: 12),
+                    ),
                     const SizedBox(height: 10),
                     FilledButton(
                       key: const ValueKey('channel-base-url-save'),

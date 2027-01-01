@@ -59,6 +59,19 @@ void main() {
       expect(parsed.posts, isEmpty);
     });
 
+    test('tangxinapp landing page is a valid public channel without t.me/s preview', () {
+      final html = File(
+        'test/fixtures/tme_channel_landing_sample.html',
+      ).readAsStringSync();
+      final parsed = parsePublicChannelPage(html, username: 'tangxinapp');
+      expect(parsed.recognized, isTrue);
+      expect(parsed.webPreviewUnavailable, isTrue);
+      expect(parsed.title, '糖心Vlog');
+      expect(parsed.username, 'tangxinapp');
+      expect(parsed.avatar, startsWith('https://'));
+      expect(parsed.posts, isEmpty);
+    });
+
     test('a video without a direct src is marked needsLogin', () {
       const html =
           '<div class="tgme_channel_history">'
@@ -125,6 +138,10 @@ void main() {
       expect(normalizeChannelBaseUrl('t.me'), 'https://t.me');
       expect(normalizeChannelBaseUrl('ftp://t.me'), '');
       expect(normalizeChannelBaseUrl('not a url'), '');
+      // 频道链接不能填进「t.me 网页访问地址」：这里只接受站点根地址。
+      expect(normalizeChannelBaseUrl('https://t.me/tangxinapp'), '');
+      expect(normalizeChannelBaseUrl('https://t.me/?before=1'), '');
+      expect(normalizeChannelBaseUrl('https://t.me'), 'https://t.me');
     });
   });
 

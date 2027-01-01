@@ -99,6 +99,37 @@ void main() {
     expect(adFetcher.visibleCount(), 1);
   });
 
+  test('tangxinapp public landing page is kept with a web-preview-unavailable notice', () async {
+    final landingStore = ChannelStore.forFile(File('${dir.path}/landing.json'));
+    final landingController = ChannelController(
+      store: landingStore,
+      tdlib: ChannelTdlibService(
+        secrets: MemoryChannelSecretStorage(),
+        supportDirectory: () async => dir,
+      ),
+      fetcher: ChannelPublicFetcher(
+        fetchOverride: (_) async => File(
+          'test/fixtures/tme_channel_landing_sample.html',
+        ).readAsStringSync(),
+      ),
+    );
+    addTearDown(landingController.dispose);
+    await landingController.initialize();
+    expect(await landingController.subscribe('https://t.me/tangxinapp'), isTrue);
+    await _settle(landingController);
+
+    expect(landingController.subscriptions.single.username, 'tangxinapp');
+    expect(landingController.subscriptions.single.title, '糖心Vlog');
+    final feed = landingController.feedFor('tangxinapp');
+    expect(feed, isNotNull);
+    expect(feed!.webPreviewUnavailable, isTrue);
+    expect(feed.posts, isEmpty);
+    expect(feed.title, '糖心Vlog');
+    expect(landingController.errorFor('tangxinapp'), contains('糖心Vlog'));
+    expect(landingController.errorFor('tangxinapp'), contains('没有为它开启网页预览'));
+    expect(landingController.errorFor('tangxinapp'), isNot(contains('找不到')));
+  });
+
   test('private invite links without TDLib login show a clear error', () async {
     await controller.initialize();
     expect(await controller.subscribe('t.me/+SecretInvite'), isTrue);
