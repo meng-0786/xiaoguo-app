@@ -686,6 +686,7 @@ class PlaybackPlan {
     this.routeIndex = 0,
     this.routeCount = 1,
     this.local = false,
+    this.proxyUrl = '',
   });
   final String url;
   final String decryptedUrl;
@@ -701,6 +702,10 @@ class PlaybackPlan {
   final int routeIndex;
   final int routeCount;
   final bool local;
+
+  /// 可选：这一条播放计划专用的 HTTP 代理（如 xiaoguo://channel 的公开视频走
+  /// App 自带本地代理）。空串=沿用原来的直连/模块分流逻辑。
+  final String proxyUrl;
   bool get hasDanmaku => session.isNotEmpty && danmakuId.isNotEmpty;
   bool get hasAlternative => session.isNotEmpty && routeIndex + 1 < routeCount;
   String get decryptedOrRawUrl => decryptedUrl.isNotEmpty ? decryptedUrl : url;
@@ -724,6 +729,7 @@ class PlaybackPlan {
     routeCount: intValue(json['routeCount']) > 0
         ? intValue(json['routeCount'])
         : 1,
+    proxyUrl: json['proxyUrl'] as String? ?? '',
   );
 }
 

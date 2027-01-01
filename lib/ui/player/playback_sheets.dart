@@ -482,29 +482,31 @@ class PlaybackSettingsList extends StatelessWidget {
           24 + MediaQuery.viewPaddingOf(context).bottom,
         ),
         children: [
-          ListTile(
-            key: const ValueKey('playback-group-lines'),
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.swap_horiz_rounded),
-            title: Text(tr('线路与换源')),
-            onTap: session.ready ? () => _showLines(context) : null,
-          ),
-          expansion(
-            key: 'playback-group-skip',
-            icon: Icons.skip_next_rounded,
-            title: tr('片头片尾'),
-            children: [
-              _switch(
-                key: const ValueKey('playback-auto-skip'),
-                title: tr('自动跳过片头片尾'),
-                subtitle: tr('第 {0} 集', [session.episode.number]),
-                value: session.autoSkip && session.skipRange.enabled,
-                onChanged: (value) =>
-                    _run(context, () => session.setAutoSkip(value)),
-              ),
-              SkipSettingsPanel(session: session, onFailure: onFailure),
-            ],
-          ),
+          if (!session.channelMedia) ...[
+            ListTile(
+              key: const ValueKey('playback-group-lines'),
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.swap_horiz_rounded),
+              title: Text(tr('线路与换源')),
+              onTap: session.ready ? () => _showLines(context) : null,
+            ),
+            expansion(
+              key: 'playback-group-skip',
+              icon: Icons.skip_next_rounded,
+              title: tr('片头片尾'),
+              children: [
+                _switch(
+                  key: const ValueKey('playback-auto-skip'),
+                  title: tr('自动跳过片头片尾'),
+                  subtitle: tr('第 {0} 集', [session.episode.number]),
+                  value: session.autoSkip && session.skipRange.enabled,
+                  onChanged: (value) =>
+                      _run(context, () => session.setAutoSkip(value)),
+                ),
+                SkipSettingsPanel(session: session, onFailure: onFailure),
+              ],
+            ),
+          ],
           expansion(
             key: 'playback-group-tracks',
             icon: Icons.subtitles_rounded,

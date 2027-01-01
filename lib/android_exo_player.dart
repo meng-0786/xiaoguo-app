@@ -342,7 +342,10 @@ class AndroidExoPlayer extends PlatformPlayer implements SeamlessQueuePlayer {
     // 地址传给 Kotlin 数据源；未勾选/短剧本地转发（127.0.0.1）为 null 直连。
     // Kotlin 侧每次 open 按 proxy 参数重置 OkHttp 数据源代理，null 直连。
     final proxyModule = media.extras?['proxyModule']?.toString();
-    final proxy = proxyModule == null
+    final planProxyUrl = media.extras?['proxyUrl']?.toString() ?? '';
+    final proxy = planProxyUrl.isNotEmpty
+        ? planProxyUrl
+        : proxyModule == null
         ? null
         : VpnController.instance.proxyUrlForModule(proxyModule);
     await _channel.invokeMethod<void>('open', {

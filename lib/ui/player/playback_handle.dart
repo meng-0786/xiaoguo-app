@@ -75,6 +75,9 @@ class PlaybackHandle {
     bool autoplay = true,
     bool preopen = true,
     bool television = false,
+    PlaybackPlan? preResolvedPlan,
+    bool persistProgress = true,
+    bool channelMedia = false,
   }) {
     final preferences = store.playbackPreferences;
     _bufferMode = preferences.bufferMode;
@@ -105,6 +108,9 @@ class PlaybackHandle {
       index: index,
       position: position,
       autoplay: autoplay,
+      preResolvedPlan: preResolvedPlan,
+      persistProgress: persistProgress,
+      channelMedia: channelMedia,
     );
   }
 

@@ -24,6 +24,7 @@ import '../app_scope.dart';
 import '../explore/explore_page.dart';
 import '../explore/source_actions.dart';
 import '../home/home_feed_page.dart';
+import '../channels/channel_page.dart';
 import '../discovery/category_hub_page.dart';
 import '../follow/follow_page.dart';
 import '../history/history_page.dart';
@@ -52,6 +53,7 @@ final ValueNotifier<bool> homeFeedChromeHidden = ValueNotifier<bool>(false);
 
 enum AppTab {
   explore('首页', Icons.home_outlined, Icons.home_rounded),
+  channel('频道', Icons.campaign_outlined, Icons.campaign_rounded),
   anime('动漫', Icons.animation_outlined, Icons.animation_rounded),
   manga('漫画', Icons.menu_book_outlined, Icons.menu_book_rounded),
   hongguo(
@@ -335,6 +337,8 @@ class AppShellState extends State<AppShell>
     for (final tab in AppTab.values)
       if (switch (tab) {
         AppTab.explore || AppTab.category => widget.store.canBrowse,
+        // 短剧分区底栏新增「频道」（放在首页后面）；仍保留原有 4 个 tab。
+        AppTab.channel => widget.store.canBrowse,
         // 二改底栏只保留 发现 / 追剧 / 分类 / 我的，红果收藏合并在追剧页内。
         AppTab.hongguo => false,
         AppTab.anime => !widget.store.canBrowse,
@@ -544,6 +548,7 @@ class AppShellState extends State<AppShell>
 
   Widget _root(AppTab tab) => switch (tab) {
     AppTab.explore => HomeFeedPage(store: widget.store),
+    AppTab.channel => ChannelPage(store: widget.store),
     AppTab.anime => SectionPage(
       store: widget.store,
       anime: true,
@@ -784,6 +789,7 @@ class AppShellState extends State<AppShell>
                           AppTab.follow || AppTab.hongguo => _followEntry,
                           AppTab.mine => _mineEntry,
                           AppTab.explore ||
+                          AppTab.channel ||
                           AppTab.category ||
                           AppTab.anime ||
                           AppTab.manga ||

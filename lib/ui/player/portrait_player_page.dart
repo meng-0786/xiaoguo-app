@@ -476,7 +476,7 @@ class _PortraitPlayerPageState extends State<PortraitPlayerPage>
       session: _session,
       onFailure: _saveFailed,
       onMiniWindow: widget.onMiniWindow,
-      onSwitchSource: _switchSource,
+      onSwitchSource: _session.channelMedia ? null : _switchSource,
     ),
   );
 
@@ -504,6 +504,7 @@ class _PortraitPlayerPageState extends State<PortraitPlayerPage>
       session: _session,
       onSeasons: () => unawaited(_openSeasons()),
       canDownload:
+          !_session.channelMedia &&
           AppScope.of(context).repository.supportsDownloads &&
           widget.store.canDownload,
       onDownload: (indexes) => unawaited(
@@ -629,7 +630,7 @@ class _PortraitPlayerPageState extends State<PortraitPlayerPage>
         fit: StackFit.expand,
         children: [
           // 切集加载时封面垫底，不再纯黑屏转圈。
-          if (waiting)
+          if (waiting && !session.channelMedia)
             CoverImage(
               drama: session.detail.drama,
               repository: session.repository,
@@ -671,9 +672,12 @@ class _PortraitPlayerPageState extends State<PortraitPlayerPage>
                       spacing: 16,
                       children: [
                         Text(
-                          tr('第 {0} 集', [
-                            session.detail.episodes[index].number,
-                          ]),
+                          session.channelMedia
+                              ? session.detail.drama.title
+                              : tr('第 {0} 集', [
+                                  session.detail.episodes[index].number,
+                                ]),
+                          textAlign: TextAlign.center,
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 22,
@@ -687,16 +691,17 @@ class _PortraitPlayerPageState extends State<PortraitPlayerPage>
                 : null,
           ),
           if (current) ...[
-            DanmakuOverlay(
-              key: const ValueKey('danmaku'),
-              controller: session.danmaku,
-              video: session.videoSize,
-              fit: session.videoFit,
-              style: session.danmakuStyle,
-              topLimit: (session.videoSize?.aspectRatio ?? 0) > 1
-                  ? math.max(_bars.top, MediaQuery.paddingOf(context).top) + 56
-                  : null,
-            ),
+            if (!session.channelMedia)
+              DanmakuOverlay(
+                key: const ValueKey('danmaku'),
+                controller: session.danmaku,
+                video: session.videoSize,
+                fit: session.videoFit,
+                style: session.danmakuStyle,
+                topLimit: (session.videoSize?.aspectRatio ?? 0) > 1
+                    ? math.max(_bars.top, MediaQuery.paddingOf(context).top) + 56
+                    : null,
+              ),
             SwipeControls(
               key: const ValueKey('gestures'),
               session: session,
@@ -773,14 +778,15 @@ class _PortraitPlayerPageState extends State<PortraitPlayerPage>
                 height: 32,
                 child: _progress(context),
               ),
-              Positioned(
-                key: const ValueKey('episodes'),
-                left: left + 16,
-                right: right + 76,
-                bottom: bottom + 16,
-                height: 44,
-                child: _episodeStrip(),
-              ),
+              if (!session.channelMedia)
+                Positioned(
+                  key: const ValueKey('episodes'),
+                  left: left + 16,
+                  right: right + 76,
+                  bottom: bottom + 16,
+                  height: 44,
+                  child: _episodeStrip(),
+                ),
               _rightRail(context, right: right, bottom: bottom),
             ],
           ),
@@ -1020,7 +1026,11 @@ class _PortraitPlayerPageState extends State<PortraitPlayerPage>
                 ),
               ),
               Text(
-                session.episode.label,
+                session.channelMedia
+                    ? (session.detail.drama.description.isNotEmpty
+                          ? session.detail.drama.description
+                          : tr('频道视频'))
+                    : session.episode.label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -1032,14 +1042,15 @@ class _PortraitPlayerPageState extends State<PortraitPlayerPage>
             ],
           ),
         ),
-        IconButton(
-          key: const ValueKey('player-header-lines'),
-          onPressed: session.ready ? _openLines : null,
-          tooltip: tr('线路与换源'),
-          icon: const Icon(Icons.swap_horiz_rounded),
-          color: Colors.white,
-          style: IconButton.styleFrom(fixedSize: const Size.square(44)),
-        ),
+        if (!session.channelMedia)
+          IconButton(
+            key: const ValueKey('player-header-lines'),
+            onPressed: session.ready ? _openLines : null,
+            tooltip: tr('线路与换源'),
+            icon: const Icon(Icons.swap_horiz_rounded),
+            color: Colors.white,
+            style: IconButton.styleFrom(fixedSize: const Size.square(44)),
+          ),
         IconButton(
           key: const ValueKey('player-header-more'),
           onPressed: _openSettings,
@@ -1069,35 +1080,37 @@ class _PortraitPlayerPageState extends State<PortraitPlayerPage>
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          ListenableBuilder(
-            listenable: widget.store,
-            builder: (context, _) {
-              final followed = widget.store.isFavorite(session.detail.drama.id);
-              return Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  FollowIcon(
-                    store: widget.store,
-                    drama: session.detail.drama,
-                    color: Colors.white,
-                    activeColor: Theme.of(context).colorScheme.primaryFixedDim,
-                    size: 27,
-                    extent: 44,
-                  ),
-                  Text(
-                    followed ? tr('已追') : tr('追剧'),
-                    style: const TextStyle(
+          if (!session.channelMedia) ...[
+            ListenableBuilder(
+              listenable: widget.store,
+              builder: (context, _) {
+                final followed = widget.store.isFavorite(session.detail.drama.id);
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    FollowIcon(
+                      store: widget.store,
+                      drama: session.detail.drama,
                       color: Colors.white,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      shadows: [Shadow(color: Colors.black54, blurRadius: 5)],
+                      activeColor: Theme.of(context).colorScheme.primaryFixedDim,
+                      size: 27,
+                      extent: 44,
                     ),
-                  ),
-                ],
-              );
-            },
-          ),
-          const SizedBox(height: 12),
+                    Text(
+                      followed ? tr('已追') : tr('追剧'),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        shadows: [Shadow(color: Colors.black54, blurRadius: 5)],
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+            const SizedBox(height: 12),
+          ],
           Semantics(
             button: true,
             label: tr('倍速 {0}x，点击打开播放设置', [speed]),

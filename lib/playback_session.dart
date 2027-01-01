@@ -91,6 +91,9 @@ class PlaybackSession extends ChangeNotifier {
     required int index,
     double position = 0,
     bool autoplay = true,
+    this.preResolvedPlan,
+    this.persistProgress = true,
+    this.channelMedia = false,
   }) : _engaged = autoplay,
        _index = index,
        _epoch = store.profileEpoch {
@@ -354,6 +357,15 @@ class PlaybackSession extends ChangeNotifier {
   final AppRepository repository;
   final LocalStore store;
   DramaDetail detail;
+
+  /// 频道媒体等已经解析好的直连地址/本地文件：不经过站源解析。
+  final PlaybackPlan? preResolvedPlan;
+
+  /// false 时本会话不写普通观看进度（频道播放用）。
+  final bool persistProgress;
+
+  /// 来自 Telegram 频道：隐藏追剧/换源/弹幕/选集等普通剧集入口。
+  final bool channelMedia;
   Player _player;
   Player? _standby;
   final Player Function()? _nativeFallback;
@@ -1486,7 +1498,7 @@ class PlaybackSession extends ChangeNotifier {
     // 是 Go 本地转发（127.0.0.1），上游分流由 Go 按模块决定；
     // mpv 本身显式清 http-proxy，不吃环境/残留代理。
     final bufferMode = store.playbackPreferences.bufferMode;
-    await _setPropertyQuietly(platform, 'http-proxy', '');
+    await _setPropertyQuietly(platform, 'http-proxy', plan.proxyUrl);
     await _setPropertyQuietly(platform, 'cache', 'yes');
     // 秒加载：起播不等缓存攒够，有数据立刻出画。
     await _setPropertyQuietly(platform, 'cache-pause-initial', 'no');
@@ -1631,6 +1643,8 @@ class PlaybackSession extends ChangeNotifier {
           ? await _loader.fallback(retained!)
           : warmed != null
           ? await _loader.use(warmed)
+          : preResolvedPlan != null && index == 0
+          ? await _loader.use(preResolvedPlan!)
           : await _loader.load(
               detail.drama,
               detail.episodes[index],
@@ -1664,7 +1678,10 @@ class PlaybackSession extends ChangeNotifier {
             start: effectivePosition > 0
                 ? Duration(milliseconds: (effectivePosition * 1000).round())
                 : null,
-            extras: {'tag': 'ep:$index:${++_queueSequence}'},
+            extras: {
+              'tag': 'ep:$index:${++_queueSequence}',
+              if (plan.proxyUrl.isNotEmpty) 'proxyUrl': plan.proxyUrl,
+            },
           ),
           play: startPlaying,
         );
@@ -3006,6 +3023,8 @@ class PlaybackSession extends ChangeNotifier {
   Future<void> saveProgress({bool quiet = false}) async {
     if (!_engaged ||
         _openedIndex < 0 ||
+        !persistProgress ||
+        channelMedia ||
         incognito ||
         store.profileEpoch != _epoch) {
       return;
