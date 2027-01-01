@@ -1711,6 +1711,12 @@ class LocalStore extends ChangeNotifier {
   Future<void> setFeedButtonVisible(String key, bool value) =>
       _setting('feedButtonVisible_$key', value);
 
+  /// 画面增强：给播放画面叠一层轻微对比度/亮度色彩增强。默认关。
+  bool get pictureEnhance => _settings['pictureEnhance'] == true;
+
+  Future<void> setPictureEnhance(bool value) =>
+      _setting('pictureEnhance', value);
+
   /// 自动选择线路：默认线路播放失败时自动试下一条可用线路。默认开。
   bool get autoSelectRoute => _settings['autoSelectRoute'] != false;
 

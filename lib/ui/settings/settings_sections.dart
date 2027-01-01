@@ -492,6 +492,14 @@ class SettingsSection extends StatelessWidget {
       SettingsCard(
         children: [
           SwitchTile(
+            key: const ValueKey('settings-picture-enhance'),
+            title: tr('画面增强'),
+            subtitle: tr('给视频画面加轻微对比度/亮度增强，关闭省电'),
+            value: store.pictureEnhance,
+            onChanged: (value) =>
+                saveSetting(context, () => store.setPictureEnhance(value)),
+          ),
+          SwitchTile(
             key: const ValueKey('settings-ambient-glow'),
             title: tr('微光效果'),
             subtitle: tr('播放画面底部会有一层柔和的主题色光晕；关闭可省电'),

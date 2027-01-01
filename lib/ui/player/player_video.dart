@@ -100,6 +100,18 @@ class PlayerVideo extends StatelessWidget {
                     ),
                   );
             var transformed = sized;
+            if (handle.session.store.pictureEnhance) {
+              // 画面增强：轻微对比度/亮度，近似 HGhubX 的画面增强开关。
+              transformed = ColorFiltered(
+                colorFilter: const ColorFilter.matrix([
+                  1.12, 0, 0, 0, -4, //
+                  0, 1.12, 0, 0, -4, //
+                  0, 0, 1.12, 0, -4, //
+                  0, 0, 0, 1, 0, //
+                ]),
+                child: transformed,
+              );
+            }
             if (quarter != 0 || handle.session.horizontalMirror) {
               final matrix = Matrix4.identity()
                 ..rotateZ(quarter * math.pi / 2)
