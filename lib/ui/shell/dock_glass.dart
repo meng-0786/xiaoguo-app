@@ -325,6 +325,39 @@ class _DockGlassState extends State<DockGlass>
               ),
             ),
           ),
+        // 近似 X 的 inset 0 1px .5px 白 / inset 0 -1px .5px 暗描边。
+        if (!contrast && widget.material != DockMaterial.solid) ...[
+          Positioned(
+            left: 26,
+            right: 26,
+            top: 0.5,
+            height: 0.8,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(999),
+                  color: Colors.white.withValues(alpha: dark ? .14 : .62),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            left: 30,
+            right: 30,
+            bottom: 0.5,
+            height: 0.8,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(999),
+                  color: const Color(0xFF121826).withValues(
+                    alpha: dark ? .28 : .06,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
         Positioned.fromRect(
           rect: widget.selection,
           child: switch (widget.material) {
