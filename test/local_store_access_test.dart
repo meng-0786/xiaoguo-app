@@ -36,12 +36,12 @@ Future<LocalStore> _withVisitor() async {
     download: true,
     pin: 'abcdef12',
   );
-  await store.saveProfile(name: '访客', sources: ['hongguo'], download: false);
+  await store.saveProfile(name: '访客', sources: ['hanxiaoquan'], download: false);
   return store;
 }
 
 void main() {
-  final hongguo = drama('1', title: '红果剧');
+  final hanxiaoquan = drama('1', title: '红果剧');
   final huangdou = drama('2', source: 'huangdou', title: '黄豆剧');
 
   group('profiles', () {
@@ -49,7 +49,7 @@ void main() {
       final store = await openStore();
       await store.saveProfile(
         name: '访客',
-        sources: ['hongguo'],
+        sources: ['hanxiaoquan'],
         download: false,
       );
       expect(store.profiles, hasLength(2));
@@ -96,20 +96,20 @@ void main() {
 
     test('each user sees only their own records and sources', () async {
       final store = await _withVisitor();
-      await store.toggleFavorite(hongguo);
+      await store.toggleFavorite(hanxiaoquan);
       final visitor = store.profiles.firstWhere((profile) => !profile.admin);
       await store.switchProfile(visitor.id);
 
       expect(store.favorites, isEmpty);
-      expect(store.sources.map((site) => site.id), ['hongguo']);
+      expect(store.sources.map((site) => site.id), ['hanxiaoquan']);
       expect(store.canDownload, isFalse);
       await store.toggleFavorite(huangdou);
       expect(store.favorites, isEmpty);
       await expectLater(
-        store.setSourceEnabled('hongguo', false),
+        store.setSourceEnabled('hanxiaoquan', false),
         throwsStateError,
       );
-      await expectLater(store.setSourceOrder(['hongguo']), throwsStateError);
+      await expectLater(store.setSourceOrder(['hanxiaoquan']), throwsStateError);
 
       await expectLater(
         store.switchProfile('default', pin: 'wrong'),
@@ -117,7 +117,7 @@ void main() {
       );
       expect(store.profile.id, visitor.id);
       await store.switchProfile('default', pin: 'abcdef12');
-      expect(store.favorites.single.id, hongguo.id);
+      expect(store.favorites.single.id, hanxiaoquan.id);
     });
 
     test('a protected administrator is locked after restart', () async {
@@ -162,7 +162,7 @@ void main() {
       final store = await _withVisitor();
       await store.saveProfile(
         name: '孩子',
-        sources: ['hongguo'],
+        sources: ['hanxiaoquan'],
         download: false,
         browse: false,
       );
@@ -174,7 +174,7 @@ void main() {
 
       await store.switchProfile(child.id);
       expect(store.canBrowse, isFalse);
-      expect(store.allowsSource('hongguo'), isTrue);
+      expect(store.allowsSource('hanxiaoquan'), isTrue);
 
       await store.switchProfile('default', pin: 'abcdef12');
       await store.setForceLogin(false);
@@ -188,7 +188,7 @@ void main() {
           'id': 'child',
           'name': '孩子',
           'admin': false,
-          'sources': ['hongguo'],
+          'sources': ['hanxiaoquan'],
           'browse': 'no',
         }),
         throwsFormatException,
@@ -198,7 +198,7 @@ void main() {
           'id': 'legacy',
           'name': '旧配置',
           'admin': false,
-          'sources': ['hongguo'],
+          'sources': ['hanxiaoquan'],
         }).browse,
         isTrue,
       );
@@ -208,10 +208,10 @@ void main() {
       final store = await _withVisitor();
       final visitor = store.profiles.firstWhere((profile) => !profile.admin);
       expect(store.canManageOtherFollows, isTrue);
-      expect(await store.profilesFollowing(hongguo.id), isEmpty);
+      expect(await store.profilesFollowing(hanxiaoquan.id), isEmpty);
 
-      await store.setFavoriteForProfile(visitor.id, hongguo, following: true);
-      expect(await store.profilesFollowing(hongguo.id), {visitor.id});
+      await store.setFavoriteForProfile(visitor.id, hanxiaoquan, following: true);
+      expect(await store.profilesFollowing(hanxiaoquan.id), {visitor.id});
       expect(store.favorites, isEmpty);
 
       await expectLater(
@@ -221,13 +221,13 @@ void main() {
 
       await store.switchProfile(visitor.id);
       expect(store.canManageOtherFollows, isFalse);
-      expect(store.favorites.single.id, hongguo.id);
-      expect(store.following(hongguo.id), isNotNull);
-      await expectLater(store.profilesFollowing(hongguo.id), throwsStateError);
+      expect(store.favorites.single.id, hanxiaoquan.id);
+      expect(store.following(hanxiaoquan.id), isNotNull);
+      await expectLater(store.profilesFollowing(hanxiaoquan.id), throwsStateError);
 
       await store.switchProfile('default', pin: 'abcdef12');
-      await store.setFavoriteForProfile(visitor.id, hongguo, following: false);
-      expect(await store.profilesFollowing(hongguo.id), isEmpty);
+      await store.setFavoriteForProfile(visitor.id, hanxiaoquan, following: false);
+      expect(await store.profilesFollowing(hanxiaoquan.id), isEmpty);
 
       await store.switchProfile(visitor.id);
       expect(store.favorites, isEmpty);
@@ -245,7 +245,7 @@ void main() {
 
     test('switches persist and follow the build edition', () async {
       final store = await openStore();
-      await store.setSourceEnabled('hongguo', false);
+      await store.setSourceEnabled('hanxiaoquan', false);
       if (allSourcesEnabled) {
         await store.setSourceEnabled('dsd', true);
       } else {
@@ -256,7 +256,7 @@ void main() {
       }
 
       final restarted = await restartStore(store);
-      expect(restarted.allowsSource('hongguo'), isFalse);
+      expect(restarted.allowsSource('hanxiaoquan'), isFalse);
       expect(restarted.allowsSource('dsd'), allSourcesEnabled);
       expect(restarted.source, allSourcesEnabled ? 'hanxiaoquan' : '');
     });
@@ -272,7 +272,7 @@ void main() {
         expect(store.profile.id, 'viewer');
         expect(store.profile.sources, [source]);
         expect(store.allowsSource(source), allSourcesEnabled);
-        expect(store.allowsSource('hongguo'), isFalse);
+        expect(store.allowsSource('hanxiaoquan'), isFalse);
         expect(store.source, allSourcesEnabled ? source : '');
       });
     }
@@ -283,7 +283,7 @@ void main() {
       SourceSite.values.map((site) => site.id),
       allSourcesEnabled
           ? SourceSite.allValues.map((site) => site.id)
-          : ['hongguo'],
+          : ['hanxiaoquan'],
     );
     expect(SourceSite.isKnown('dsd'), isTrue);
     expect(SourceSite.isAvailable('dsd'), allSourcesEnabled);

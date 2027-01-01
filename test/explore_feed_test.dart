@@ -40,9 +40,9 @@ List<String> _titles(ExploreFeed explore) => [
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('hongguo opens on picks with the first one featured', () async {
+  test('hanxiaoquan opens on picks with the first one featured', () async {
     final explore = await _open(FakeRepository());
-    expect(explore.source?.id, 'hongguo');
+    expect(explore.source?.id, 'hanxiaoquan');
     expect(
       [for (final tab in explore.tabs) tab.id],
       [recommendTab.id, '', 'short_play', 'local:未分类'],
@@ -122,7 +122,7 @@ void main() {
     await explore.refresh();
     expect(
       repository.catalogRequests.where((request) => request.endsWith('!')),
-      ['hongguo|short_play||1!'],
+      ['hanxiaoquan|short_play||1!'],
     );
   });
 
@@ -131,15 +131,15 @@ void main() {
     () async {
       final repository = FakeRepository();
       final explore = await _open(repository);
-      expect(repository.catalogRequests, ['hongguo|||1']);
+      expect(repository.catalogRequests, ['hanxiaoquan|||1']);
 
       explore.select('');
       expect(explore.feed!.loading, isFalse);
       expect(_titles(explore), ['分类']);
       await pumpEventQueue();
       expect(repository.catalogRequests, [
-        'hongguo|||1',
-        'hongguo|short_play||1',
+        'hanxiaoquan|||1',
+        'hanxiaoquan|short_play||1',
       ]);
       expect(repository.catalogLanes, ['ahead', 'ahead']);
     },
@@ -148,7 +148,7 @@ void main() {
   test('ranking boards of this source follow all, with their ranks', () async {
     final repository = FakeRepository()
       ..boardList = const [
-        RankingBoard(id: 'hongguo-hot', source: 'hongguo', name: '总热播榜'),
+        RankingBoard(id: 'hanxiaoquan-hot', source: 'hanxiaoquan', name: '总热播榜'),
         RankingBoard(id: 'huangdou-all', source: 'huangdou', name: '总榜'),
       ];
     final explore = await _open(repository);
@@ -162,7 +162,7 @@ void main() {
     explore.select(tabs[2].id);
     await pumpEventQueue();
     expect(explore.featured, isNull);
-    expect(_titles(explore), ['hongguo-hot第1名', 'hongguo-hot第2名']);
+    expect(_titles(explore), ['hanxiaoquan-hot第1名', 'hanxiaoquan-hot第2名']);
     await explore.feed!.loadMore();
     expect(
       [for (final item in explore.items) explore.rankOf(item)],
@@ -170,9 +170,9 @@ void main() {
     );
     await explore.refresh();
     expect(repository.rankingRequests, [
-      'hongguo-hot|1',
-      'hongguo-hot|2',
-      'hongguo-hot|1!',
+      'hanxiaoquan-hot|1',
+      'hanxiaoquan-hot|2',
+      'hanxiaoquan-hot|1!',
     ]);
 
     explore.select('short_play');
@@ -185,14 +185,14 @@ void main() {
     final explore = await _open(FakeRepository(), (value) async {
       store = value;
     });
-    await store.setSourceEnabled('hongguo', false);
+    await store.setSourceEnabled('hanxiaoquan', false);
     await pumpEventQueue();
     expect(explore.source?.id, allSourcesEnabled ? 'hanxiaoquan' : null);
     expect(explore.feed == null, !allSourcesEnabled);
 
-    await store.setSourceEnabled('hongguo', true);
+    await store.setSourceEnabled('hanxiaoquan', true);
     await pumpEventQueue();
-    expect(explore.source?.id, 'hongguo');
+    expect(explore.source?.id, 'hanxiaoquan');
     expect(explore.featured?.title, '推荐剧一');
   });
 
@@ -237,7 +237,7 @@ void main() {
       drama('r4', title: '更新后的推荐一'),
       drama('r5', title: '更新后的推荐二'),
     ];
-    repository.moduleUpdates.publish('hongguo');
+    repository.moduleUpdates.publish('hanxiaoquan');
     await pumpEventQueue();
 
     expect(repository.categoryForces.last, isTrue);

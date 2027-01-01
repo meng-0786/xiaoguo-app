@@ -93,7 +93,7 @@ void main() {
           }),
           'playback': jsonEncode(const PlaybackPreferences(speed: 2).toJson()),
           'recentSearches': jsonEncode(['剧名']),
-          'source': 'hongguo',
+          'source': 'hanxiaoquan',
           'displayMode': 'pad',
           'themeMode': 'dark',
           'autoExport': true,
@@ -118,7 +118,7 @@ void main() {
       expect(store.followChecks[first.id]?.failures, 2);
       expect(store.playbackPreferences.speed, 2);
       expect(store.recentSearches, ['剧名']);
-      expect(store.source, 'hongguo');
+      expect(store.source, 'hanxiaoquan');
       expect(store.displayMode, 'pad');
       expect(store.themeMode, 'dark');
       expect(store.themeColor, ThemeColor.teal);
@@ -205,7 +205,7 @@ void main() {
       expect(store.displayMode, 'auto');
       expect(store.themeMode, 'system');
       expect(store.themeColor, ThemeColor.orange);
-      expect(store.sourceEnabled('hongguo'), isTrue);
+      expect(store.sourceEnabled('hanxiaoquan'), isTrue);
       expect(store.sourceEnabled('huangdou'), isTrue);
     });
 
@@ -497,15 +497,15 @@ void main() {
     test('source switches survive a round trip', () async {
       installSourceFixture();
       final store = await _open();
-      await store.setSourceEnabled('hongguo', false);
+      await store.setSourceEnabled('hanxiaoquan', false);
       final backup = jsonDecode(await store.exportBackup()) as Map;
-      expect(backup['sourceSwitches'], {'hongguo': false});
+      expect(backup['sourceSwitches'], {'hanxiaoquan': false});
 
-      await store.setSourceEnabled('hongguo', true);
+      await store.setSourceEnabled('hanxiaoquan', true);
       await store.importBackup(jsonEncode(backup));
 
       final restarted = await restartStore(store);
-      expect(restarted.sourceEnabled('hongguo'), isFalse);
+      expect(restarted.sourceEnabled('hanxiaoquan'), isFalse);
     });
 
     test(
@@ -514,27 +514,27 @@ void main() {
         installSourceFixture();
         final store = await _open();
         final original = [for (final site in SourceSite.values) site.id];
-        await store.setSourceOrder(['guipian', 'hongguo']);
+        await store.setSourceOrder(['guipian', 'hanxiaoquan']);
         expect(
           [for (final site in SourceSite.values) site.id],
           [
             'guipian',
-            'hongguo',
-            ...original.where((id) => id != 'guipian' && id != 'hongguo'),
+            'hanxiaoquan',
+            ...original.where((id) => id != 'guipian' && id != 'hanxiaoquan'),
           ],
         );
-        await store.setSourceOrder(['hongguo']);
-        expect(store.sourceOrder, ['hongguo', 'guipian']);
+        await store.setSourceOrder(['hanxiaoquan']);
+        expect(store.sourceOrder, ['hanxiaoquan', 'guipian']);
         final backup = jsonDecode(await store.exportBackup()) as Map;
-        expect(backup['sourceOrder'], ['hongguo', 'guipian']);
+        expect(backup['sourceOrder'], ['hanxiaoquan', 'guipian']);
 
         await store.setSourceOrder(['guipian']);
         await store.importBackup(jsonEncode(backup));
 
         final restarted = await restartStore(store);
-        expect(restarted.sourceOrder, ['hongguo', 'guipian']);
+        expect(restarted.sourceOrder, ['hanxiaoquan', 'guipian']);
         expect(SourceSite.values.take(2).map((site) => site.id), [
-          'hongguo',
+          'hanxiaoquan',
           'guipian',
         ]);
       },
@@ -545,16 +545,16 @@ void main() {
       final backup =
           jsonDecode(
                 await store.exportBackup(
-                  modules: const ['hongguo', '../x', 'hongguo', 'guipian'],
+                  modules: const ['hanxiaoquan', '../x', 'hanxiaoquan', 'guipian'],
                 ),
               )
               as Map;
-      expect(backup['modules'], ['hongguo', 'guipian']);
+      expect(backup['modules'], ['hanxiaoquan', 'guipian']);
       expect(store.takeRestoredModules(), isEmpty);
 
       await store.importBackup(jsonEncode(backup));
 
-      expect(store.takeRestoredModules(), ['hongguo', 'guipian']);
+      expect(store.takeRestoredModules(), ['hanxiaoquan', 'guipian']);
       expect(store.takeRestoredModules(), isEmpty);
     });
 
@@ -659,7 +659,7 @@ void main() {
       ('a malformed source order', (data) => data['sourceOrder'] = ['../x']),
       (
         'a non-boolean source switch',
-        (data) => data['sourceSwitches'] = {'hongguo': 'off'},
+        (data) => data['sourceSwitches'] = {'hanxiaoquan': 'off'},
       ),
       (
         'a profile id with a path',
@@ -760,12 +760,12 @@ void main() {
         await store.toggleFavorite(item);
       }
       await store.saveWatch(watching(first));
-      await store.setSourceEnabled('hongguo', false);
+      await store.setSourceEnabled('hanxiaoquan', false);
       await store.removeFavorites({first.id});
-      await store.setSourceEnabled('hongguo', true);
+      await store.setSourceEnabled('hanxiaoquan', true);
       expect(store.favorites, hasLength(3));
 
-      await store.removeFavorites({first.id, third.id, 'hongguo:missing'});
+      await store.removeFavorites({first.id, third.id, 'hanxiaoquan:missing'});
       expect(store.favorites.map((item) => item.id), [second.id]);
       expect(store.following(first.id), isNull);
       expect(store.watched(first.id), isNotNull);
@@ -782,12 +782,12 @@ void main() {
         for (final item in [first, second, third]) {
           await store.saveWatch(watching(item));
         }
-        await store.setSourceEnabled('hongguo', false);
+        await store.setSourceEnabled('hanxiaoquan', false);
         await store.removeHistory({first.id});
-        await store.setSourceEnabled('hongguo', true);
+        await store.setSourceEnabled('hanxiaoquan', true);
         expect(store.history, hasLength(3));
 
-        await store.removeHistory({first.id, third.id, 'hongguo:missing'});
+        await store.removeHistory({first.id, third.id, 'hanxiaoquan:missing'});
         expect(store.history.map((entry) => entry.drama.id), [second.id]);
         expect((await restartStore(store)).history.single.drama.id, second.id);
       },

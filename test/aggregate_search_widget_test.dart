@@ -26,7 +26,7 @@ class _AggregateRepository extends FakeRepository {
           id: '$source:same',
           source: source,
           title: '同名剧',
-          episodes: source == 'hongguo' ? 12 : 8,
+          episodes: source == 'hanxiaoquan' ? 12 : 8,
           releaseStatus: 'finished',
         ),
         if (noise)
@@ -60,7 +60,7 @@ void main() {
         repository: repository,
         formFactor: FormFactor.phone,
         child: MaterialApp(
-          home: SearchPage(store: store, source: SourceSite.byId('hongguo')),
+          home: SearchPage(store: store, source: SourceSite.byId('hanxiaoquan')),
         ),
       ),
     );
@@ -103,7 +103,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('个站源 · 点一条进入对应站源播放'), findsOneWidget);
     expect(
-      find.byKey(const ValueKey('aggregate-peer-hongguo-hongguo:same')),
+      find.byKey(const ValueKey('aggregate-peer-hanxiaoquan-hanxiaoquan:same')),
       findsOneWidget,
     );
     expect(
@@ -135,7 +135,7 @@ void main() {
         repository: repository,
         formFactor: FormFactor.phone,
         child: MaterialApp(
-          home: SearchPage(store: store, source: SourceSite.byId('hongguo')),
+          home: SearchPage(store: store, source: SourceSite.byId('hanxiaoquan')),
         ),
       ),
     );
@@ -185,7 +185,7 @@ void main() {
         repository: repository,
         formFactor: FormFactor.phone,
         child: MaterialApp(
-          home: SearchPage(store: store, source: SourceSite.byId('hongguo')),
+          home: SearchPage(store: store, source: SourceSite.byId('hanxiaoquan')),
         ),
       ),
     );
@@ -194,7 +194,7 @@ void main() {
     expect(find.byKey(const ValueKey('search-source-picker')), findsOneWidget);
     // 默认保留当前源；再勾选两个指定源，取消当前源。
     await tester.tap(
-      find.byKey(const ValueKey('search-source-option-hongguo')),
+      find.byKey(const ValueKey('search-source-option-hanxiaoquan')),
     );
     await tester.pump();
     await tester.tap(
@@ -230,7 +230,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('search-scope-all')));
     await tester.pumpAndSettle();
     expect(
-      repository.catalogRequests.any((r) => r.startsWith('hongguo|')),
+      repository.catalogRequests.any((r) => r.startsWith('hanxiaoquan|')),
       isTrue,
     );
     expect(find.textContaining('指定 2 源'), findsNothing);

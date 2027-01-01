@@ -208,7 +208,7 @@ void main() {
 
       await tester.tap(find.text('真人剧'));
       await tester.pump();
-      repository.pendingCatalogs['hongguo|short_play|1']!.complete(
+      repository.pendingCatalogs['hanxiaoquan|short_play|1']!.complete(
         CatalogPage([drama('s1', title: '真人剧一')]),
       );
       await tester.pump();

@@ -12,7 +12,7 @@ import 'support/fakes.dart';
 void main() {
   test('作者字段兼容对象和旧昵称字符串，并在合并时保留', () {
     final drama = Drama.fromJson({
-      'id': 'hongguo:a',
+      'id': 'hanxiaoquan:a',
       'title': '帖子',
       'author': {
         'id': 'u1',
@@ -29,7 +29,7 @@ void main() {
     final restored = Drama.fromJson(drama.toJson());
     expect(restored.author?.avatar, 'https://example.invalid/avatar.jpg');
     final merged = Drama.fromJson({
-      'id': 'hongguo:a',
+      'id': 'hanxiaoquan:a',
       'title': '帖子更新',
     }).merge(drama);
     expect(merged.author?.name, '作者甲');
@@ -50,23 +50,23 @@ void main() {
       bio: '分享日常',
       stats: [AuthorStat('关注', '5'), AuthorStat('粉丝', '12')],
     );
-    repository.authorProfiles['hongguo|u1'] = profile;
+    repository.authorProfiles['hanxiaoquan|u1'] = profile;
     final first = Drama(
-      id: 'hongguo:post-1',
-      source: 'hongguo',
+      id: 'hanxiaoquan:post-1',
+      source: 'hanxiaoquan',
       title: '作者帖子一',
       author: profile,
     );
     final second = Drama(
-      id: 'hongguo:post-2',
-      source: 'hongguo',
+      id: 'hanxiaoquan:post-2',
+      source: 'hanxiaoquan',
       title: '作者帖子二',
       author: profile,
     );
-    repository.authorPages['hongguo|u1|1'] = CatalogPage([
+    repository.authorPages['hanxiaoquan|u1|1'] = CatalogPage([
       first,
     ], hasMore: true);
-    repository.authorPages['hongguo|u1|2'] = CatalogPage([second]);
+    repository.authorPages['hanxiaoquan|u1|2'] = CatalogPage([second]);
     await tester.pumpWidget(
       AppScope(
         repository: repository,
@@ -75,7 +75,7 @@ void main() {
           home: AuthorPage(
             repository: repository,
             store: store,
-            source: SourceSite.byId('hongguo'),
+            source: SourceSite.byId('hanxiaoquan'),
             initial: profile,
           ),
         ),
@@ -88,14 +88,14 @@ void main() {
     expect(find.textContaining('关注  5'), findsOneWidget);
     expect(find.text('作者帖子一'), findsWidgets);
     expect(
-      repository.authorRequests.any((r) => r.startsWith('info|hongguo|u1')),
+      repository.authorRequests.any((r) => r.startsWith('info|hanxiaoquan|u1')),
       isTrue,
     );
     await tester.drag(find.byType(CustomScrollView), const Offset(0, -700));
     await tester.pumpAndSettle();
     expect(find.text('作者帖子二'), findsWidgets);
     expect(
-      repository.authorRequests.any((r) => r.startsWith('page|hongguo|u1|2')),
+      repository.authorRequests.any((r) => r.startsWith('page|hanxiaoquan|u1|2')),
       isTrue,
     );
   });
@@ -105,13 +105,13 @@ void main() {
     final store = await openStore();
     const profile = AuthorProfile(id: 'u1', name: '作者甲');
     final initial = Drama(
-      id: 'hongguo:with-author',
-      source: 'hongguo',
+      id: 'hanxiaoquan:with-author',
+      source: 'hanxiaoquan',
       title: '带作者的帖子',
       author: profile,
     );
-    repository.authorProfiles['hongguo|u1'] = profile;
-    repository.authorPages['hongguo|u1'] = CatalogPage([initial]);
+    repository.authorProfiles['hanxiaoquan|u1'] = profile;
+    repository.authorPages['hanxiaoquan|u1'] = CatalogPage([initial]);
     await tester.pumpWidget(
       AppScope(
         repository: repository,

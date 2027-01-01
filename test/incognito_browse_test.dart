@@ -47,7 +47,7 @@ class _TrackingRepository extends FakeRepository {
 void main() {
   setUp(() {
     SourceSite.install(const [
-      SourceSite('hongguo', '红果', '', seasons: true),
+      SourceSite('hanxiaoquan', '红果', '', seasons: true),
       SourceSite('normal2', '普通二', ''),
       SourceSite('adult1', '限制一', '', adult: true, seasons: true),
       SourceSite('adult2', '限制二', '', adult: true),
@@ -164,10 +164,10 @@ void main() {
       await store.setSource('normal2');
 
       await store.setIncognitoBrowse('all');
-      await store.setSource('hongguo');
-      expect(store.source, 'hongguo');
-      await store.saveWatch(watching(drama('n2', source: 'hongguo')));
-      await store.rememberSearch('全部无痕搜索', source: 'hongguo');
+      await store.setSource('hanxiaoquan');
+      expect(store.source, 'hanxiaoquan');
+      await store.saveWatch(watching(drama('n2', source: 'hanxiaoquan')));
+      await store.rememberSearch('全部无痕搜索', source: 'hanxiaoquan');
       await store.rememberSearch('无站源搜索');
 
       expect(store.history, isEmpty);
@@ -202,7 +202,7 @@ void main() {
     );
     await store.saveProfile(
       name: '小号',
-      sources: const ['hongguo', 'adult1'],
+      sources: const ['hanxiaoquan', 'adult1'],
       download: false,
     );
     await store.setIncognitoBrowse('adult');
@@ -240,7 +240,7 @@ void main() {
     final files = MemoryFiles();
     final store = await openStore(const {}, null, files);
     final adultDrama = drama('a1', source: 'adult1', episodes: 5);
-    final normalDrama = drama('n1', source: 'hongguo', episodes: 5);
+    final normalDrama = drama('n1', source: 'hanxiaoquan', episodes: 5);
     await store.toggleFavorite(adultDrama);
     await store.toggleFavorite(normalDrama);
     await store.setIncognitoBrowse('adult');
