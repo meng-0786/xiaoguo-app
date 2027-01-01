@@ -754,6 +754,26 @@ class _SearchPageState extends State<SearchPage> {
           : null,
     );
     final tabs = _categoryTabs(context);
+    final ambientColors = Theme.of(context).colorScheme;
+    // HGhubX 3.10.4：搜索页同样有淡淡的氛围渐变底。
+    final searchAmbient = BoxDecoration(
+      color: ambientColors.surface,
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          Color.alphaBlend(
+            ambientColors.primary.withValues(alpha: 0.10),
+            ambientColors.surface,
+          ),
+          ambientColors.surface,
+          Color.alphaBlend(
+            ambientColors.tertiary.withValues(alpha: 0.08),
+            ambientColors.surface,
+          ),
+        ],
+      ),
+    );
     if (AppScope.of(context).television) {
       return Scaffold(
         body: Column(
@@ -784,17 +804,20 @@ class _SearchPageState extends State<SearchPage> {
         titleSpacing: 0,
         title: Padding(padding: const EdgeInsets.only(right: 16), child: field),
       ),
-      body: SafeArea(
-        top: false,
-        bottom: false,
-        child: Column(
-          children: [
-            _scopeBar(context),
-            _specifiedSourcesBar(context),
-            if (!_globalSearch) _sourceTabs(context),
-            if (tabs != null && !_globalSearch) tabs,
-            Expanded(child: _withSwipe(FadeSwitcher(child: _body(context)))),
-          ],
+      body: DecoratedBox(
+        decoration: searchAmbient,
+        child: SafeArea(
+          top: false,
+          bottom: false,
+          child: Column(
+            children: [
+              _scopeBar(context),
+              _specifiedSourcesBar(context),
+              if (!_globalSearch) _sourceTabs(context),
+              if (tabs != null && !_globalSearch) tabs,
+              Expanded(child: _withSwipe(FadeSwitcher(child: _body(context)))),
+            ],
+          ),
         ),
       ),
     );
