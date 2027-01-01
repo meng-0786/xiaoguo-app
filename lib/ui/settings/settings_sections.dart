@@ -20,6 +20,7 @@ import '../../resource_settings.dart';
 import '../../resource_settings_editor.dart';
 import '../../window_on_top.dart';
 import '../app_scope.dart';
+import '../home/playback_settings_panel.dart';
 import '../player/danmaku_settings.dart';
 import '../users/users_view.dart';
 import '../widgets/focus_ring.dart';
@@ -360,12 +361,26 @@ class SettingsSection extends StatelessWidget {
             ),
           ),
           if (Platform.isAndroid) const _RenderingTile(),
-          SwitchTile(
-            title: tr('自动播放下一集'),
-            subtitle: tr('本集播完后自动连播下一集'),
-            value: preferences.autoAdvance,
-            onChanged: (value) =>
-                savePreferences(preferences.copyWith(autoAdvance: value)),
+          ValueTile<String>(
+            key: const ValueKey('settings-autoplay-mode'),
+            title: tr('自动连播'),
+            subtitle: tr('播完当前集后：播完暂停 / 仅同剧 / 连续播放'),
+            options: const {'播完暂停': '播完暂停', '仅同剧': '仅同剧', '连续播放': '连续播放'},
+            value: !preferences.autoAdvance
+                ? '播完暂停'
+                : (store.feedPlaybackSettings['autoplay'] == '连续播放'
+                      ? '连续播放'
+                      : '仅同剧'),
+            onChanged: (value) => saveSetting(context, () async {
+              await store.setPlaybackPreferences(
+                preferences.copyWith(autoAdvance: value != '播完暂停'),
+              );
+              await store.setFeedPlaybackSettings({
+                ...store.feedPlaybackSettings,
+                'autoplay': value,
+              });
+              feedPlaybackSettings.autoplay = value;
+            }),
           ),
           ValueTile<PlaybackBufferMode>(
             title: tr('播放缓冲'),
@@ -702,6 +717,48 @@ class SettingsSection extends StatelessWidget {
             value: preferences.showNetworkSpeed,
             onChanged: (value) =>
                 savePreferences(preferences.copyWith(showNetworkSpeed: value)),
+          ),
+          SettingsTile(
+            key: const ValueKey('settings-minimal-controls'),
+            title: tr('极简画面'),
+            subtitle: tr('隐藏可选画面按钮；「更多」始终保留'),
+            onTap: () => saveSetting(context, () async {
+              for (final key in const [
+                'favorite',
+                'episodes',
+                'mute',
+                'swipe',
+                'fullscreen',
+                'landscape_episodes',
+                'landscape_quality',
+                'landscape_speed',
+                'landscape_mini',
+                'landscape_lock',
+              ]) {
+                await store.setFeedButtonVisible(key, false);
+              }
+            }),
+          ),
+          SettingsTile(
+            key: const ValueKey('settings-restore-controls'),
+            title: tr('恢复画面按钮'),
+            subtitle: tr('重新显示全部画面按钮'),
+            onTap: () => saveSetting(context, () async {
+              for (final key in const [
+                'favorite',
+                'episodes',
+                'mute',
+                'swipe',
+                'fullscreen',
+                'landscape_episodes',
+                'landscape_quality',
+                'landscape_speed',
+                'landscape_mini',
+                'landscape_lock',
+              ]) {
+                await store.setFeedButtonVisible(key, true);
+              }
+            }),
           ),
         ],
       ),

@@ -57,7 +57,35 @@ class SettingsCard extends StatelessWidget {
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => GroupCard(children: children);
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    // 2027-01-01：用户要求排版像 HGhubX 3.10.4——一组是一张连续卡片，
+    // 行与行之间用细线分隔，不再每一行一个独立胶囊。
+    return Material(
+      color: colors.surfaceContainer.withValues(alpha: capsuleAlpha),
+      shape: smoothShape(
+        18,
+        side: BorderSide(color: colors.outlineVariant.withValues(alpha: .35)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (index, child) in children.indexed) ...[
+            child,
+            if (index != children.length - 1)
+              Divider(
+                height: 1,
+                thickness: 1,
+                indent: 16,
+                endIndent: 16,
+                color: colors.outlineVariant.withValues(alpha: .35),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
 }
 
 class SwitchTile extends StatelessWidget {
