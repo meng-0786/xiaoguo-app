@@ -200,10 +200,6 @@ class _FeedPlaybackSettingsPanelState
   }
 
   Future<void> _openDanmakuSettings() async {
-    if (!session.danmakuSupported) {
-      _toast(tr('这部片源没有弹幕'));
-      return;
-    }
     // HGhubX 3.10.4：首页「更多 → 弹幕」打开完整弹幕设置（显示弹幕、样式、
     // 合并重复、显示区域、屏蔽词）；设置页里只留一个弹幕开关。
     await showModalBottomSheet<void>(
