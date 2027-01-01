@@ -1722,6 +1722,11 @@ class LocalStore extends ChangeNotifier {
 
   Future<void> setOledBurnInProtection(bool value) =>
       _setting('oledBurnInProtection', value);
+
+  /// 微光效果：播放画面底部叠加一层柔和的主题色光晕。默认关。
+  bool get ambientGlow => _settings['ambientGlow'] == true;
+
+  Future<void> setAmbientGlow(bool value) => _setting('ambientGlow', value);
   Future<void> setTranslateContent(bool value) =>
       _setting('translateContent', value);
   Future<void> setBlurCoversButton(bool value) =>

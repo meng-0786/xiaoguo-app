@@ -236,6 +236,14 @@ class SettingsSection extends StatelessWidget {
               ),
             ),
           SwitchTile(
+            key: const ValueKey('settings-ambient-glow'),
+            title: tr('微光效果'),
+            subtitle: tr('播放画面底部会有一层柔和的主题色光晕；关闭可省电'),
+            value: store.ambientGlow,
+            onChanged: (value) =>
+                saveSetting(context, () => store.setAmbientGlow(value)),
+          ),
+          SwitchTile(
             key: const ValueKey('settings-auto-select-route'),
             title: tr('自动选择线路'),
             subtitle: tr('默认线路不可用时自动试下一条可用线路；关闭后保留手动切换'),

@@ -1229,6 +1229,27 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
                   Positioned.fill(
                     child: PlayerVideo(handle: handle, player: session.player),
                   ),
+                  if (widget.store.ambientGlow)
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: RadialGradient(
+                              center: const Alignment(0, 1.25),
+                              radius: 1.05,
+                              colors: [
+                                Theme.of(
+                                  context,
+                                ).colorScheme.primary.withValues(alpha: 0.34),
+                                Theme.of(
+                                  context,
+                                ).colorScheme.primary.withValues(alpha: 0.0),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   if (session.paused &&
                       !session.loading &&
                       session.error == null)
