@@ -235,6 +235,23 @@ class SettingsSection extends StatelessWidget {
                 () => store.setFeedButtonVisible(entry.$1, value),
               ),
             ),
+          ValueTile<double>(
+            key: const ValueKey('settings-overlay-opacity'),
+            title: tr('淡化透明度'),
+            subtitle: tr('播放画面上的标签/胶囊浮层的透明度'),
+            options: {
+              0.4: '40%',
+              0.55: '55%',
+              0.68: '68%',
+              0.85: '85%',
+              1.0: '100%',
+            },
+            value: store.playbackOverlayOpacity,
+            onChanged: (value) => saveSetting(
+              context,
+              () => store.setPlaybackOverlayOpacity(value),
+            ),
+          ),
           for (final entry in const [
             ('landscape_episodes', '横屏：选集按钮'),
             ('landscape_quality', '横屏：清晰度按钮'),

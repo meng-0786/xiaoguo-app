@@ -1264,7 +1264,10 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
                     Positioned(
                       right: 14,
                       top: MediaQuery.paddingOf(context).top + 10,
-                      child: _FeedTag(text: _settings.quality),
+                      child: _FeedTag(
+                        text: _settings.quality,
+                        opacity: widget.store.playbackOverlayOpacity,
+                      ),
                     ),
                   if (widget.store.showPlaybackInfo && !_minimalChrome)
                     Positioned(
@@ -1274,6 +1277,7 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
                         key: const ValueKey('feed-playback-info'),
                         text:
                             '${session.qualityLabel} · ${session.routeIndex + 1}/${session.routeCount} · ${session.speed}× · ${session.local ? tr('本地') : tr('在线')}',
+                        opacity: widget.store.playbackOverlayOpacity,
                       ),
                     ),
                   if (!_minimalChrome)
@@ -1344,6 +1348,8 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
                                     text: '#$tag',
                                     onTap: () => _openTag(tag),
                                     onLongPress: () => _blockTag(tag),
+                                    opacity:
+                                        widget.store.playbackOverlayOpacity,
                                   ),
                               ],
                             ),
@@ -1612,29 +1618,39 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
 }
 
 class _FeedTag extends StatelessWidget {
-  const _FeedTag({super.key, required this.text, this.onTap, this.onLongPress});
+  const _FeedTag({
+    super.key,
+    required this.text,
+    this.onTap,
+    this.onLongPress,
+    this.opacity = 1,
+  });
   final String text;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
+  final double opacity;
 
   @override
-  Widget build(BuildContext context) => GestureDetector(
-    behavior: HitTestBehavior.opaque,
-    onTap: onTap,
-    onLongPress: onLongPress,
-    child: Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.45),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
-      ),
-      child: Text(
-        text,
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 11.5,
-          fontWeight: FontWeight.w600,
+  Widget build(BuildContext context) => Opacity(
+    opacity: opacity,
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      onLongPress: onLongPress,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.45),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+        ),
+        child: Text(
+          text,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 11.5,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ),
     ),

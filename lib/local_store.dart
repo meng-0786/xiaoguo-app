@@ -1727,6 +1727,16 @@ class LocalStore extends ChangeNotifier {
   bool get ambientGlow => _settings['ambientGlow'] == true;
 
   Future<void> setAmbientGlow(bool value) => _setting('ambientGlow', value);
+
+  /// 播放画面标签/胶囊浮层的淡化透明度（40%–100%，默认 68%）。
+  double get playbackOverlayOpacity {
+    final value = _settings['playbackOverlayOpacity'];
+    if (value is num) return value.clamp(0.4, 1.0).toDouble();
+    return 0.68;
+  }
+
+  Future<void> setPlaybackOverlayOpacity(double value) =>
+      _setting('playbackOverlayOpacity', value.clamp(0.4, 1.0).toDouble());
   Future<void> setTranslateContent(bool value) =>
       _setting('translateContent', value);
   Future<void> setBlurCoversButton(bool value) =>
