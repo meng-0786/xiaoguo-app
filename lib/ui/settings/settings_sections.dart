@@ -218,6 +218,23 @@ class SettingsSection extends StatelessWidget {
             onChanged: (value) =>
                 saveSetting(context, () => store.setAutoHideControls(value)),
           ),
+          for (final entry in const [
+            ('favorite', '收藏按钮'),
+            ('episodes', '选集按钮'),
+            ('mute', '静音按钮'),
+            ('swipe', '上下划切集按钮'),
+            ('fullscreen', '全屏按钮'),
+          ])
+            SwitchTile(
+              key: ValueKey('settings-feed-button-${entry.$1}'),
+              title: tr(entry.$2),
+              subtitle: tr('关闭后首页竖屏隐藏这个画面按钮；「更多」始终保留'),
+              value: store.feedButtonVisible(entry.$1),
+              onChanged: (value) => saveSetting(
+                context,
+                () => store.setFeedButtonVisible(entry.$1, value),
+              ),
+            ),
           SwitchTile(
             key: const ValueKey('settings-block-tag-content'),
             title: tr('内容屏蔽'),
@@ -856,12 +873,13 @@ class SettingsSection extends StatelessWidget {
     String probe;
     HttpClient? client;
     try {
-      client = HttpClient()
-        ..connectionTimeout = const Duration(seconds: 5);
+      client = HttpClient()..connectionTimeout = const Duration(seconds: 5);
       final request = await client
           .headUrl(Uri.parse('https://www.baidu.com/'))
           .timeout(const Duration(seconds: 6));
-      final response = await request.close().timeout(const Duration(seconds: 6));
+      final response = await request.close().timeout(
+        const Duration(seconds: 6),
+      );
       await response.drain<void>().catchError((Object _) {});
       probe = tr('成功 · HTTP {0} · {1} ms', [
         response.statusCode,
@@ -880,9 +898,7 @@ class SettingsSection extends StatelessWidget {
         Platform.operatingSystem,
         Platform.operatingSystemVersion,
       ]),
-      tr('版本：{0}', [
-        formatDisplayVersion(AppScope.of(context).version),
-      ]),
+      tr('版本：{0}', [formatDisplayVersion(AppScope.of(context).version)]),
       tr('代理模式：{0}', [editor.settings?.proxyMode ?? 'auto']),
       tr('测试连接 https://www.baidu.com/：{0}', [probe]),
       tr('缓存上限：{0} MB', [store.cacheLimitMb]),
@@ -1029,10 +1045,8 @@ class SettingsSection extends StatelessWidget {
             key: const ValueKey('settings-lan-interconnect'),
             title: tr('局域网互联'),
             subtitle: tr('设备：{0}', [store.lanDeviceName]),
-            onTap: () => open(
-              tr('局域网互联'),
-              (_) => LanInterconnectPage(store: store),
-            ),
+            onTap: () =>
+                open(tr('局域网互联'), (_) => LanInterconnectPage(store: store)),
           ),
           SettingsTile(
             icon: Icons.lan_outlined,

@@ -1044,10 +1044,11 @@ class LocalStore extends ChangeNotifier {
     return _setting('lanPairedDeviceIds', [...current, value]);
   }
 
-  Future<void> removeLanPairedDevice(String id) => _setting(
-    'lanPairedDeviceIds',
-    [for (final item in lanPairedDeviceIds) if (item != id) item],
-  );
+  Future<void> removeLanPairedDevice(String id) =>
+      _setting('lanPairedDeviceIds', [
+        for (final item in lanPairedDeviceIds)
+          if (item != id) item,
+      ]);
 
   bool get strictSecurityMode {
     final value = _settings['strictSecurityMode'];
@@ -1662,13 +1663,11 @@ class LocalStore extends ChangeNotifier {
         : 'medium';
   }
 
-  Future<void> setHapticFeedbackLevel(String value) => _setting(
-    'hapticFeedbackLevel',
-    switch (value) {
-      'off' || 'light' || 'medium' || 'strong' => value,
-      _ => 'medium',
-    },
-  );
+  Future<void> setHapticFeedbackLevel(String value) =>
+      _setting('hapticFeedbackLevel', switch (value) {
+        'off' || 'light' || 'medium' || 'strong' => value,
+        _ => 'medium',
+      });
 
   /// 字体加粗：system（跟随系统辅助功能）/ on / off。
   String get fontWeightMode {
@@ -1678,13 +1677,11 @@ class LocalStore extends ChangeNotifier {
         : 'system';
   }
 
-  Future<void> setFontWeightMode(String value) => _setting(
-    'fontWeightMode',
-    switch (value) {
-      'on' || 'off' || 'system' => value,
-      _ => 'system',
-    },
-  );
+  Future<void> setFontWeightMode(String value) =>
+      _setting('fontWeightMode', switch (value) {
+        'on' || 'off' || 'system' => value,
+        _ => 'system',
+      });
 
   /// 首页播放时显示实时播放信息浮层（画质/线路/倍速/本地或在线）。
   bool get showPlaybackInfo => _settings['showPlaybackInfo'] == true;
@@ -1700,13 +1697,19 @@ class LocalStore extends ChangeNotifier {
         : 'off';
   }
 
-  Future<void> setAutoHideControls(String value) => _setting(
-    'autoHideControls',
-    switch (value) {
-      'off' || '3' || '5' || '10' => value,
-      _ => 'off',
-    },
-  );
+  Future<void> setAutoHideControls(String value) =>
+      _setting('autoHideControls', switch (value) {
+        'off' || '3' || '5' || '10' => value,
+        _ => 'off',
+      });
+
+  /// 首页 Feed 竖屏的画面按钮显隐（收藏/选集/静音/上下划切集/全屏）。
+  /// 没设置过默认显示；「更多」始终保留，不在这个列表里。
+  bool feedButtonVisible(String key) =>
+      _settings['feedButtonVisible_$key'] != false;
+
+  Future<void> setFeedButtonVisible(String key, bool value) =>
+      _setting('feedButtonVisible_$key', value);
   Future<void> setTranslateContent(bool value) =>
       _setting('translateContent', value);
   Future<void> setBlurCoversButton(bool value) =>

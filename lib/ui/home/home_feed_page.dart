@@ -557,7 +557,8 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
   String _error = '';
 
   void _openTag(String tag) {
-    final source = widget.store.sources
+    final source =
+        widget.store.sources
             .where((site) => site.id == widget.drama.source)
             .firstOrNull ??
         SourceSite.byId(widget.drama.source);
@@ -579,9 +580,7 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
       context: context,
       builder: (dialog) => AlertDialog(
         title: Text(tr('屏蔽标签「{0}」？', [cleaned])),
-        content: Text(
-          tr('含这个标签的内容会在浏览列表里隐藏，不会删除收藏和观看记录。可在 设置→播放→内容屏蔽 里恢复。'),
-        ),
+        content: Text(tr('含这个标签的内容会在浏览列表里隐藏，不会删除收藏和观看记录。可在 设置→播放→内容屏蔽 里恢复。')),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialog, false),
@@ -1262,18 +1261,19 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
                       bottom: bottom + 82,
                       child: Column(
                         children: [
-                          _FeedAction(
-                            key: const ValueKey('feed-favorite'),
-                            icon: favourite
-                                ? Icons.bookmark_rounded
-                                : Icons.bookmark_border_rounded,
-                            label: favourite ? tr('已收藏') : tr('收藏'),
-                            active: favourite,
-                            onTap: () async {
-                              await widget.store.toggleFavorite(drama);
-                              if (mounted) setState(() {});
-                            },
-                          ),
+                          if (widget.store.feedButtonVisible('favorite'))
+                            _FeedAction(
+                              key: const ValueKey('feed-favorite'),
+                              icon: favourite
+                                  ? Icons.bookmark_rounded
+                                  : Icons.bookmark_border_rounded,
+                              label: favourite ? tr('已收藏') : tr('收藏'),
+                              active: favourite,
+                              onTap: () async {
+                                await widget.store.toggleFavorite(drama);
+                                if (mounted) setState(() {});
+                              },
+                            ),
                           const SizedBox(height: 16),
                           _FeedAction(
                             key: const ValueKey('feed-more'),
@@ -1337,76 +1337,80 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
                       bottom: bottom,
                       child: Row(
                         children: [
-                          Expanded(
-                            child: Material(
-                              color: Colors.white.withValues(alpha: 0.12),
-                              shape: const StadiumBorder(),
-                              clipBehavior: Clip.antiAlias,
-                              child: InkWell(
-                                key: ValueKey('feed-episodes-${drama.id}'),
-                                onTap: _openEpisodes,
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                    vertical: 10,
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      const Icon(
-                                        Icons.format_list_numbered_rounded,
-                                        size: 19,
-                                        color: Colors.white,
-                                      ),
-                                      const SizedBox(width: 7),
-                                      Expanded(
-                                        child: Text(
-                                          tr('选集 · 第 {0} 集/共 {1} 集', [
-                                            episodes[session.index].number,
-                                            episodes.length,
-                                          ]),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 12.5,
-                                            fontWeight: FontWeight.w600,
+                          if (widget.store.feedButtonVisible('episodes'))
+                            Expanded(
+                              child: Material(
+                                color: Colors.white.withValues(alpha: 0.12),
+                                shape: const StadiumBorder(),
+                                clipBehavior: Clip.antiAlias,
+                                child: InkWell(
+                                  key: ValueKey('feed-episodes-${drama.id}'),
+                                  onTap: _openEpisodes,
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 10,
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        const Icon(
+                                          Icons.format_list_numbered_rounded,
+                                          size: 19,
+                                          color: Colors.white,
+                                        ),
+                                        const SizedBox(width: 7),
+                                        Expanded(
+                                          child: Text(
+                                            tr('选集 · 第 {0} 集/共 {1} 集', [
+                                              episodes[session.index].number,
+                                              episodes.length,
+                                            ]),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 12.5,
+                                              fontWeight: FontWeight.w600,
+                                            ),
                                           ),
                                         ),
-                                      ),
-                                      const Icon(
-                                        Icons.expand_less_rounded,
-                                        size: 19,
-                                        color: Colors.white70,
-                                      ),
-                                    ],
+                                        const Icon(
+                                          Icons.expand_less_rounded,
+                                          size: 19,
+                                          color: Colors.white70,
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
-                          ),
                           const SizedBox(width: 8),
-                          _FeedControlButton(
-                            key: const ValueKey('feed-mute-control'),
-                            icon: _settings.muted
-                                ? Icons.volume_off_rounded
-                                : Icons.volume_up_rounded,
-                            active: _settings.muted,
-                            onTap: _toggleMute,
-                          ),
+                          if (widget.store.feedButtonVisible('mute'))
+                            _FeedControlButton(
+                              key: const ValueKey('feed-mute-control'),
+                              icon: _settings.muted
+                                  ? Icons.volume_off_rounded
+                                  : Icons.volume_up_rounded,
+                              active: _settings.muted,
+                              onTap: _toggleMute,
+                            ),
                           const SizedBox(width: 8),
-                          _FeedControlButton(
-                            key: const ValueKey('feed-swipe-control'),
-                            icon: Icons.swap_vert_rounded,
-                            active: _settings.swipeEpisode,
-                            onTap: _toggleSwipeEpisode,
-                          ),
+                          if (widget.store.feedButtonVisible('swipe'))
+                            _FeedControlButton(
+                              key: const ValueKey('feed-swipe-control'),
+                              icon: Icons.swap_vert_rounded,
+                              active: _settings.swipeEpisode,
+                              onTap: _toggleSwipeEpisode,
+                            ),
                           const SizedBox(width: 8),
-                          _FeedControlButton(
-                            key: const ValueKey('feed-fullscreen-control'),
-                            icon: Icons.fullscreen_rounded,
-                            active: false,
-                            onTap: () => unawaited(_openFullscreen()),
-                          ),
+                          if (widget.store.feedButtonVisible('fullscreen'))
+                            _FeedControlButton(
+                              key: const ValueKey('feed-fullscreen-control'),
+                              icon: Icons.fullscreen_rounded,
+                              active: false,
+                              onTap: () => unawaited(_openFullscreen()),
+                            ),
                         ],
                       ),
                     ),
@@ -1587,12 +1591,7 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
 }
 
 class _FeedTag extends StatelessWidget {
-  const _FeedTag({
-    super.key,
-    required this.text,
-    this.onTap,
-    this.onLongPress,
-  });
+  const _FeedTag({super.key, required this.text, this.onTap, this.onLongPress});
   final String text;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
