@@ -56,21 +56,45 @@ class MinePage extends StatelessWidget {
   final VoidCallback onExitUp;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: HubPalette.of(context).bg,
-    body: SafeArea(
-      top: false,
-      bottom: false,
-      child: ListenableBuilder(
-        listenable: store,
-        builder: (context, _) => switch (AppScope.formFactorOf(context)) {
-          FormFactor.phone => _phone(context),
-          FormFactor.pad || FormFactor.window => _wide(context),
-          FormFactor.television => _television(context),
-        },
+  Widget build(BuildContext context) {
+    final palette = HubPalette.of(context);
+    final colors = Theme.of(context).colorScheme;
+    // HGhubX 3.10.4：我的页和设置页一样有淡淡的氛围渐变底。
+    return Scaffold(
+      backgroundColor: palette.bg,
+      body: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Color.alphaBlend(
+                colors.primary.withValues(alpha: 0.08),
+                palette.bg,
+              ),
+              palette.bg,
+              Color.alphaBlend(
+                colors.tertiary.withValues(alpha: 0.06),
+                palette.bg,
+              ),
+            ],
+          ),
+        ),
+        child: SafeArea(
+          top: false,
+          bottom: false,
+          child: ListenableBuilder(
+            listenable: store,
+            builder: (context, _) => switch (AppScope.formFactorOf(context)) {
+              FormFactor.phone => _phone(context),
+              FormFactor.pad || FormFactor.window => _wide(context),
+              FormFactor.television => _television(context),
+            },
+          ),
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   void _openHistory(BuildContext context) =>
       openPage<void>(context, (_) => HistoryPage(store: store));
