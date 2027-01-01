@@ -552,17 +552,6 @@ class _PhoneAppearance extends StatelessWidget {
     DockMaterial.liquidGlass || DockMaterial.particleDots => tr('自动 · 液态玻璃已启用'),
   };
 
-  Future<void> _chooseBlurLaunch(BuildContext context) async {
-    final picked = await showOptionDialog<String>(
-      context,
-      title: tr('开屏自动模糊封面'),
-      options: coverBlurLaunchModes,
-      selected: store.blurCoversLaunch,
-    );
-    if (picked == null || !context.mounted) return;
-    await saveSetting(context, () => store.setBlurCoversLaunch(picked));
-  }
-
   Future<void> _chooseDisplayMode(BuildContext context) async {
     final current = platformDisplayMode(store.displayMode);
     final picked = await showOptionDialog<String>(
@@ -637,12 +626,7 @@ class _PhoneAppearance extends StatelessWidget {
         key: const ValueKey('appearance-haptic-feedback'),
         title: tr('按键震动反馈'),
         subtitle: tr('点击按键与手势操作时的触感反馈强度'),
-        options: const {
-          'off': '关',
-          'light': '轻',
-          'medium': '中',
-          'strong': '强',
-        },
+        options: const {'off': '关', 'light': '轻', 'medium': '中', 'strong': '强'},
         value: store.hapticFeedbackLevel,
         onChanged: (value) =>
             saveSetting(context, () => store.setHapticFeedbackLevel(value)),
@@ -742,28 +726,6 @@ class _PhoneAppearance extends StatelessWidget {
         value: store.exploreBanner,
         onChanged: (value) =>
             saveSetting(context, () => store.setExploreBanner(value)),
-      ),
-      SwitchTile(
-        title: tr('在主页显示模糊封面按钮'),
-        subtitle: tr('发现页站源按钮左边显示眼睛按钮，点一下模糊封面，再点恢复'),
-        value: store.blurCoversButton,
-        onChanged: (value) =>
-            saveSetting(context, () => store.setBlurCoversButton(value)),
-      ),
-      SwitchTile(
-        title: tr('模糊所有界面的封面'),
-        subtitle: tr('关闭后只模糊发现页的封面'),
-        value: store.blurCoversButton && store.blurAllCovers,
-        onChanged: store.blurCoversButton
-            ? (value) =>
-                  saveSetting(context, () => store.setBlurAllCovers(value))
-            : null,
-      ),
-      SettingsTile(
-        key: const ValueKey('appearance-blur-launch'),
-        title: tr('开屏自动模糊封面'),
-        subtitle: coverBlurLaunchModes[store.blurCoversLaunch],
-        onTap: store.blurCoversButton ? () => _chooseBlurLaunch(context) : null,
       ),
       SettingsTile(
         key: const ValueKey('appearance-display-mode'),

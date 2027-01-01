@@ -111,7 +111,10 @@ BoxDecoration _settingsAmbientDecoration(BuildContext context) {
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
       colors: [
-        Color.alphaBlend(colors.primary.withValues(alpha: 0.10), colors.surface),
+        Color.alphaBlend(
+          colors.primary.withValues(alpha: 0.10),
+          colors.surface,
+        ),
         colors.surface,
         Color.alphaBlend(
           colors.tertiary.withValues(alpha: 0.08),
@@ -224,11 +227,7 @@ class _SettingsPageState extends State<SettingsPage> {
         '${playback.danmaku ? tr('开启') : tr('关闭')} · ${(playback.danmakuOpacity * 100).round()}%',
       SettingsGroup.bindings => tr('播放器键位与鼠标控制'),
       SettingsGroup.privacy =>
-        Platform.isWindows
-            ? tr('无痕浏览、封面模糊与贴边隐藏')
-            : scope.television
-            ? tr('无痕浏览')
-            : tr('无痕浏览、封面模糊'),
+        Platform.isWindows ? tr('无痕浏览与贴边隐藏') : tr('无痕浏览'),
       SettingsGroup.download => [
         downloadQuality,
         settings == null

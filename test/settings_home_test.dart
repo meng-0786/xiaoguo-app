@@ -97,11 +97,14 @@ void main() {
       '预设色板',
       '手机列表布局',
       '发现页显示横幅卡片',
-      '开屏自动模糊封面',
       '界面模式',
     ]) {
       expect(find.text(label), findsOneWidget, reason: label);
     }
+    // 封面模糊设置已废弃（封面直接显示），不应再出现在外观页。
+    expect(find.text('在主页显示模糊封面按钮'), findsNothing);
+    expect(find.text('模糊所有界面的封面'), findsNothing);
+    expect(find.text('开屏自动模糊封面'), findsNothing);
     expect(find.text('三列海报'), findsOneWidget);
     expect(find.text('自动 · 液态玻璃已启用'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('appearance-glass-effect')));

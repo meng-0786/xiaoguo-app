@@ -687,7 +687,6 @@ class SettingsSection extends StatelessWidget {
   }
 
   List<Widget> _privacy(BuildContext context) {
-    final television = AppScope.of(context).television;
     return [
       SettingsCard(
         children: [
@@ -701,43 +700,6 @@ class SettingsSection extends StatelessWidget {
           ),
         ],
       ),
-      if (!television)
-        SettingsCard(
-          children: [
-            SwitchTile(
-              title: tr('封面模糊按钮'),
-              subtitle: tr('在发现页顶栏显示眼睛开关'),
-              value: store.blurCoversButton,
-              onChanged: (value) =>
-                  saveSetting(context, () => store.setBlurCoversButton(value)),
-            ),
-            SwitchTile(
-              title: tr('全局模糊封面'),
-              subtitle: store.blurCoversButton
-                  ? tr('关闭时仅模糊发现页')
-                  : tr('需先开启封面模糊按钮'),
-              value: store.blurCoversButton && store.blurAllCovers,
-              onChanged: store.blurCoversButton
-                  ? (value) => saveSetting(
-                      context,
-                      () => store.setBlurAllCovers(value),
-                    )
-                  : null,
-            ),
-            ValueTile<String>(
-              title: tr('开屏自动模糊'),
-              subtitle: store.blurCoversButton ? null : tr('需先开启封面模糊按钮'),
-              options: coverBlurLaunchModes,
-              value: store.blurCoversLaunch,
-              onChanged: store.blurCoversButton
-                  ? (value) => saveSetting(
-                      context,
-                      () => store.setBlurCoversLaunch(value),
-                    )
-                  : null,
-            ),
-          ],
-        ),
       if (Platform.isWindows)
         SettingsCard(
           children: [
