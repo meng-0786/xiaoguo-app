@@ -1669,6 +1669,22 @@ class LocalStore extends ChangeNotifier {
       _ => 'medium',
     },
   );
+
+  /// 字体加粗：system（跟随系统辅助功能）/ on / off。
+  String get fontWeightMode {
+    final value = _settings['fontWeightMode'];
+    return value == 'on' || value == 'off' || value == 'system'
+        ? value as String
+        : 'system';
+  }
+
+  Future<void> setFontWeightMode(String value) => _setting(
+    'fontWeightMode',
+    switch (value) {
+      'on' || 'off' || 'system' => value,
+      _ => 'system',
+    },
+  );
   Future<void> setTranslateContent(bool value) =>
       _setting('translateContent', value);
   Future<void> setBlurCoversButton(bool value) =>

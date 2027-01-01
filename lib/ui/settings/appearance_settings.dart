@@ -639,6 +639,15 @@ class _PhoneAppearance extends StatelessWidget {
         onChanged: (value) =>
             saveSetting(context, () => store.setHapticFeedbackLevel(value)),
       ),
+      ValueTile<String>(
+        key: const ValueKey('appearance-font-weight'),
+        title: tr('字体加粗'),
+        subtitle: tr('加粗界面文字：可跟随系统辅助功能，也可手动开启或关闭'),
+        options: const {'system': '跟随系统', 'on': '开启', 'off': '关闭'},
+        value: store.fontWeightMode,
+        onChanged: (value) =>
+            saveSetting(context, () => store.setFontWeightMode(value)),
+      ),
       SettingsTile(
         key: const ValueKey('appearance-glass-effect'),
         icon: Icons.grain_rounded,

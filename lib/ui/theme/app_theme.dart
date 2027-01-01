@@ -192,11 +192,23 @@ abstract final class AppTheme {
         return null;
       });
 
+  static TextStyle? _boldStyle(TextStyle? style) {
+    if (style == null) return null;
+    final weight = switch (style.fontWeight) {
+      FontWeight.w500 || FontWeight.w600 => FontWeight.w700,
+      FontWeight.w700 => FontWeight.w800,
+      FontWeight.w800 || FontWeight.w900 => FontWeight.w900,
+      _ => FontWeight.w600,
+    };
+    return style.copyWith(fontWeight: weight);
+  }
+
   static ThemeData build(
     Color seed,
     Brightness brightness, {
     required bool television,
     bool pureBlack = false,
+    bool bold = false,
   }) {
     final dark = brightness == Brightness.dark;
     final white = seed == Colors.white;
@@ -257,7 +269,7 @@ abstract final class AppTheme {
           fontFeatures: const [FontFeature.tabularFigures()],
         );
 
-    final textTheme = TextTheme(
+    final baseTextTheme = TextTheme(
       displaySmall: text(48, FontWeight.w700, ink, h: 1.1),
       headlineMedium: text(28, FontWeight.w700, ink, h: 1.2),
       headlineSmall: text(22, FontWeight.w700, ink, h: 1.25),
@@ -271,6 +283,22 @@ abstract final class AppTheme {
       labelMedium: text(13, FontWeight.w500, muted, h: 1.4),
       labelSmall: text(12, FontWeight.w500, muted),
     );
+    final textTheme = bold
+        ? baseTextTheme.copyWith(
+            displaySmall: _boldStyle(baseTextTheme.displaySmall),
+            headlineMedium: _boldStyle(baseTextTheme.headlineMedium),
+            headlineSmall: _boldStyle(baseTextTheme.headlineSmall),
+            titleLarge: _boldStyle(baseTextTheme.titleLarge),
+            titleMedium: _boldStyle(baseTextTheme.titleMedium),
+            titleSmall: _boldStyle(baseTextTheme.titleSmall),
+            bodyLarge: _boldStyle(baseTextTheme.bodyLarge),
+            bodyMedium: _boldStyle(baseTextTheme.bodyMedium),
+            bodySmall: _boldStyle(baseTextTheme.bodySmall),
+            labelLarge: _boldStyle(baseTextTheme.labelLarge),
+            labelMedium: _boldStyle(baseTextTheme.labelMedium),
+            labelSmall: _boldStyle(baseTextTheme.labelSmall),
+          )
+        : baseTextTheme;
 
     InputBorder inputBorder(Color color, [double width = 1]) =>
         SmoothInputBorder(

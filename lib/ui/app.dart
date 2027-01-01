@@ -70,7 +70,7 @@ class _DuanjuAppState extends State<DuanjuApp> with WidgetsBindingObserver {
   int? _profileEpoch;
   var _television = false;
   var _phone = false;
-  (Color, bool, bool)? _themeKey;
+  (Color, bool, bool, bool)? _themeKey;
   CoverBlur? _coverBlur;
   late (ThemeData, ThemeData) _themes;
   WebDavSyncController? _webDavSync;
@@ -456,16 +456,27 @@ class _DuanjuAppState extends State<DuanjuApp> with WidgetsBindingObserver {
     final seed =
         systemColor ?? Color((store?.themeColor ?? ThemeColor.orange).seed);
     final pureBlack = store?.pureBlack ?? false;
+    final fontWeightMode = store?.fontWeightMode ?? 'system';
+    final boldFont =
+        fontWeightMode == 'on' ||
+        (fontWeightMode == 'system' &&
+            MediaQueryData.fromView(View.of(context)).boldText);
     final paletteChanged = _themeKey?.$1 != seed;
-    if ((seed, television, pureBlack) != _themeKey) {
-      _themeKey = (seed, television, pureBlack);
+    if ((seed, television, pureBlack, boldFont) != _themeKey) {
+      _themeKey = (seed, television, pureBlack, boldFont);
       _themes = (
-        AppTheme.build(seed, Brightness.light, television: television),
+        AppTheme.build(
+          seed,
+          Brightness.light,
+          television: television,
+          bold: boldFont,
+        ),
         AppTheme.build(
           seed,
           Brightness.dark,
           television: television,
           pureBlack: pureBlack,
+          bold: boldFont,
         ),
       );
     }
