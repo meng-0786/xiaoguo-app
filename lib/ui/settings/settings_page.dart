@@ -319,70 +319,94 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Widget _phone(BuildContext context) {
     final scope = AppScope.of(context);
+    final colors = Theme.of(context).colorScheme;
+    // HGhubX 3.10.4：设置页有淡淡的氛围渐变背景，卡片是半透明玻璃。
     return Scaffold(
       appBar: GlassAppBar(frosted: false, title: Text(tr('设置'))),
-      body: ListenableBuilder(
-        listenable: Listenable.merge([
-          widget.store,
-          ?scope.webDavSync,
-          // 核心设置异步读回后，画质 / 并发 / 代理副标题要随之刷新。
-          ?_editor,
-        ]),
-        builder: (context, _) {
-          final query = _settingsQuery.trim().toLowerCase();
-          bool matches(SettingsGroup group) =>
-              query.isEmpty ||
-              group.label.toLowerCase().contains(query) ||
-              _summary(group).toLowerCase().contains(query);
-          final experience = [
-            SettingsGroup.appearance,
-            SettingsGroup.playback,
-            SettingsGroup.danmaku,
-          ].where(matches).toList();
-          final sources = [SettingsGroup.network].where(matches).toList();
-          final content = [
-            SettingsGroup.download,
-            SettingsGroup.storage,
-            SettingsGroup.data,
-            SettingsGroup.diagnostics,
-            SettingsGroup.privacy,
-          ].where(matches).toList();
-          final account = [
-            SettingsGroup.users,
-            SettingsGroup.about,
-          ].where(matches).toList();
-          final any =
-              experience.isNotEmpty ||
-              sources.isNotEmpty ||
-              content.isNotEmpty ||
-              account.isNotEmpty;
-          return ListView(
-            dragStartBehavior: AppScope.dragStartOf(context),
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: HubFilterField(
-                  key: const ValueKey('settings-search-field'),
-                  hint: tr('搜索设置…'),
-                  controller: _settingsFilter,
-                  onChanged: (value) => setState(() => _settingsQuery = value),
-                ),
+      body: DecoratedBox(
+        decoration: BoxDecoration(
+          color: colors.surface,
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Color.alphaBlend(
+                colors.primary.withValues(alpha: 0.10),
+                colors.surface,
               ),
-              if (experience.isNotEmpty)
-                _homeGroup(context, tr('基础体验'), experience),
-              if (sources.isNotEmpty)
-                _homeGroup(context, tr('源与连接'), sources),
-              if (content.isNotEmpty) _homeGroup(context, tr('数据与诊断'), content),
-              if (account.isNotEmpty) _homeGroup(context, tr('应用'), account),
-              if (!any)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 36),
-                  child: Center(child: Text(tr('没有找到相关设置'))),
-                ),
+              colors.surface,
+              Color.alphaBlend(
+                colors.tertiary.withValues(alpha: 0.08),
+                colors.surface,
+              ),
             ],
-          );
-        },
+          ),
+        ),
+        child: ListenableBuilder(
+          listenable: Listenable.merge([
+            widget.store,
+            ?scope.webDavSync,
+            // 核心设置异步读回后，画质 / 并发 / 代理副标题要随之刷新。
+            ?_editor,
+          ]),
+          builder: (context, _) {
+            final query = _settingsQuery.trim().toLowerCase();
+            bool matches(SettingsGroup group) =>
+                query.isEmpty ||
+                group.label.toLowerCase().contains(query) ||
+                _summary(group).toLowerCase().contains(query);
+            final experience = [
+              SettingsGroup.appearance,
+              SettingsGroup.playback,
+              SettingsGroup.danmaku,
+            ].where(matches).toList();
+            final sources = [SettingsGroup.network].where(matches).toList();
+            final content = [
+              SettingsGroup.download,
+              SettingsGroup.storage,
+              SettingsGroup.data,
+              SettingsGroup.diagnostics,
+              SettingsGroup.privacy,
+            ].where(matches).toList();
+            final account = [
+              SettingsGroup.users,
+              SettingsGroup.about,
+            ].where(matches).toList();
+            final any =
+                experience.isNotEmpty ||
+                sources.isNotEmpty ||
+                content.isNotEmpty ||
+                account.isNotEmpty;
+            return ListView(
+              dragStartBehavior: AppScope.dragStartOf(context),
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: HubFilterField(
+                    key: const ValueKey('settings-search-field'),
+                    hint: tr('搜索设置…'),
+                    controller: _settingsFilter,
+                    onChanged: (value) =>
+                        setState(() => _settingsQuery = value),
+                  ),
+                ),
+                if (experience.isNotEmpty)
+                  _homeGroup(context, tr('基础体验'), experience),
+                if (sources.isNotEmpty)
+                  _homeGroup(context, tr('源与连接'), sources),
+                if (content.isNotEmpty)
+                  _homeGroup(context, tr('数据与诊断'), content),
+                if (account.isNotEmpty) _homeGroup(context, tr('应用'), account),
+                if (!any)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 36),
+                    child: Center(child: Text(tr('没有找到相关设置'))),
+                  ),
+              ],
+            );
+          },
+        ),
       ),
     );
   }
@@ -416,7 +440,10 @@ class _SettingsPageState extends State<SettingsPage> {
           // 图七：每组是一张连续白色圆角卡，行间用细分隔线，不再每行
           // 一个独立胶囊。
           Material(
-            color: colors.surfaceContainerLowest,
+            // HGhubX 的玻璃卡片：半透明表面，透出后面的淡渐变。
+            color: colors.surfaceContainerLowest.withValues(
+              alpha: theme.brightness == Brightness.dark ? 0.80 : 0.76,
+            ),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(21),
               side: BorderSide(
