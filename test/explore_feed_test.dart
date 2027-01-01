@@ -131,7 +131,10 @@ void main() {
     () async {
       final repository = FakeRepository();
       final explore = await _open(repository);
-      expect(repository.catalogRequests, ['hanxiaoquan|||1']);
+      expect(repository.catalogRequests, [
+        'hanxiaoquan|||1',
+        'hanxiaoquan|short_play||1',
+      ]);
 
       explore.select('');
       expect(explore.feed!.loading, isFalse);
@@ -140,8 +143,9 @@ void main() {
       expect(repository.catalogRequests, [
         'hanxiaoquan|||1',
         'hanxiaoquan|short_play||1',
+        'hanxiaoquan|||1',
       ]);
-      expect(repository.catalogLanes, ['ahead', 'ahead']);
+      expect(repository.catalogLanes, ['ahead', 'ahead', 'ahead']);
     },
   );
 
@@ -187,7 +191,7 @@ void main() {
     });
     await store.setSourceEnabled('hanxiaoquan', false);
     await pumpEventQueue();
-    expect(explore.source?.id, allSourcesEnabled ? 'hanxiaoquan' : null);
+    expect(explore.source?.id, allSourcesEnabled ? 'guipian' : null);
     expect(explore.feed == null, !allSourcesEnabled);
 
     await store.setSourceEnabled('hanxiaoquan', true);
@@ -257,17 +261,17 @@ void main() {
     });
     final before = repository.catalogRequests.length;
 
-    repository.moduleUpdates.publish('hanxiaoquan');
+    repository.moduleUpdates.publish('guipian');
     await pumpEventQueue();
     expect(repository.catalogRequests.length, before);
 
-    await store.setSource('hanxiaoquan');
+    await store.setSource('guipian');
     await pumpEventQueue();
-    expect(explore.source?.id, 'hanxiaoquan');
+    expect(explore.source?.id, 'guipian');
     expect(repository.categoryForces.last, isTrue);
     expect(
       repository.catalogRequests.any(
-        (request) => request.startsWith('hanxiaoquan|') && request.endsWith('!'),
+        (request) => request.startsWith('guipian|') && request.endsWith('!'),
       ),
       isTrue,
     );

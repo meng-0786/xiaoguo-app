@@ -32,7 +32,7 @@ Future<LocalStore> _withVisitor() async {
   await store.saveProfile(
     id: 'default',
     name: '管理员',
-    sources: [],
+    sources: ['hanxiaoquan'],
     download: true,
     pin: 'abcdef12',
   );
@@ -103,7 +103,10 @@ void main() {
       expect(store.favorites, isEmpty);
       expect(store.sources.map((site) => site.id), ['hanxiaoquan']);
       expect(store.canDownload, isFalse);
-      await store.toggleFavorite(huangdou);
+      await expectLater(
+        store.toggleFavorite(huangdou),
+        throwsStateError,
+      );
       expect(store.favorites, isEmpty);
       await expectLater(
         store.setSourceEnabled('hanxiaoquan', false),
@@ -239,7 +242,9 @@ void main() {
       final store = await openStore();
       expect(
         store.sources.map((site) => site.id),
-        SourceSite.values.map((site) => site.id),
+        SourceSite.values
+            .where((site) => site.id != 'hongguo')
+            .map((site) => site.id),
       );
     });
 
@@ -258,7 +263,7 @@ void main() {
       final restarted = await restartStore(store);
       expect(restarted.allowsSource('hanxiaoquan'), isFalse);
       expect(restarted.allowsSource('dsd'), allSourcesEnabled);
-      expect(restarted.source, allSourcesEnabled ? 'hanxiaoquan' : '');
+      expect(restarted.source, allSourcesEnabled ? 'guipian' : '');
     });
 
     for (final source in ['huangdou', 'dsd']) {

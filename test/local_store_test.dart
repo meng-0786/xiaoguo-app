@@ -250,7 +250,7 @@ void main() {
         expect(store.favorites, isEmpty);
         expect(store.sources, isEmpty);
         await expectLater(store.switchProfile('default'), throwsStateError);
-        await store.toggleFavorite(second);
+        await expectLater(store.toggleFavorite(second), throwsStateError);
 
         for (final entry in records.entries) {
           expect(store.preferences.get(entry.key), entry.value);
