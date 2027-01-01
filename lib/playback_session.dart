@@ -1698,6 +1698,7 @@ class PlaybackSession extends ChangeNotifier {
                 ? error.message
                 : tr('无法播放这一集，请重试或换一集。');
             _notify();
+            unawaited(_autoTryNextRoute());
           }
         }
       } else if (prepared != null && !installed) {
@@ -2727,6 +2728,30 @@ class PlaybackSession extends ChangeNotifier {
     await player.setSubtitleTrack(SubtitleTrack.data(text, title: title));
     _externalSubtitleName = title;
     _notify();
+  }
+
+  bool _routeAutoTrying = false;
+
+  /// 播放失败后，若开启「自动选择线路」且还有别的线路，依次尝试后面的
+  /// 线路；最多把所有备选试完就停，避免死循环。
+  Future<void> _autoTryNextRoute() async {
+    if (_routeAutoTrying || !store.autoSelectRoute) return;
+    final plan = _plan;
+    if (plan == null || !plan.hasAlternative || _error == null) return;
+    _routeAutoTrying = true;
+    try {
+      final attempts = plan.routeCount - 1;
+      for (var i = 0; i < attempts && _error != null; i++) {
+        if (!_usable) break;
+        final current = _plan;
+        if (current == null || !current.hasAlternative) break;
+        await switchLine();
+      }
+    } catch (_) {
+      // 自动切换失败就保留原来的错误提示。
+    } finally {
+      _routeAutoTrying = false;
+    }
   }
 
   int get routeIndex => _plan?.routeIndex ?? 0;

@@ -236,6 +236,14 @@ class SettingsSection extends StatelessWidget {
               ),
             ),
           SwitchTile(
+            key: const ValueKey('settings-auto-select-route'),
+            title: tr('自动选择线路'),
+            subtitle: tr('默认线路不可用时自动试下一条可用线路；关闭后保留手动切换'),
+            value: store.autoSelectRoute,
+            onChanged: (value) =>
+                saveSetting(context, () => store.setAutoSelectRoute(value)),
+          ),
+          SwitchTile(
             key: const ValueKey('settings-block-tag-content'),
             title: tr('内容屏蔽'),
             subtitle: tr('自动隐藏含已屏蔽标签的内容，不删除收藏和观看记录'),

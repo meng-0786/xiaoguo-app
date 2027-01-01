@@ -1710,6 +1710,12 @@ class LocalStore extends ChangeNotifier {
 
   Future<void> setFeedButtonVisible(String key, bool value) =>
       _setting('feedButtonVisible_$key', value);
+
+  /// 自动选择线路：默认线路播放失败时自动试下一条可用线路。默认开。
+  bool get autoSelectRoute => _settings['autoSelectRoute'] != false;
+
+  Future<void> setAutoSelectRoute(bool value) =>
+      _setting('autoSelectRoute', value);
   Future<void> setTranslateContent(bool value) =>
       _setting('translateContent', value);
   Future<void> setBlurCoversButton(bool value) =>
