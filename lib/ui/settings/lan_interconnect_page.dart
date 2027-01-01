@@ -7,6 +7,7 @@ import '../../app_language.dart';
 import '../../lan_interconnect.dart';
 import '../../lan_sync.dart';
 import '../../local_store.dart';
+import '../../models.dart';
 import '../../webdav_sync_data.dart';
 import '../app_scope.dart';
 
@@ -74,6 +75,11 @@ class _LanInterconnectPageState extends State<LanInterconnectPage> {
   Map<String, dynamic> _appSettingsSnapshot() {
     final store = widget.store;
     return {
+      'activeSource': store.source,
+      'sourceSwitches': {
+        for (final site in SourceSite.values)
+          if (site.id != 'hongguo') site.id: store.sourceEnabled(site.id),
+      },
       'fontWeightMode': store.fontWeightMode,
       'hapticFeedbackLevel': store.hapticFeedbackLevel,
       'ambientGlow': store.ambientGlow,
@@ -102,6 +108,29 @@ class _LanInterconnectPageState extends State<LanInterconnectPage> {
 
   Future<void> _applyAppSettings(Map<String, dynamic> settings) async {
     final store = widget.store;
+    final switches = settings['sourceSwitches'];
+    if (switches is Map) {
+      for (final entry in switches.entries) {
+        if (entry.key is String && entry.value is bool) {
+          final key = entry.key as String;
+          if (key == 'hongguo') continue;
+          if (store.sourceEnabled(key) == entry.value) continue;
+          if (!SourceSite.isAvailable(key)) continue;
+          try {
+            await store.setSourceEnabled(key, entry.value as bool);
+          } catch (_) {}
+        }
+      }
+    }
+    final activeSource = settings['activeSource'];
+    if (activeSource is String &&
+        activeSource.isNotEmpty &&
+        activeSource != store.source &&
+        store.sources.any((site) => site.id == activeSource)) {
+      try {
+        await store.setSource(activeSource);
+      } catch (_) {}
+    }
     final font = settings['fontWeightMode'];
     if (font is String && font != store.fontWeightMode) {
       await store.setFontWeightMode(font);
