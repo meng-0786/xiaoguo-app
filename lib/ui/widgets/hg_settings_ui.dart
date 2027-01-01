@@ -44,6 +44,27 @@ class HgPalette {
       dark ? const Color(0xFF6EE7B7) : const Color(0xFF047857);
 }
 
+/// 标记“正在设置首页的展开内容里”。展开时 HGhubX 的内容直接放在同一张
+/// 组卡片中，不允许多套一层白卡；HgSurfaceCard / SettingsCard 读到后会
+/// 自动去掉自己的圆角外框，只保留内容与分隔线。
+class HgEmbeddedScope extends InheritedWidget {
+  const HgEmbeddedScope({
+    super.key,
+    required this.embedded,
+    required super.child,
+  });
+
+  final bool embedded;
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<HgEmbeddedScope>()?.embedded ??
+      false;
+
+  @override
+  bool updateShouldNotify(HgEmbeddedScope oldWidget) =>
+      oldWidget.embedded != embedded;
+}
+
 /// HGhubX `.ios-setting-group`：圆角 20，白底（深色 #14171f），细边。
 class HgSurfaceCard extends StatelessWidget {
   const HgSurfaceCard({
@@ -61,6 +82,7 @@ class HgSurfaceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (HgEmbeddedScope.of(context)) return child;
     final p = HgPalette.of(context);
     return Material(
       color: color ?? p.surface,

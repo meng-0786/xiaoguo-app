@@ -5,6 +5,7 @@ import '../theme/app_theme.dart';
 import '../widgets/focus_ring.dart';
 import '../widgets/app_switch.dart';
 import '../widgets/group_card.dart';
+import '../widgets/hg_settings_ui.dart';
 
 bool settingsSplit(BuildContext context) =>
     switch (AppScope.formFactorOf(context)) {
@@ -61,6 +62,24 @@ class SettingsCard extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     // 2027-01-01：用户要求排版像 HGhubX 3.10.4——一组是一张连续卡片，
     // 行与行之间用细线分隔，不再每一行一个独立胶囊。
+    final column = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (index, child) in children.indexed) ...[
+          child,
+          if (index != children.length - 1)
+            Divider(
+              height: 1,
+              thickness: 1,
+              indent: 16,
+              endIndent: 16,
+              color: colors.outlineVariant.withValues(alpha: .35),
+            ),
+        ],
+      ],
+    );
+    // 设置首页展开组时，内容直接在组卡片里面，不再套一层圆角卡。
+    if (HgEmbeddedScope.of(context)) return column;
     return Material(
       color: colors.surfaceContainer.withValues(alpha: capsuleAlpha),
       shape: smoothShape(
@@ -68,22 +87,7 @@ class SettingsCard extends StatelessWidget {
         side: BorderSide(color: colors.outlineVariant.withValues(alpha: .35)),
       ),
       clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final (index, child) in children.indexed) ...[
-            child,
-            if (index != children.length - 1)
-              Divider(
-                height: 1,
-                thickness: 1,
-                indent: 16,
-                endIndent: 16,
-                color: colors.outlineVariant.withValues(alpha: .35),
-              ),
-          ],
-        ],
-      ),
+      child: column,
     );
   }
 }

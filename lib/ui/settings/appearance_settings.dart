@@ -16,6 +16,7 @@ import '../app_scope.dart';
 import '../sections/section_switcher.dart';
 import '../shell/navigation_dock.dart';
 import '../widgets/app_switch.dart';
+import '../widgets/hg_settings_ui.dart';
 import '../widgets/slider_tile.dart';
 import '../theme/app_theme.dart';
 import '../widgets/focus_ring.dart';
@@ -569,186 +570,299 @@ class _PhoneAppearance extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // HGhubX 3.10.4「外观与通用」只保留这 5 项。
-    // OLED 防烧屏已挪到「播放」；纯黑深色、关怀大字、玻璃效果、跟随系统取色、
-    // 预设色板、手机列表布局、发现页横幅卡片、界面模式等小果旧项已删除入口。
-    final first = <Widget>[
-      ValueTile<String>(
-        key: const ValueKey('appearance-theme-mode'),
-        title: tr('外观模式'),
-        subtitle: themeModes[store.themeMode] ?? store.themeMode,
-        options: themeModes,
-        value: store.themeMode,
-        onChanged: (value) =>
-            saveSetting(context, () => store.setThemeMode(value)),
-      ),
-      ValueTile<String>(
-        key: const ValueKey('appearance-font-weight'),
-        title: tr('字体加粗'),
-        subtitle: tr('加粗界面文字：可跟随系统辅助功能，也可手动开启或关闭'),
-        options: const {'system': '跟随系统', 'on': '开启', 'off': '关闭'},
-        value: store.fontWeightMode,
-        onChanged: (value) =>
-            saveSetting(context, () => store.setFontWeightMode(value)),
-      ),
-      ValueTile<String>(
-        key: const ValueKey('appearance-haptic-feedback'),
-        title: tr('按键震动反馈'),
-        subtitle: tr('点击按键与手势操作时的触感反馈强度'),
-        options: const {'off': '关', 'light': '轻', 'medium': '中', 'strong': '强'},
-        value: store.hapticFeedbackLevel,
-        onChanged: (value) =>
-            saveSetting(context, () => store.setHapticFeedbackLevel(value)),
-      ),
-      ValueTile<String>(
-        key: const ValueKey('appearance-start-page'),
-        title: tr('启动时打开的页面'),
-        subtitle: LocalStore.startPageLabels[store.startPage] ?? tr('首页'),
-        options: LocalStore.startPageLabels,
-        value: store.startPage,
-        onChanged: (value) =>
-            saveSetting(context, () => store.setStartPage(value)),
-      ),
-      ValueTile(
-        key: const ValueKey('appearance-language'),
-        title: tr('语言'),
-        subtitle: _languageLabel(store.language),
-        options: {
-          for (final key in appLanguages.keys) key: _languageLabel(key),
-        },
-        value: store.language,
-        onChanged: (value) =>
-            saveSetting(context, () => store.setLanguage(value)),
-      ),
-    ];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [_AppearancePanel(children: first)],
-    );
-  }
-}
-
-class _AppearancePanel extends StatelessWidget {
-  const _AppearancePanel({required this.children});
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return Material(
-      color: colors.surfaceContainerLowest,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(21),
-        side: BorderSide(color: colors.outlineVariant.withValues(alpha: .35)),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: ListTileTheme.merge(
-        dense: true,
-        titleTextStyle: theme.textTheme.titleSmall?.copyWith(
-          fontSize: 14,
-          height: 1.25,
-          fontWeight: FontWeight.w700,
-        ),
-        subtitleTextStyle: theme.textTheme.bodySmall?.copyWith(
-          fontSize: 12,
-          height: 1.3,
-          color: colors.onSurfaceVariant,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+    final palette = HgPalette.of(context);
+    final iconBackground = palette.dark
+        ? Color.alphaBlend(
+            const Color(0xFF38BDF8).withValues(alpha: 0.17),
+            palette.surface,
+          )
+        : const Color(0xFFE0F2FE);
+    final iconForeground = palette.dark
+        ? const Color(0xFF7DD3FC)
+        : const Color(0xFF0369A1);
+    final currentBrightness = theme.brightness == Brightness.dark
+        ? tr('深色')
+        : tr('浅色');
+    final themeSubtitle = store.themeMode == 'system'
+        ? tr('跟随系统（当前{0}）', [currentBrightness])
+        : store.themeMode == 'dark'
+        ? tr('深色')
+        : tr('浅色');
+    final boldOn =
+        store.fontWeightMode == 'on' ||
+        (store.fontWeightMode == 'system' && MediaQuery.boldTextOf(context));
+    final fontWeightSubtitle = switch (store.fontWeightMode) {
+      'on' => tr('开启'),
+      'off' => tr('关闭'),
+      _ => tr('跟随系统（当前{0}）', [boldOn ? tr('开启') : tr('关闭')]),
+    };
+
+    final startPages = LocalStore.startPageLabels.entries.toList();
+    final startRows = <Widget>[];
+    for (var index = 0; index < startPages.length; index += 2) {
+      final pair = startPages.skip(index).take(2).toList();
+      startRows.add(
+        Row(
+          spacing: 8,
           children: [
-            for (final (index, child) in children.indexed) ...[
-              child,
-              if (index != children.length - 1)
-                Divider(
-                  height: 1,
-                  indent: 16,
-                  endIndent: 14,
-                  color: colors.outlineVariant.withValues(alpha: .32),
-                ),
-            ],
+            for (final entry in pair)
+              Expanded(
+                child: _startPageChoice(context, entry.key, entry.value),
+              ),
+            if (pair.length == 1) const Expanded(child: SizedBox.shrink()),
           ],
         ),
-      ),
-    );
-  }
-}
+      );
+      if (index + 2 < startPages.length) {
+        startRows.add(const SizedBox(height: 8));
+      }
+    }
 
-// ignore: unused_element
-class _PaletteChoice extends StatelessWidget {
-  const _PaletteChoice({
-    required this.color,
-    required this.selected,
-    required this.enabled,
-    required this.onTap,
-  });
-  final ThemeColor color;
-  final bool selected;
-  final bool enabled;
-  final VoidCallback? onTap;
+    const languages = <(String, String, String, String)>[
+      ('system', '跟随系统', '跟随系统语言', '系'),
+      ('zh', '简体中文', 'Chinese (Simplified) · zh-CN', '简'),
+      ('en', 'English', 'en', 'EN'),
+    ];
 
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final circle = Container(
-      width: 40,
-      height: 40,
-      decoration: BoxDecoration(
-        color: Color(color.seed).withValues(alpha: .35),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Color(color.seed).withValues(alpha: .8)),
-      ),
-      child: Center(
-        child: Container(
-          width: 19,
-          height: 19,
-          decoration: BoxDecoration(
-            color: Color(color.seed),
-            borderRadius: BorderRadius.circular(6),
-            border: Border.all(
-              color: color == ThemeColor.white
-                  ? colors.outline.withValues(alpha: .65)
-                  : Colors.white.withValues(alpha: .55),
-              width: 1.5,
+    Widget languageTile(
+      String value,
+      String title,
+      String subtitle,
+      String glyph,
+    ) {
+      final selected = store.language == value;
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Material(
+          color: selected ? palette.pc : palette.s2,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: BorderSide(
+              color: selected
+                  ? palette.accent.withValues(alpha: .45)
+                  : palette.edge,
+              width: 1,
+            ),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            key: ValueKey('appearance-language-option-$value'),
+            onTap: () => saveSetting(context, () => store.setLanguage(value)),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+              child: Row(
+                children: [
+                  Container(
+                    width: 32,
+                    height: 32,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: palette.s3,
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    child: Text(
+                      glyph,
+                      style: TextStyle(
+                        fontSize: glyph.length > 1 ? 11 : 13,
+                        fontWeight: FontWeight.w700,
+                        color: selected ? palette.accent : palette.mut,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          style: TextStyle(
+                            fontSize: 16,
+                            height: 1.25,
+                            fontWeight: FontWeight.w600,
+                            color: palette.on,
+                          ),
+                        ),
+                        const SizedBox(height: 1),
+                        Text(
+                          subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            height: 1.3,
+                            color: palette.mut,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (selected) ...[
+                    const SizedBox(width: 8),
+                    Icon(Icons.check_rounded, size: 16, color: palette.accent),
+                    const SizedBox(width: 3),
+                    Text(
+                      tr('使用中'),
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: palette.accent,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             ),
           ),
         ),
+      );
+    }
+
+    Widget appearanceRow({
+      Key? key,
+      required IconData icon,
+      required String title,
+      String? subtitle,
+      Widget? below,
+      bool divider = true,
+    }) => HgSettingRow(
+      key: key,
+      leading: HgSettingIcon(
+        icon: icon,
+        size: 36,
+        iconSize: 16,
+        background: iconBackground,
+        foreground: iconForeground,
       ),
+      title: title,
+      subtitle: subtitle,
+      below: below,
+      titleSize: 14,
+      divider: divider,
     );
-    return Opacity(
-      opacity: enabled ? 1 : .72,
-      child: Material(
-        color: colors.surfaceContainerLow,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(15),
-          side: BorderSide(
-            color: selected
-                ? colors.primary
-                : colors.outlineVariant.withValues(alpha: .4),
-            width: selected ? 1.6 : 1,
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        appearanceRow(
+          key: const ValueKey('appearance-theme-mode'),
+          icon: Icons.brightness_auto_rounded,
+          title: tr('外观模式'),
+          subtitle: themeSubtitle,
+          below: HgSegmented<String>(
+            value: store.themeMode,
+            options: const [
+              (value: 'system', label: '跟随'),
+              (value: 'light', label: '浅色'),
+              (value: 'dark', label: '深色'),
+            ],
+            onChanged: (value) =>
+                saveSetting(context, () => store.setThemeMode(value)),
           ),
         ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          key: ValueKey('appearance-palette-${color.name}'),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 4),
-            child: Column(
-              children: [
-                circle,
-                const SizedBox(height: 7),
-                Text(
-                  color.label,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
-                    color: selected ? colors.primary : colors.onSurfaceVariant,
+        appearanceRow(
+          key: const ValueKey('appearance-font-weight'),
+          icon: Icons.format_bold_rounded,
+          title: tr('字体加粗'),
+          subtitle: fontWeightSubtitle,
+          below: HgSegmented<String>(
+            value: store.fontWeightMode,
+            options: const [
+              (value: 'system', label: '跟随'),
+              (value: 'on', label: '开启'),
+              (value: 'off', label: '关闭'),
+            ],
+            onChanged: (value) =>
+                saveSetting(context, () => store.setFontWeightMode(value)),
+          ),
+        ),
+        appearanceRow(
+          key: const ValueKey('appearance-haptic-feedback'),
+          icon: Icons.bolt_rounded,
+          title: tr('按键震动反馈'),
+          subtitle: tr('点击按键与手势操作时的触感反馈强度'),
+          below: HgSegmented<String>(
+            value: store.hapticFeedbackLevel,
+            options: const [
+              (value: 'off', label: '关'),
+              (value: 'light', label: '轻'),
+              (value: 'medium', label: '中'),
+              (value: 'strong', label: '强'),
+            ],
+            onChanged: (value) =>
+                saveSetting(context, () => store.setHapticFeedbackLevel(value)),
+          ),
+        ),
+        appearanceRow(
+          key: const ValueKey('appearance-start-page'),
+          icon: Icons.home_outlined,
+          title: tr('启动时打开的页面'),
+          below: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: startRows,
+          ),
+        ),
+        appearanceRow(
+          key: const ValueKey('appearance-language'),
+          icon: Icons.language_rounded,
+          title: tr('语言'),
+          divider: false,
+          below: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  tr('内置语言'),
+                  style: TextStyle(fontSize: 12.5, color: palette.mut),
+                ),
+              ),
+              for (final (value, title, subtitle, glyph) in languages)
+                languageTile(value, title, subtitle, glyph),
+              if (store.language == 'system')
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Text(
+                    tr('当前跟随系统语言：{0}', [
+                      appLanguages[store.language] ?? store.language,
+                    ]),
+                    style: TextStyle(fontSize: 12, color: palette.mut),
                   ),
                 ),
-              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _startPageChoice(BuildContext context, String value, String label) {
+    final palette = HgPalette.of(context);
+    final selected = store.startPage == value;
+    return Material(
+      color: selected ? palette.pc : palette.s2,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+          color: selected ? palette.accent.withValues(alpha: .5) : palette.edge,
+          width: 1,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        key: ValueKey('appearance-start-option-$value'),
+        onTap: () => saveSetting(context, () => store.setStartPage(value)),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 52),
+          child: Center(
+            child: Text(
+              tr(label),
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: selected ? palette.accent : palette.on,
+              ),
             ),
           ),
         ),

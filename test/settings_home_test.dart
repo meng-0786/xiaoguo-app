@@ -66,15 +66,14 @@ void main() {
     expect(find.text('内容偏好'), findsOneWidget);
     expect(find.text('未设置屏蔽'), findsOneWidget);
     expect(find.textContaining('玻璃效果：'), findsNothing);
-    final playback = store.playbackPreferences;
-    final quality = playback.quality == 0 ? '自动（优先高清）' : '${playback.quality}P';
-    expect(find.text('ExoPlayer · 1.0× · $quality'), findsOneWidget);
-    expect(find.text('跟随系统 · 简体中文 · 首页'), findsOneWidget);
-    expect(find.text('下载目录、清理缓存、删除全部数据'), findsOneWidget);
+    // 摘要按 HGhubX 3.10.4 收短，在同一行右对齐，不再被省略号截断。
+    expect(find.text('优先高清'), findsOneWidget);
+    expect(find.text('跟随 · 简体中文 · 首页'), findsOneWidget);
+    expect(find.text('${store.cacheLimitMb} MB'), findsOneWidget);
   });
 
   testWidgets('手机外观页按 HGhubX 3.10.4 精简为五项，旧功能入口已移除', (tester) async {
-    tester.view.physicalSize = const Size(500, 1800);
+    tester.view.physicalSize = const Size(500, 5000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -91,6 +90,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('settings-home-appearance')));
     await tester.pumpAndSettle();
+    // 设置首页改成原地展开，不再跳到另一个页面。
+    expect(
+      find.byKey(const ValueKey('settings-inline-appearance')),
+      findsOneWidget,
+    );
     for (final label in ['外观模式', '字体加粗', '按键震动反馈', '启动时打开的页面', '语言']) {
       expect(find.text(label), findsOneWidget, reason: label);
     }
@@ -113,5 +117,8 @@ void main() {
     }
     expect(find.byKey(const ValueKey('appearance-glass-effect')), findsNothing);
     expect(find.byKey(const ValueKey('appearance-theme-mode')), findsOneWidget);
+    expect(find.text('跟随'), findsNWidgets(2));
+    expect(find.text('浅色'), findsOneWidget);
+    expect(find.text('深色'), findsOneWidget);
   });
 }

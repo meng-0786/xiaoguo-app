@@ -6,18 +6,18 @@ import 'package:flutter/services.dart';
 import '../../app_language.dart';
 import '../../app_update.dart';
 import '../../local_store.dart';
+import '../../models.dart';
 import '../../resource_settings_editor.dart';
+import '../../source_modules.dart';
 import '../app_scope.dart';
 import '../shell/app_shell.dart';
 import '../shell/page_transition.dart';
 import '../../page_animation.dart';
-import '../../playback_preferences.dart';
 import '../users/users_view.dart';
 import '../widgets/bar_button.dart';
 import '../widgets/focus_ring.dart';
 import '../widgets/hg_settings_ui.dart';
 import '../modules/modules_page.dart';
-import 'appearance_settings.dart';
 import 'lan_interconnect_page.dart';
 import 'settings_rows.dart';
 import 'settings_sections.dart';
@@ -228,6 +228,9 @@ class _SettingsPageState extends State<SettingsPage> {
   var _detailFocused = false;
   final _settingsFilter = TextEditingController();
   String _settingsQuery = '';
+  final Set<SettingsGroup> _openGroups = {};
+  List<SourceModule>? _modules;
+  bool _modulesRequested = false;
 
   @override
   void didChangeDependencies() {
@@ -236,6 +239,19 @@ class _SettingsPageState extends State<SettingsPage> {
       AppScope.of(context).repository,
       widget.store,
     )..load();
+    if (!_modulesRequested) {
+      _modulesRequested = true;
+      _loadModules();
+    }
+  }
+
+  Future<void> _loadModules() async {
+    try {
+      final modules = await AppScope.of(context).repository.modules();
+      if (mounted) setState(() => _modules = modules);
+    } catch (_) {
+      // 摘要读取失败时仍显示当前站源名。
+    }
   }
 
   @override
@@ -250,29 +266,57 @@ class _SettingsPageState extends State<SettingsPage> {
     super.dispose();
   }
 
-  String _summary(SettingsGroup group) {
+  String? _summary(SettingsGroup group) {
     final store = widget.store;
     final scope = AppScope.of(context);
     final settings = _editor?.settings;
     final playback = store.playbackPreferences;
     final download = store.downloadPreferences;
-    final speed = '${playback.speed.toStringAsFixed(1)}×';
-    final engine = playback.androidEngine == AndroidPlayerEngine.mpv
-        ? 'mpv'
-        : 'ExoPlayer';
-    final playbackQuality = playback.quality == 0
-        ? tr('自动（优先高清）')
-        : '${playback.quality}P';
     final downloadQuality = download.quality == 0
         ? tr('自动（优先高清）')
         : download.qualityLabel;
+    final themeSummary = switch (store.themeMode) {
+      'dark' => '深色',
+      'light' => '浅色',
+      _ => '跟随',
+    };
+    final languageSummary = store.language == 'system'
+        ? tr('跟随')
+        : (appLanguages[store.language] ?? store.language);
+    final startSummary =
+        LocalStore.startPageLabels[store.startPage] ?? tr('首页');
+    final sourceName = SourceSite.byId(store.source).name;
+    String? moduleVersion;
+    for (final module in _modules ?? const <SourceModule>[]) {
+      if (module.id == store.source) {
+        moduleVersion = module.version;
+        break;
+      }
+    }
+    final sourceSummary = (moduleVersion ?? '').isNotEmpty
+        ? '$sourceName v$moduleVersion'
+        : sourceName;
+    final speedSummary = playback.speed % 1 == 0
+        ? '${playback.speed.toInt()}×'
+        : '${playback.speed}×';
+    final playbackSummary = [
+      if (playback.speed != 1) speedSummary,
+      if (playback.preferHighDefinition) tr('优先高清'),
+      if (playback.backgroundPlayback) tr('后台播放'),
+      if (playback.autoPictureInPicture) tr('自动画中画'),
+      if (store.defaultIntroSkipSeconds > 0)
+        tr('片头{0}秒', [store.defaultIntroSkipSeconds]),
+      if (store.defaultOutroSkipSeconds > 0)
+        tr('片尾{0}秒', [store.defaultOutroSkipSeconds]),
+    ].join(' · ');
     return switch (group) {
       SettingsGroup.appearance => [
-        themeModes[store.themeMode] ?? store.themeMode,
-        appLanguages[store.language] ?? store.language,
-        LocalStore.startPageLabels[store.startPage] ?? tr('首页'),
+        themeSummary,
+        if (store.fontWeightMode == 'on') tr('字体加粗'),
+        languageSummary,
+        startSummary,
       ].join(' · '),
-      SettingsGroup.playback => [engine, speed, playbackQuality].join(' · '),
+      SettingsGroup.playback => playbackSummary,
       SettingsGroup.content =>
         store.blockedTags.isEmpty
             ? tr('未设置屏蔽')
@@ -288,19 +332,12 @@ class _SettingsPageState extends State<SettingsPage> {
             ? tr('并发数读取中')
             : tr('同时下载 {0} 集', [settings.downloadConcurrency]),
       ].join(' · '),
-      SettingsGroup.storage => tr('下载目录、清理缓存、删除全部数据'),
+      SettingsGroup.storage =>
+        store.cacheLimitMb == 0 ? tr('无上限') : '${store.cacheLimitMb} MB',
       SettingsGroup.network =>
-        settings == null
-            ? tr('代理设置读取中')
-            : [
-                switch (settings.proxyMode) {
-                  'manual' => tr('手动代理'),
-                  'direct' => tr('直连'),
-                  _ => tr('自动'),
-                },
-              ].join(' · '),
-      SettingsGroup.sources => tr('管理站源模块与视频源'),
-      SettingsGroup.lan => tr('同一 Wi-Fi 下互传与同步'),
+        store.strictSecurityMode ? tr('严格安全模式') : tr('兼容模式'),
+      SettingsGroup.sources => sourceSummary,
+      SettingsGroup.lan => null,
       SettingsGroup.data =>
         scope.webDavSync?.configured == true
             ? tr('WebDAV 已配置 · 导出与恢复备份')
@@ -309,7 +346,7 @@ class _SettingsPageState extends State<SettingsPage> {
       SettingsGroup.about =>
         scope.version.isEmpty
             ? tr('版本未知')
-            : tr('版本 {0}', [formatDisplayVersion(scope.version)]),
+            : 'v${formatDisplayVersion(scope.version)}',
       SettingsGroup.diagnostics => tr('播放调试日记'),
     };
   }
@@ -428,10 +465,13 @@ class _SettingsPageState extends State<SettingsPage> {
           ]),
           builder: (context, _) {
             final query = _settingsQuery.trim().toLowerCase();
-            bool matches(SettingsGroup group) =>
-                query.isEmpty ||
-                group.label.toLowerCase().contains(query) ||
-                _summary(group).toLowerCase().contains(query);
+            bool matches(SettingsGroup group) {
+              if (query.isEmpty) return true;
+              final summary = _summary(group);
+              return group.label.toLowerCase().contains(query) ||
+                  (summary != null && summary.toLowerCase().contains(query));
+            }
+
             final experience = [
               SettingsGroup.appearance,
               SettingsGroup.playback,
@@ -489,6 +529,25 @@ class _SettingsPageState extends State<SettingsPage> {
     List<SettingsGroup> groups,
   ) {
     final p = HgPalette.of(context);
+    final children = <Widget>[];
+    for (var index = 0; index < groups.length; index++) {
+      final group = groups[index];
+      final expanded = _openGroups.contains(group);
+      if (index > 0) {
+        final previousExpanded = _openGroups.contains(groups[index - 1]);
+        children.add(
+          Divider(
+            height: 1,
+            thickness: 1,
+            indent: expanded || previousExpanded ? 0 : 60,
+            endIndent: 0,
+            color: p.edge,
+          ),
+        );
+      }
+      children.add(_homeTile(context, group, expanded: expanded));
+      if (expanded) children.add(_inlineSection(group));
+    }
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: Column(
@@ -509,35 +568,52 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
             ),
           ),
-          // HGhubX 3.10.4：每组是一张连续白色圆角卡（--p-s1 / 细边），
-          // 行间用 1px 细线，组标题 13/500 灰字。
-          HgSurfaceCard(
-            child: Column(
-              children: [
-                for (final (index, group) in groups.indexed) ...[
-                  _homeTile(context, group),
-                  if (index != groups.length - 1)
-                    Divider(
-                      height: 1,
-                      thickness: 1,
-                      indent: 60,
-                      endIndent: 0,
-                      color: p.edge,
-                    ),
-                ],
-              ],
-            ),
-          ),
+          // HGhubX 3.10.4：每个分组是一张连续白色圆角卡（--p-s1 / 细边），
+          // 点一行原地展开，不是跳去另一个页面。
+          HgSurfaceCard(child: Column(children: children)),
         ],
       ),
     );
   }
 
-  Widget _homeTile(BuildContext context, SettingsGroup group) {
+  /// 设置首页点开一组后在原卡片里直接显示的内容；展开时去掉子卡的圆角外框。
+  Widget _inlineSection(SettingsGroup group) {
+    final shown = switch (group) {
+      SettingsGroup.storage => const [
+        SettingsGroup.storage,
+        SettingsGroup.download,
+        SettingsGroup.data,
+        SettingsGroup.diagnostics,
+        SettingsGroup.privacy,
+      ],
+      _ => [group],
+    };
+    return Column(
+      key: ValueKey('settings-inline-${group.name}'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final item in shown)
+          SettingsSection(
+            group: item,
+            store: widget.store,
+            editor: _editor!,
+            open: _open,
+            embedded: true,
+          ),
+      ],
+    );
+  }
+
+  Widget _homeTile(
+    BuildContext context,
+    SettingsGroup group, {
+    required bool expanded,
+  }) {
     final p = HgPalette.of(context);
     final iconColors = _hgHomeIconColors(group, p);
     final bg = iconColors.bg;
     final fg = iconColors.fg;
+    final summary = _summary(group);
     return InkWell(
       key: ValueKey('settings-home-${group.name}'),
       onTap: () => _openGroup(group),
@@ -571,25 +647,36 @@ class _SettingsPageState extends State<SettingsPage> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        _summary(group),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.right,
-                        style: TextStyle(
-                          fontSize: 13,
-                          height: 1.4,
-                          color: p.mut,
+                    if (!expanded && summary != null) ...[
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          summary,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.right,
+                          style: TextStyle(
+                            fontSize: 13,
+                            height: 1.4,
+                            color: p.mut,
+                          ),
                         ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               ),
               const SizedBox(width: 4),
-              Icon(Icons.chevron_right_rounded, size: 18, color: p.mut),
+              AnimatedRotation(
+                turns: expanded ? 0.25 : 0,
+                duration: const Duration(milliseconds: 180),
+                curve: Curves.easeOut,
+                child: Icon(
+                  Icons.chevron_right_rounded,
+                  size: 18,
+                  color: p.mut,
+                ),
+              ),
             ],
           ),
         ),
@@ -598,7 +685,8 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   void _openGroup(SettingsGroup group) {
-    // HGhubX 首页的「视频源」「局域网互联」直接进入对应页面。
+    // HGhubX 首页的「视频源」「局域网互联」是直接打开的入口（弹出管理页）；
+    // 其余分组都在当前设置页原地展开 / 收起，不再跳到另一页。
     if (group == SettingsGroup.sources) {
       openPage<void>(context, (_) => ModulesPage(store: widget.store));
       return;
@@ -607,31 +695,9 @@ class _SettingsPageState extends State<SettingsPage> {
       openPage<void>(context, (_) => LanInterconnectPage(store: widget.store));
       return;
     }
-    // HGhubX 把下载/存储/备份/诊断/隐私都收在「存储与诊断」一页。
-    final shown = switch (group) {
-      SettingsGroup.storage => const [
-        SettingsGroup.storage,
-        SettingsGroup.download,
-        SettingsGroup.data,
-        SettingsGroup.diagnostics,
-        SettingsGroup.privacy,
-      ],
-      _ => [group],
-    };
-    openPage<void>(
-      context,
-      (context) => Scaffold(
-        appBar: GlassAppBar(frosted: false, title: Text(group.label)),
-        body: DecoratedBox(
-          decoration: _settingsAmbientDecoration(context),
-          child: ListView(
-            dragStartBehavior: AppScope.dragStartOf(context),
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-            children: [for (final item in shown) _section(item)],
-          ),
-        ),
-      ),
-    );
+    setState(() {
+      if (!_openGroups.remove(group)) _openGroups.add(group);
+    });
   }
 
   Widget _split(BuildContext context) {

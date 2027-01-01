@@ -107,11 +107,15 @@ class SettingsSection extends StatelessWidget {
     required this.store,
     required this.editor,
     required this.open,
+    this.embedded = false,
   });
   final SettingsGroup group;
   final LocalStore store;
   final ResourceSettingsEditor editor;
   final OpenSubpage open;
+
+  /// true = 设置首页里原地展开的组（内容直接进组卡片，不再套一层卡）。
+  final bool embedded;
 
   Future<void> _saveResource(BuildContext context, ResourceSettings settings) =>
       saveSetting(context, () => editor.save(settings));
@@ -119,32 +123,38 @@ class SettingsSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([store, editor]),
-    builder: (context, _) => group == SettingsGroup.appearance
-        ? AppearanceSettings(store: store)
-        : Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 12,
-            children: switch (group) {
-              SettingsGroup.playback => _playback(context),
-              SettingsGroup.content => _content(context),
-              SettingsGroup.danmaku => _danmaku(context),
-              SettingsGroup.bindings => [PlayerBindingsSettings(store: store)],
-              SettingsGroup.privacy => _privacy(context),
-              SettingsGroup.download => _download(context),
-              SettingsGroup.storage => _storage(context),
-              SettingsGroup.network => _network(context),
-              SettingsGroup.sources => const [],
-              SettingsGroup.lan => const [],
-              SettingsGroup.data => _data(context),
-              SettingsGroup.users => [UsersView(store: store, open: open)],
-              SettingsGroup.about => [
-                UsersView(store: store, open: open),
-                ..._about(context),
-              ],
-              SettingsGroup.diagnostics => _diagnostics(context),
-              SettingsGroup.appearance => const [],
-            },
-          ),
+    builder: (context, _) {
+      final Widget content = group == SettingsGroup.appearance
+          ? AppearanceSettings(store: store)
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 12,
+              children: switch (group) {
+                SettingsGroup.playback => _playback(context),
+                SettingsGroup.content => _content(context),
+                SettingsGroup.danmaku => _danmaku(context),
+                SettingsGroup.bindings => [
+                  PlayerBindingsSettings(store: store),
+                ],
+                SettingsGroup.privacy => _privacy(context),
+                SettingsGroup.download => _download(context),
+                SettingsGroup.storage => _storage(context),
+                SettingsGroup.network => _network(context),
+                SettingsGroup.sources => const [],
+                SettingsGroup.lan => const [],
+                SettingsGroup.data => _data(context),
+                SettingsGroup.users => [UsersView(store: store, open: open)],
+                SettingsGroup.about => [
+                  UsersView(store: store, open: open),
+                  ..._about(context),
+                ],
+                SettingsGroup.diagnostics => _diagnostics(context),
+                SettingsGroup.appearance => const [],
+              },
+            );
+      if (!embedded) return content;
+      return HgEmbeddedScope(embedded: true, child: content);
+    },
   );
 
   Widget? _editorError() => switch (editor.error) {
