@@ -106,182 +106,205 @@ class _SiteCookieSheet extends StatelessWidget {
       ),
       child: Material(
         key: const ValueKey('site-cookie-sheet'),
-        color: colors.surface,
+        color: Colors.transparent,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
         clipBehavior: Clip.antiAlias,
-        child: ListenableBuilder(
-          listenable: store,
-          builder: (context, _) {
-            final cookies = store.siteCookies;
-            final ids = cookies.keys.toList()
-              ..sort((a, b) => _name(a).compareTo(_name(b)));
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const SizedBox(height: 10),
-                Container(
-                  width: 42,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: colors.outlineVariant,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.surface,
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Color.alphaBlend(
+                  colors.primary.withValues(alpha: 0.08),
+                  colors.surface,
                 ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 12, 8, 6),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          tr('站点 Cookie'),
-                          style: TextStyle(
-                            fontSize: 21,
-                            fontWeight: FontWeight.w800,
-                            color: colors.onSurface,
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        key: const ValueKey('cookie-sheet-close'),
-                        tooltip: tr('关闭'),
-                        onPressed: () => Navigator.pop(context),
-                        icon: const Icon(Icons.close_rounded),
-                      ),
-                    ],
-                  ),
+                colors.surface,
+                Color.alphaBlend(
+                  colors.tertiary.withValues(alpha: 0.06),
+                  colors.surface,
                 ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(
-                        Icons.lock_outline_rounded,
-                        size: 15,
-                        color: colors.onSurfaceVariant,
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          tr(
-                            'Cookie 只保存在这台手机的本地设置里；不写日志，不参与备份导出。列表里只显示脱敏后的名称。',
-                          ),
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            height: 1.4,
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const Divider(height: 1),
-                if (ids.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 28, 20, 28),
-                    child: Text(
-                      tr('还没有保存过站点 Cookie。\n点下面的「添加 Cookie」，粘贴某个站源的 Cookie。'),
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 14,
-                        height: 1.6,
-                        color: colors.onSurfaceVariant,
-                      ),
+              ],
+            ),
+          ),
+          child: ListenableBuilder(
+            listenable: store,
+            builder: (context, _) {
+              final cookies = store.siteCookies;
+              final ids = cookies.keys.toList()
+                ..sort((a, b) => _name(a).compareTo(_name(b)));
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox(height: 10),
+                  Container(
+                    width: 42,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: colors.outlineVariant,
+                      borderRadius: BorderRadius.circular(999),
                     ),
-                  )
-                else
-                  Flexible(
-                    child: ListView.separated(
-                      shrinkWrap: true,
-                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-                      itemCount: ids.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 8),
-                      itemBuilder: (context, index) {
-                        final id = ids[index];
-                        final cookie = cookies[id]!;
-                        return Container(
-                          key: ValueKey('cookie-row-$id'),
-                          padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
-                          decoration: BoxDecoration(
-                            color: colors.surfaceContainerLow,
-                            borderRadius: BorderRadius.circular(18),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 12, 8, 6),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            tr('站点 Cookie'),
+                            style: TextStyle(
+                              fontSize: 21,
+                              fontWeight: FontWeight.w800,
+                              color: colors.onSurface,
+                            ),
                           ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      _name(id),
-                                      style: TextStyle(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w700,
-                                        color: colors.onSurface,
+                        ),
+                        IconButton(
+                          key: const ValueKey('cookie-sheet-close'),
+                          tooltip: tr('关闭'),
+                          onPressed: () => Navigator.pop(context),
+                          icon: const Icon(Icons.close_rounded),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.lock_outline_rounded,
+                          size: 15,
+                          color: colors.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            tr(
+                              'Cookie 只保存在这台手机的本地设置里；不写日志，不参与备份导出。列表里只显示脱敏后的名称。',
+                            ),
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              height: 1.4,
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Divider(height: 1),
+                  if (ids.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 28, 20, 28),
+                      child: Text(
+                        tr('还没有保存过站点 Cookie。\n点下面的「添加 Cookie」，粘贴某个站源的 Cookie。'),
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 14,
+                          height: 1.6,
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    )
+                  else
+                    Flexible(
+                      child: ListView.separated(
+                        shrinkWrap: true,
+                        padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+                        itemCount: ids.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 8),
+                        itemBuilder: (context, index) {
+                          final id = ids[index];
+                          final cookie = cookies[id]!;
+                          return Container(
+                            key: ValueKey('cookie-row-$id'),
+                            padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
+                            decoration: BoxDecoration(
+                              color: colors.surfaceContainerLow,
+                              borderRadius: BorderRadius.circular(18),
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        _name(id),
+                                        style: TextStyle(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w700,
+                                          color: colors.onSurface,
+                                        ),
                                       ),
-                                    ),
-                                    const SizedBox(height: 3),
-                                    Text(
-                                      _mask(cookie.value),
-                                      key: ValueKey('cookie-mask-$id'),
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontFamily: 'monospace',
-                                        color: colors.onSurfaceVariant,
-                                      ),
-                                    ),
-                                    if (_time(cookie.updatedAt).isNotEmpty) ...[
                                       const SizedBox(height: 3),
                                       Text(
-                                        tr('更新于 {0}', [
-                                          _time(cookie.updatedAt),
-                                        ]),
+                                        _mask(cookie.value),
+                                        key: ValueKey('cookie-mask-$id'),
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
-                                          fontSize: 11.5,
+                                          fontSize: 12,
+                                          fontFamily: 'monospace',
                                           color: colors.onSurfaceVariant,
                                         ),
                                       ),
+                                      if (_time(
+                                        cookie.updatedAt,
+                                      ).isNotEmpty) ...[
+                                        const SizedBox(height: 3),
+                                        Text(
+                                          tr('更新于 {0}', [
+                                            _time(cookie.updatedAt),
+                                          ]),
+                                          style: TextStyle(
+                                            fontSize: 11.5,
+                                            color: colors.onSurfaceVariant,
+                                          ),
+                                        ),
+                                      ],
                                     ],
-                                  ],
+                                  ),
                                 ),
-                              ),
-                              TextButton(
-                                key: ValueKey('cookie-edit-$id'),
-                                onPressed: () => _edit(context, sourceId: id),
-                                child: Text(tr('编辑')),
-                              ),
-                              TextButton(
-                                key: ValueKey('cookie-delete-$id'),
-                                onPressed: () => _delete(context, id),
-                                style: TextButton.styleFrom(
-                                  foregroundColor: colors.error,
+                                TextButton(
+                                  key: ValueKey('cookie-edit-$id'),
+                                  onPressed: () => _edit(context, sourceId: id),
+                                  child: Text(tr('编辑')),
                                 ),
-                                child: Text(tr('删除')),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
+                                TextButton(
+                                  key: ValueKey('cookie-delete-$id'),
+                                  onPressed: () => _delete(context, id),
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: colors.error,
+                                  ),
+                                  child: Text(tr('删除')),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 18),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        key: const ValueKey('cookie-add-button'),
+                        onPressed: () => _edit(context),
+                        icon: const Icon(Icons.add_rounded),
+                        label: Text(tr('添加 Cookie')),
+                      ),
                     ),
                   ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 18),
-                  child: SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.icon(
-                      key: const ValueKey('cookie-add-button'),
-                      onPressed: () => _edit(context),
-                      icon: const Icon(Icons.add_rounded),
-                      label: Text(tr('添加 Cookie')),
-                    ),
-                  ),
-                ),
-              ],
-            );
-          },
+                ],
+              );
+            },
+          ),
         ),
       ),
     );
