@@ -71,11 +71,88 @@ class _LanInterconnectPageState extends State<LanInterconnectPage> {
   }
 
   /// 对方发来同步快照：和本机合并（收藏、追剧状态、观看记录、最近搜索），
+  Map<String, dynamic> _appSettingsSnapshot() {
+    final store = widget.store;
+    return {
+      'fontWeightMode': store.fontWeightMode,
+      'hapticFeedbackLevel': store.hapticFeedbackLevel,
+      'ambientGlow': store.ambientGlow,
+      'showPlaybackInfo': store.showPlaybackInfo,
+      'autoHideControls': store.autoHideControls,
+      'autoSelectRoute': store.autoSelectRoute,
+      'oledBurnInProtection': store.oledBurnInProtection,
+      'playbackOverlayOpacity': store.playbackOverlayOpacity,
+      'feedButtons': {
+        for (final key in const [
+          'favorite',
+          'episodes',
+          'mute',
+          'swipe',
+          'fullscreen',
+          'landscape_episodes',
+          'landscape_quality',
+          'landscape_speed',
+          'landscape_mini',
+          'landscape_lock',
+        ])
+          key: store.feedButtonVisible(key),
+      },
+    };
+  }
+
+  Future<void> _applyAppSettings(Map<String, dynamic> settings) async {
+    final store = widget.store;
+    final font = settings['fontWeightMode'];
+    if (font is String && font != store.fontWeightMode) {
+      await store.setFontWeightMode(font);
+    }
+    final haptic = settings['hapticFeedbackLevel'];
+    if (haptic is String && haptic != store.hapticFeedbackLevel) {
+      await store.setHapticFeedbackLevel(haptic);
+    }
+    final glow = settings['ambientGlow'];
+    if (glow is bool && glow != store.ambientGlow) {
+      await store.setAmbientGlow(glow);
+    }
+    final info = settings['showPlaybackInfo'];
+    if (info is bool && info != store.showPlaybackInfo) {
+      await store.setShowPlaybackInfo(info);
+    }
+    final autoHide = settings['autoHideControls'];
+    if (autoHide is String && autoHide != store.autoHideControls) {
+      await store.setAutoHideControls(autoHide);
+    }
+    final autoRoute = settings['autoSelectRoute'];
+    if (autoRoute is bool && autoRoute != store.autoSelectRoute) {
+      await store.setAutoSelectRoute(autoRoute);
+    }
+    final oled = settings['oledBurnInProtection'];
+    if (oled is bool && oled != store.oledBurnInProtection) {
+      await store.setOledBurnInProtection(oled);
+    }
+    final opacity = settings['playbackOverlayOpacity'];
+    if (opacity is num && opacity != store.playbackOverlayOpacity) {
+      await store.setPlaybackOverlayOpacity(opacity.toDouble());
+    }
+    final buttons = settings['feedButtons'];
+    if (buttons is Map) {
+      for (final entry in buttons.entries) {
+        if (entry.key is String && entry.value is bool) {
+          final key = entry.key as String;
+          if (store.feedButtonVisible(key) != entry.value) {
+            await store.setFeedButtonVisible(key, entry.value as bool);
+          }
+        }
+      }
+    }
+  }
+
   LanSyncPayload _outgoing(SyncSnapshot snapshot) => LanSyncPayload(
     snapshot: snapshot,
     blockTaggedContent: widget.store.blockTaggedContent,
     hideUntaggedContent: widget.store.hideUntaggedContent,
     blockedTags: widget.store.blockedTags,
+    appSettings: _appSettingsSnapshot(),
   );
 
   Future<void> _applyContentPrefs({
@@ -117,11 +194,17 @@ class _LanInterconnectPageState extends State<LanInterconnectPage> {
       hideUntaggedContent: prefs.hideUntaggedContent,
       blockedTags: prefs.blockedTags,
     );
+    final mergedSettings = {
+      ...outgoing.appSettings,
+      ...remote.appSettings,
+    };
+    await _applyAppSettings(mergedSettings);
     return LanSyncPayload(
       snapshot: merged.merged,
       blockTaggedContent: prefs.blockTaggedContent,
       hideUntaggedContent: prefs.hideUntaggedContent,
       blockedTags: prefs.blockedTags,
+      appSettings: mergedSettings,
     ).encode();
   }
 
@@ -156,6 +239,11 @@ class _LanInterconnectPageState extends State<LanInterconnectPage> {
       hideUntaggedContent: prefs.hideUntaggedContent,
       blockedTags: prefs.blockedTags,
     );
+    final mergedSettings = {
+      ...outgoing.appSettings,
+      ...remote.appSettings,
+    };
+    await _applyAppSettings(mergedSettings);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(

@@ -102,12 +102,14 @@ void main() {
       blockTaggedContent: true,
       hideUntaggedContent: true,
       blockedTags: const ['恐怖'],
+      appSettings: const {'fontWeightMode': 'on'},
     );
     final encoded = payload.encode();
     final decoded = LanSyncPayload.decode(encoded);
     expect(decoded.blockedTags, ['恐怖']);
     expect(decoded.blockTaggedContent, isTrue);
     expect(decoded.hideUntaggedContent, isTrue);
+    expect(decoded.appSettings['fontWeightMode'], 'on');
     expect(decoded.snapshot.favorites, isEmpty);
 
     final remote = LanSyncPayload(

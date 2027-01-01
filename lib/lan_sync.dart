@@ -12,12 +12,16 @@ class LanSyncPayload {
     this.blockTaggedContent = true,
     this.hideUntaggedContent = false,
     this.blockedTags = const [],
+    this.appSettings = const {},
   });
 
   final SyncSnapshot snapshot;
   final bool blockTaggedContent;
   final bool hideUntaggedContent;
   final List<String> blockedTags;
+
+  /// 其它可同步设置（外观/播放界面选项）。以发起方为准，晚到覆盖。
+  final Map<String, dynamic> appSettings;
 
   String encode() => jsonEncode({
     'kind': 'guoapp-lan-sync',
@@ -28,6 +32,7 @@ class LanSyncPayload {
       'hideUntaggedContent': hideUntaggedContent,
       'blockedTags': blockedTags,
     },
+    'appSettings': appSettings,
   });
 
   static LanSyncPayload decode(String raw) {
@@ -55,6 +60,11 @@ class LanSyncPayload {
         }
       }
     }
+    final appSettings = <String, dynamic>{};
+    final rawSettings = value['appSettings'];
+    if (rawSettings is Map) {
+      appSettings.addAll(Map<String, dynamic>.from(rawSettings));
+    }
     return LanSyncPayload(
       snapshot: SyncSnapshot.decode(jsonEncode(snapshot)),
       blockTaggedContent: prefs is Map
@@ -62,6 +72,7 @@ class LanSyncPayload {
           : true,
       hideUntaggedContent: prefs is Map && prefs['hideUntaggedContent'] == true,
       blockedTags: blocked,
+      appSettings: appSettings,
     );
   }
 
