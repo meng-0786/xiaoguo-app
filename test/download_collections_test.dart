@@ -56,7 +56,7 @@ void main() {
 
     expect(downloadSources(jobs), [
       for (final site in SourceSite.values)
-        if (site.id == 'hongguo' || site.id == 'hanxiaoquan') site,
+        if (site.id == 'hanxiaoquan' || site.id == 'hanxiaoquan') site,
     ]);
     final marks = downloadMarks(jobs, second.id);
     expect(marks.downloaded, {1});

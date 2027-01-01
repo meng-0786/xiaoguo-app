@@ -150,10 +150,10 @@ void main() {
     expect(refreshed, isTrue);
     // 新内容 d 插入最前，已加载 b/c 保留不丢、不重排。
     expect(feed.items.map((e) => e.id), [
-      'hongguo:d',
-      'hongguo:a',
-      'hongguo:b',
-      'hongguo:c',
+      'hanxiaoquan:d',
+      'hanxiaoquan:a',
+      'hanxiaoquan:b',
+      'hanxiaoquan:c',
     ]);
     // 分页进度不回退：下次加载更多拉第 3 页，不重复已加载页。
     await feed.loadMore();

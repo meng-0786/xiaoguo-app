@@ -98,7 +98,7 @@ void main() {
       controller.dock(handle);
       expect(
         controller.takeMatching(
-          'hongguo:alpha',
+          'hanxiaoquan:alpha',
           episodeCount: 10,
           index: 0,
           episodeNumber: 1,
@@ -107,7 +107,7 @@ void main() {
       );
       expect(
         controller.takeMatching(
-          'hongguo:alpha',
+          'hanxiaoquan:alpha',
           episodeCount: 2,
           index: 0,
           episodeNumber: 1,
@@ -117,7 +117,7 @@ void main() {
       expect(controller.active, isTrue);
 
       final matched = controller.takeMatching(
-        'hongguo:alpha',
+        'hanxiaoquan:alpha',
         episodeCount: 2,
         index: 0,
         episodeNumber: 5,

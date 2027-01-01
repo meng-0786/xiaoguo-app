@@ -14,7 +14,7 @@ void main() {
   test('sources list only those with follows, in site order', () {
     final follows = [drama('a'), drama('b'), drama('c', source: 'huangdou')];
     expect(followedSources(follows).map((site) => site.id), [
-      'hongguo',
+      'hanxiaoquan',
       if (SourceSite.isAvailable('huangdou')) 'huangdou',
     ]);
     expect(followedSources(const []), isEmpty);
@@ -40,8 +40,8 @@ void main() {
     final repository = FakeRepository();
     final ongoing = drama('a');
     final finished = Drama(
-      id: 'hongguo:b',
-      source: 'hongguo',
+      id: 'hanxiaoquan:b',
+      source: 'hanxiaoquan',
       title: 'b',
       episodes: 80,
       releaseStatus: 'finished',
@@ -51,7 +51,7 @@ void main() {
       repository.details[item.id] = dramaDetail(
         Drama(
           id: item.id,
-          source: 'hongguo',
+          source: 'hanxiaoquan',
           title: item.title,
           episodes: 90,
           releaseStatus: item.releaseStatus,
@@ -73,29 +73,29 @@ void main() {
     final repository = FakeRepository();
     var now = DateTime(2026, 11, 1);
     final season1 = Drama(
-      id: 'hongguo:s1',
-      source: 'hongguo',
+      id: 'hanxiaoquan:s1',
+      source: 'hanxiaoquan',
       title: '系列剧 第一季',
       episodes: 60,
       releaseStatus: 'finished',
     );
     final season2 = Drama(
-      id: 'hongguo:s2',
-      source: 'hongguo',
+      id: 'hanxiaoquan:s2',
+      source: 'hanxiaoquan',
       title: '系列剧 第二季',
       episodes: 0,
       onlineDate: '2099-01-01',
     );
     final season2Released = Drama(
-      id: 'hongguo:s2',
-      source: 'hongguo',
+      id: 'hanxiaoquan:s2',
+      source: 'hanxiaoquan',
       title: '系列剧 第二季',
       episodes: 50,
       onlineDate: '2026-11-02',
     );
     final season3Released = Drama(
-      id: 'hongguo:s3',
-      source: 'hongguo',
+      id: 'hanxiaoquan:s3',
+      source: 'hanxiaoquan',
       title: '系列剧 第三季',
       episodes: 40,
       onlineDate: '2026-11-05',
@@ -198,7 +198,7 @@ void main() {
     },
   );
 
-  test('non-hongguo season notice and 4-element followCheck round-trip', () {
+  test('non-hanxiaoquan season notice and 4-element followCheck round-trip', () {
     final state = FollowState.fromJson({
       'knownEpisodes': 10,
       'readEpisodes': 8,
@@ -235,8 +235,8 @@ void main() {
       final s1 = drama('s1', title: '长安风云 第一季', episodes: 60);
       final s2 = drama('s2', title: '长安风云 第二季', episodes: 50);
       final s3 = Drama(
-        id: 'hongguo:s3',
-        source: 'hongguo',
+        id: 'hanxiaoquan:s3',
+        source: 'hanxiaoquan',
         title: '长安风云 第三季',
         episodes: 0,
         onlineDate: '2099-01-01',
@@ -342,15 +342,15 @@ void main() {
     'prefers fresher followed metadata when merging watched active season',
     () {
       final s1Followed = Drama(
-        id: 'hongguo:s1',
-        source: 'hongguo',
+        id: 'hanxiaoquan:s1',
+        source: 'hanxiaoquan',
         title: '测试系列 第一季',
         cover: 'https://example.com/fresh.jpg',
         episodes: 65,
       );
       final s1StaleWatch = Drama(
-        id: 'hongguo:s1',
-        source: 'hongguo',
+        id: 'hanxiaoquan:s1',
+        source: 'hanxiaoquan',
         title: '测试系列 第一季',
         cover: 'https://example.com/old.jpg',
         episodes: 60,
@@ -405,7 +405,7 @@ void main() {
           number: 3,
           drama: const Drama(
             id: 'invalid-id',
-            source: 'hongguo',
+            source: 'hanxiaoquan',
             title: '非法ID',
           ),
         ),
@@ -417,7 +417,7 @@ void main() {
       final overflow = normalizeSeriesCatalog([
         for (var i = 1; i <= 205; i++)
           SeriesSeasonEntry(
-            id: 'hongguo:s$i',
+            id: 'hanxiaoquan:s$i',
             season: i > 200 ? 200 : i,
             title: '第$i季',
           ),
@@ -469,22 +469,22 @@ void main() {
       final repository = FakeRepository();
       var now = DateTime(2026, 11, 10, 12);
       final s1 = Drama(
-        id: 'hongguo:s1',
-        source: 'hongguo',
+        id: 'hanxiaoquan:s1',
+        source: 'hanxiaoquan',
         title: '测试系列 第1季',
         episodes: 60,
         releaseStatus: 'finished',
       );
       final s2 = Drama(
-        id: 'hongguo:s2',
-        source: 'hongguo',
+        id: 'hanxiaoquan:s2',
+        source: 'hanxiaoquan',
         title: '测试系列 第2季',
         episodes: 50,
         releaseStatus: 'finished',
       );
       final single = Drama(
-        id: 'hongguo:solo',
-        source: 'hongguo',
+        id: 'hanxiaoquan:solo',
+        source: 'hanxiaoquan',
         title: '单季剧',
         episodes: 40,
         releaseStatus: 'finished',
@@ -559,29 +559,29 @@ void main() {
       final repository = FakeRepository();
       var now = DateTime(2026, 12, 1, 12);
       final s1 = Drama(
-        id: 'hongguo:s1',
-        source: 'hongguo',
+        id: 'hanxiaoquan:s1',
+        source: 'hanxiaoquan',
         title: '系列 第一季',
         episodes: 60,
         releaseStatus: 'finished',
       );
       final s2 = Drama(
-        id: 'hongguo:s2',
-        source: 'hongguo',
+        id: 'hanxiaoquan:s2',
+        source: 'hanxiaoquan',
         title: '系列 第二季',
         episodes: 50,
         releaseStatus: 'finished',
       );
       final s3 = Drama(
-        id: 'hongguo:s3',
-        source: 'hongguo',
+        id: 'hanxiaoquan:s3',
+        source: 'hanxiaoquan',
         title: '系列 第三季',
         episodes: 40,
         releaseStatus: 'finished',
       );
       final other = Drama(
-        id: 'hongguo:other',
-        source: 'hongguo',
+        id: 'hanxiaoquan:other',
+        source: 'hanxiaoquan',
         title: '另一部剧',
         episodes: 40,
         releaseStatus: 'finished',
@@ -629,22 +629,22 @@ void main() {
       final store = await openStore();
       final repository = FakeRepository();
       final s1 = Drama(
-        id: 'hongguo:s1',
-        source: 'hongguo',
+        id: 'hanxiaoquan:s1',
+        source: 'hanxiaoquan',
         title: '拆分 第一季',
         episodes: 60,
         releaseStatus: 'finished',
       );
       final s2 = Drama(
-        id: 'hongguo:s2',
-        source: 'hongguo',
+        id: 'hanxiaoquan:s2',
+        source: 'hanxiaoquan',
         title: '拆分 第二季',
         episodes: 50,
         releaseStatus: 'finished',
       );
       final s3 = Drama(
-        id: 'hongguo:s3',
-        source: 'hongguo',
+        id: 'hanxiaoquan:s3',
+        source: 'hanxiaoquan',
         title: '拆分 第三季',
         episodes: 40,
         releaseStatus: 'finished',
@@ -679,15 +679,15 @@ void main() {
       final repository = FakeRepository()..seasonFailure = '网络超时';
       var now = DateTime(2026, 12, 1, 12);
       final s1 = Drama(
-        id: 'hongguo:s1',
-        source: 'hongguo',
+        id: 'hanxiaoquan:s1',
+        source: 'hanxiaoquan',
         title: '重试剧',
         episodes: 60,
         releaseStatus: 'finished',
       );
       final s2 = Drama(
-        id: 'hongguo:s2',
-        source: 'hongguo',
+        id: 'hanxiaoquan:s2',
+        source: 'hanxiaoquan',
         title: '重试剧 第二季',
         episodes: 50,
         releaseStatus: 'finished',
@@ -726,15 +726,15 @@ void main() {
       final repository = FakeRepository();
       var now = DateTime(2026, 12, 1, 12);
       final s1 = Drama(
-        id: 'hongguo:s1',
-        source: 'hongguo',
+        id: 'hanxiaoquan:s1',
+        source: 'hanxiaoquan',
         title: '甲剧',
         episodes: 60,
         releaseStatus: 'finished',
       );
       final s2 = Drama(
-        id: 'hongguo:s2',
-        source: 'hongguo',
+        id: 'hanxiaoquan:s2',
+        source: 'hanxiaoquan',
         title: '甲剧 第二季',
         episodes: 50,
         releaseStatus: 'finished',
@@ -762,7 +762,7 @@ void main() {
         DramaSeason(number: 2, drama: s2),
       ];
       repository.details[ongoing.id] = dramaDetail(
-        Drama(id: ongoing.id, source: 'hongguo', title: '乙剧', episodes: 25),
+        Drama(id: ongoing.id, source: 'hanxiaoquan', title: '乙剧', episodes: 25),
         count: 25,
       );
       repository.details[otherSource.id] = dramaDetail(
@@ -783,18 +783,18 @@ void main() {
       );
       addTearDown(updater.dispose);
 
-      final hongguoOnly = await updater.refresh(source: 'hongguo');
-      expect(hongguoOnly.checked, 2);
-      expect(hongguoOnly.updated, 2);
-      expect(hongguoOnly.failed, 0);
-      expect(hongguoOnly.cancelled, isFalse);
+      final hanxiaoquanOnly = await updater.refresh(source: 'hanxiaoquan');
+      expect(hanxiaoquanOnly.checked, 2);
+      expect(hanxiaoquanOnly.updated, 2);
+      expect(hanxiaoquanOnly.failed, 0);
+      expect(hanxiaoquanOnly.cancelled, isFalse);
       expect(repository.forcedSeasonRequests, 2);
       expect(repository.forcedDetailRequests, 1);
       expect(store.following(s1.id)?.updateBadge, '第2季已上线');
       expect(store.following(ongoing.id)?.newEpisodes, 5);
       expect(store.following(otherSource.id)?.newEpisodes, 0);
 
-      final secondPass = await updater.refresh(source: 'hongguo');
+      final secondPass = await updater.refresh(source: 'hanxiaoquan');
       expect(secondPass.checked, 2);
       expect(secondPass.updated, 0);
     },
@@ -805,22 +805,22 @@ void main() {
     () async {
       final store = await openStore();
       final d1 = Drama(
-        id: 'hongguo:d1',
-        source: 'hongguo',
+        id: 'hanxiaoquan:d1',
+        source: 'hanxiaoquan',
         title: '剧1',
         episodes: 40,
         releaseStatus: 'finished',
       );
       final d2 = Drama(
-        id: 'hongguo:d2',
-        source: 'hongguo',
+        id: 'hanxiaoquan:d2',
+        source: 'hanxiaoquan',
         title: '剧2',
         episodes: 40,
         releaseStatus: 'finished',
       );
       final d1s2 = Drama(
-        id: 'hongguo:d1s2',
-        source: 'hongguo',
+        id: 'hanxiaoquan:d1s2',
+        source: 'hanxiaoquan',
         title: '剧1 第二季',
         episodes: 30,
         releaseStatus: 'finished',
@@ -890,8 +890,8 @@ void main() {
       updater.start();
 
       final quick = Drama(
-        id: 'hongguo:quick',
-        source: 'hongguo',
+        id: 'hanxiaoquan:quick',
+        source: 'hanxiaoquan',
         title: '快速追剧',
         episodes: 60,
         releaseStatus: 'finished',

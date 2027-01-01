@@ -47,13 +47,13 @@ void main() {
         CatalogCategory('comic', 'AI成人漫剧'),
         CatalogCategory('comic_again', 'AI漫剧'),
       ]
-      ..cachedPages['hongguo|'] = CatalogPage([
+      ..cachedPages['hanxiaoquan|'] = CatalogPage([
         drama('1', category: '都市'),
         drama('2', category: '成长'),
         drama('3', category: 'AI 漫剧'),
         drama('4', source: 'huangdou', category: '甜宠'),
       ]);
-    final catalog = SourceCatalog(repository, SourceSite.byId('hongguo'));
+    final catalog = SourceCatalog(repository, SourceSite.byId('hanxiaoquan'));
     await catalog.loadCategories();
     expect(
       [for (final category in catalog.categories) category.id],
@@ -70,11 +70,11 @@ void main() {
         CatalogCategory('tag:cate_96', '甜宠'),
         CatalogCategory('tag:cate_1', '都市'),
       ]
-      ..cachedPages['hongguo|'] = CatalogPage([
+      ..cachedPages['hanxiaoquan|'] = CatalogPage([
         drama('1', category: '都市'),
         drama('2', category: '成长'),
       ]);
-    final catalog = SourceCatalog(repository, SourceSite.byId('hongguo'));
+    final catalog = SourceCatalog(repository, SourceSite.byId('hanxiaoquan'));
     await catalog.loadCategories();
     expect(
       [for (final category in catalog.categories) category.id],
@@ -89,11 +89,11 @@ void main() {
         CatalogCategory('tag-0002', '独家'),
         CatalogCategory('tag-0004', '单体作品'),
       ]
-      ..cachedPages['hongguo|'] = CatalogPage([
+      ..cachedPages['hanxiaoquan|'] = CatalogPage([
         drama('1', category: '日本AV'),
         drama('2', category: '旧分类'),
       ]);
-    final catalog = SourceCatalog(repository, SourceSite.byId('hongguo'));
+    final catalog = SourceCatalog(repository, SourceSite.byId('hanxiaoquan'));
     await catalog.loadCategories();
     expect(
       [for (final category in catalog.categories) category.id],
@@ -108,20 +108,20 @@ void main() {
 
   test('a cached topic lists every remembered drama in it', () async {
     final repository = _TopicRepository()
-      ..cachedPages['hongguo|'] = CatalogPage([
+      ..cachedPages['hanxiaoquan|'] = CatalogPage([
         drama('1', category: '都市'),
         drama('2', category: '成长'),
       ]);
-    final catalog = SourceCatalog(repository, SourceSite.byId('hongguo'));
+    final catalog = SourceCatalog(repository, SourceSite.byId('hanxiaoquan'));
     await catalog.loadCategories();
     final topic = catalog.categories.last;
     expect(topic.local, isTrue);
 
     final page = await catalog.fetch(topic);
-    expect(repository.catalogRequests, ['hongguo|||1']);
+    expect(repository.catalogRequests, ['hanxiaoquan|||1']);
     expect(
       [for (final item in page.items) item.id],
-      ['hongguo:1', 'hongguo:p1'],
+      ['hanxiaoquan:1', 'hanxiaoquan:p1'],
     );
     expect(page.hasMore, isTrue);
   });
@@ -132,13 +132,13 @@ void main() {
       repository,
       const SourceSite('huangdou', '黄豆', '精选短剧'),
     ).search('剧名');
-    final hongguo = await SourceCatalog(
+    final hanxiaoquan = await SourceCatalog(
       repository,
-      SourceSite.byId('hongguo'),
+      SourceSite.byId('hanxiaoquan'),
     ).search('剧名', page: 2);
     expect(huangdou.hasMore, isFalse);
-    expect(hongguo.hasMore, isTrue);
-    expect(repository.catalogRequests, ['huangdou||剧名|1', 'hongguo||剧名|2']);
+    expect(hanxiaoquan.hasMore, isTrue);
+    expect(repository.catalogRequests, ['huangdou||剧名|1', 'hanxiaoquan||剧名|2']);
   });
 
   test(
@@ -146,7 +146,7 @@ void main() {
     () async {
       final unhandled = <Object>[];
       final repository = _EarlyFailureRepository();
-      final catalog = SourceCatalog(repository, SourceSite.byId('hongguo'));
+      final catalog = SourceCatalog(repository, SourceSite.byId('hanxiaoquan'));
       Object? caught;
 
       await runZonedGuarded(() async {
@@ -169,7 +169,7 @@ void main() {
     'search forwards selected search category and parses source metadata',
     () async {
       final site = SourceSite.fromJson({
-        'id': 'hongguo',
+        'id': 'hanxiaoquan',
         'name': '红果',
         'description': '短剧',
         'available': true,
@@ -190,7 +190,7 @@ void main() {
         repository,
         site,
       ).search('斗破', page: 2, category: 'novel');
-      expect(repository.catalogRequests, ['hongguo|novel|斗破|2']);
+      expect(repository.catalogRequests, ['hanxiaoquan|novel|斗破|2']);
     },
   );
 }

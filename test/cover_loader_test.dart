@@ -18,7 +18,7 @@ class _CoverRepository extends FakeRepository {
   }
 }
 
-String _id(int index) => 'hongguo:$index';
+String _id(int index) => 'hanxiaoquan:$index';
 
 void main() {
   testWidgets('first cover starts at once, burst waits briefly, four at a time', (
