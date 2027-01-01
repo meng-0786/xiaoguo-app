@@ -619,6 +619,14 @@ class _PhoneAppearance extends StatelessWidget {
             saveSetting(context, () => store.setPureBlack(value)),
       ),
       SwitchTile(
+        key: const ValueKey('appearance-oled-burn-in'),
+        title: tr('OLED 防烧屏'),
+        subtitle: tr('深色模式下强制纯黑背景，减少 OLED 亮像素'),
+        value: store.oledBurnInProtection,
+        onChanged: (value) =>
+            saveSetting(context, () => store.setOledBurnInProtection(value)),
+      ),
+      SwitchTile(
         title: tr('关怀大字模式'),
         subtitle: tr('放大界面文字，最高可达两倍'),
         value: store.largeTextMode,

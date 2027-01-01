@@ -1716,6 +1716,12 @@ class LocalStore extends ChangeNotifier {
 
   Future<void> setAutoSelectRoute(bool value) =>
       _setting('autoSelectRoute', value);
+
+  /// OLED 防烧屏：深色模式下强制纯黑背景，减少 OLED 亮像素。
+  bool get oledBurnInProtection => _settings['oledBurnInProtection'] == true;
+
+  Future<void> setOledBurnInProtection(bool value) =>
+      _setting('oledBurnInProtection', value);
   Future<void> setTranslateContent(bool value) =>
       _setting('translateContent', value);
   Future<void> setBlurCoversButton(bool value) =>
