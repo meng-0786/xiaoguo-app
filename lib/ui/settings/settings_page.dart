@@ -103,12 +103,34 @@ class _NetworkSettingsPageState extends State<_NetworkSettingsPage> {
   );
 }
 
+BoxDecoration _settingsAmbientDecoration(BuildContext context) {
+  final colors = Theme.of(context).colorScheme;
+  return BoxDecoration(
+    color: colors.surface,
+    gradient: LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: [
+        Color.alphaBlend(colors.primary.withValues(alpha: 0.10), colors.surface),
+        colors.surface,
+        Color.alphaBlend(
+          colors.tertiary.withValues(alpha: 0.08),
+          colors.surface,
+        ),
+      ],
+    ),
+  );
+}
+
 void _openFullPage(BuildContext context, String title, WidgetBuilder body) =>
     openPage<void>(
       context,
       (context) => Scaffold(
         appBar: GlassAppBar(frosted: false, title: Text(title)),
-        body: body(context),
+        body: DecoratedBox(
+          decoration: _settingsAmbientDecoration(context),
+          child: body(context),
+        ),
       ),
     );
 
@@ -512,10 +534,13 @@ class _SettingsPageState extends State<SettingsPage> {
     context,
     (context) => Scaffold(
       appBar: GlassAppBar(frosted: false, title: Text(group.label)),
-      body: ListView(
-        dragStartBehavior: AppScope.dragStartOf(context),
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-        children: [_section(group)],
+      body: DecoratedBox(
+        decoration: _settingsAmbientDecoration(context),
+        child: ListView(
+          dragStartBehavior: AppScope.dragStartOf(context),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          children: [_section(group)],
+        ),
       ),
     ),
   );
