@@ -94,6 +94,14 @@ const forbiddenStreakLimit = 3
 
 type BackgroundCatalogKey struct{}
 
+// FollowCheckBurstKey is only set by a manual (force=true) FollowUpdater
+// check. A manual 200+ item refresh is an explicit user action and needs a
+// higher temporary request budget; normal browsing keeps the user's
+// CatalogConcurrency setting.
+type FollowCheckBurstKey struct{}
+
+const followCheckBurstConcurrency = 120
+
 type requestLaneKey struct{}
 
 func newRequestLimiter(concurrency int, interval time.Duration) *requestLimiter {
@@ -110,6 +118,7 @@ func (limiter *requestLimiter) notifyLocked() {
 
 func (limiter *requestLimiter) acquire(ctx context.Context, request *http.Request) (func(), error) {
 	background, _ := ctx.Value(BackgroundCatalogKey{}).(bool)
+	burst := ctx.Value(FollowCheckBurstKey{}) != nil
 	host := strings.ToLower(request.URL.Hostname())
 	source := ProviderSourceForURL(request.URL.String())
 	if source == "" {
@@ -158,9 +167,13 @@ func (limiter *requestLimiter) acquire(ctx context.Context, request *http.Reques
 			}
 		}
 		lowPriorityReady := !background || limiter.foregroundWaiting == 0 && limiter.active == 0
+		limit := limiter.concurrency
+		if burst && limit < followCheckBurstConcurrency {
+			limit = followCheckBurstConcurrency
+		}
 		// 同站源允许多路并发（上限=目录并发设置）：此前每站源单飞，
 		// 封面同域名排队串行、详情与封面互堵，加载极慢。
-		if lowPriorityReady && gate.active < limiter.concurrency && limiter.active < limiter.concurrency && delay <= 0 {
+		if lowPriorityReady && gate.active < limit && limiter.active < limit && delay <= 0 {
 			gate.active++
 			gate.lastStart = time.Now()
 			limiter.active++

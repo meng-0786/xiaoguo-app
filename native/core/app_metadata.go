@@ -37,6 +37,9 @@ func (engine *nativeEngine) nativeFollowCheck(ctx context.Context, drama Library
 	if !force {
 		ctx = context.WithValue(ctx, BackgroundCatalogKey{}, true)
 	} else {
+		// 手动“检查更新”是用户明确的一次 200+ 条并发检查，给一个临时
+		// 64 路请求预算；后台/普通目录仍遵守用户的目录并发设置。
+		ctx = context.WithValue(ctx, FollowCheckBurstKey{}, true)
 		engine.clearFollowCache(drama, false)
 	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)

@@ -17,7 +17,10 @@ import (
 )
 
 const (
-	moduleInstanceLimit = 4
+	// 追剧手动刷新会同时查 200+ 部；每部只需一次 detail/followCheck。
+	// 4 个 JS 实例槽会把并发都压成4路。手动追剧检查用专用的 120 路突发，
+	// 允许同时创建到 120 个实例；空闲实例仍复用（普通页面不会主动开满）。
+	moduleInstanceLimit = 120
 	moduleCallTimeout   = 60 * time.Second
 	moduleQuickTimeout  = 5 * time.Second
 	moduleRedirectLimit = 512
