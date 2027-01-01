@@ -16,6 +16,7 @@ import '../live/live_launch.dart';
 import '../player/player_video.dart';
 import '../player/cast_page.dart';
 import '../shell/app_shell.dart';
+import '../shell/dock_glass.dart';
 import 'playback_settings_panel.dart';
 
 final _feedDetailFutures = <String, Future<DramaDetail>>{};
@@ -1040,7 +1041,15 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
     final favourite = widget.store.isFavorite(drama.id);
     // 底部给系统手势/导航条留出空间：之前 immersive 时 padding 为 0，控件被裁掉。
     final bottomInset = MediaQuery.paddingOf(context).bottom;
-    final bottom = bottomInset < 18 ? 22.0 : bottomInset + 6;
+    // Scaffold 已把 4-tab Dock 的整个外框（含 DockGlass.bleed 阴影区 28）算进
+    // MediaQuery.padding.bottom；首页底栏可见高度是 58+10，控件下缘只留 10，
+    // 不要留出阴影区那 28，否则首页控件和 Dock 之间会空出一大条黑。
+    final onHomePhone =
+        widget.defaultMuted &&
+        AppScope.formFactorOf(context) == FormFactor.phone;
+    final bottom = onHomePhone
+        ? bottomInset - DockGlass.bleed + 10
+        : (bottomInset < 18 ? 22.0 : bottomInset + 6);
     // 系统画中画：只画精简小窗，不把整页竖屏控件挤进小窗。
     // 大播放三角、标题/标签、进度条、选集与当前音量/画质，像 HGhubX 的小窗。
     if (PictureInPicture.instance.active) {

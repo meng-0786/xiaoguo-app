@@ -30,17 +30,18 @@ class DockGlass extends StatefulWidget {
     this.leftEdge = 4.0,
     this.material = DockMaterial.liquidGlass,
     this.opacity = dockDefaultLiquidGlassOpacity,
+    this.overVideo = false,
     required this.child,
   });
 
   // 顶部留足阴影淡出空间，避免阴影被硬裁成灰色带（2.0.13 修复保留）。
   static const bleed = 28.0;
   static final frostedBlur = _dockSaturated(
-    ui.ImageFilter.blur(
-      sigmaX: 10,
-      sigmaY: 10,
-      tileMode: ui.TileMode.clamp,
-    ),
+    ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10, tileMode: ui.TileMode.clamp),
+  );
+  // 浅色页面的 HGhubX Crystal Clear：blur(28px) saturate(210%) brightness(1.03)。
+  static final lightBackdrop = _dockSaturated(
+    ui.ImageFilter.blur(sigmaX: 28, sigmaY: 28, tileMode: ui.TileMode.clamp),
   );
 
   final Rect selection;
@@ -51,6 +52,10 @@ class DockGlass extends StatefulWidget {
   final double leftEdge;
   final DockMaterial material;
   final double opacity;
+
+  /// 盖在首页视频上：按 HGhubX `data-over-video` 用深色玻璃，并不启用任何
+  /// backdrop 采样（避免逐帧回读硬件视频帧）。
+  final bool overVideo;
   final Widget child;
 
   @override
@@ -205,99 +210,93 @@ class _DockGlassState extends State<DockGlass>
       ),
     );
 
-    final background = switch (widget.material) {
-      DockMaterial.solid => ColoredBox(
-        color: contrast
-            ? colors.surface
-            : solidColor.withValues(alpha: opacity),
-      ),
-      // 背景材质与不透明度只由设置决定：不随 TickerMode（进详情/
-      // 切页/后台时路由停用 ticker）切换。以前 ticker 停用时这里退成
-      // 不透明 surface、液态玻璃退成磨砂，正是背景透明<->实体闪变。
-      // 磨砂/液态玻璃都在背景采样层下垫一层按设置不透明度
-      // 的底色：底栏上滑隐藏（平移出裁剪区）再下滑回来时，
-      // backdrop 采样层偶尔不恢复、整层消失，垫底保证背景
-      // 永远不完全透明；采样正常时它被上层盖住，不改变观感。
-      DockMaterial.frosted => Stack(
-        fit: StackFit.expand,
-        children: [
-          ColoredBox(
-            color: contrast ? colors.surface : tint.withValues(alpha: opacity),
-          ),
-          BackdropFilter(
-            enabled: !contrast && opacity < .995,
-            filter: DockGlass.frostedBlur,
-            child: const SizedBox.expand(),
-          ),
-        ],
-      ),
-      DockMaterial.liquidGlass => Stack(
-        fit: StackFit.expand,
-        children: [
-          ColoredBox(
-            color: contrast
-                ? colors.surface
-                // 发现页的彩色封面上，只有 15% 不透明的白底会让图标和
-                // 文字几乎看不清。默认档改为接近白色的不透明底，仍保留
-                // 轻折射/高光，但不再让下面的海报透上来干扰阅读。
-                : tint.withValues(
-                    alpha: dark
-                        ? (opacity * .5).clamp(0.0, .9).toDouble()
-                        : (opacity + .24).clamp(0.0, .96).toDouble(),
+    final background = widget.overVideo && !contrast
+        ? const ColoredBox(color: Color(0x75121621))
+        : switch (widget.material) {
+            DockMaterial.solid => ColoredBox(
+              color: contrast
+                  ? colors.surface
+                  : solidColor.withValues(alpha: opacity),
+            ),
+            // 背景材质与不透明度只由设置决定：不随 TickerMode（进详情/
+            // 切页/后台时路由停用 ticker）切换。以前 ticker 停用时这里退成
+            // 不透明 surface、液态玻璃退成磨砂，正是背景透明<->实体闪变。
+            // 磨砂/液态玻璃都在背景采样层下垫一层按设置不透明度
+            // 的底色：底栏上滑隐藏（平移出裁剪区）再下滑回来时，
+            // backdrop 采样层偶尔不恢复、整层消失，垫底保证背景
+            // 永远不完全透明；采样正常时它被上层盖住，不改变观感。
+            DockMaterial.frosted => Stack(
+              fit: StackFit.expand,
+              children: [
+                ColoredBox(
+                  color: contrast
+                      ? colors.surface
+                      : tint.withValues(alpha: opacity),
+                ),
+                BackdropFilter(
+                  enabled: !contrast && opacity < .995,
+                  filter: DockGlass.frostedBlur,
+                  child: const SizedBox.expand(),
+                ),
+              ],
+            ),
+            DockMaterial.liquidGlass => Stack(
+              fit: StackFit.expand,
+              children: [
+                ColoredBox(
+                  color: contrast
+                      ? colors.surface
+                      : dark
+                      ? const Color(0x75121621)
+                      : const Color(0x9EFFFFFF),
+                ),
+                if (!contrast)
+                  BackdropFilter(
+                    filter: DockGlass.lightBackdrop,
+                    child: const SizedBox.expand(),
                   ),
-          ),
-          if (glass)
-            refract(lens: false)
-          else
-            BackdropFilter(
-              enabled: !contrast && opacity < .995,
-              filter: _frost,
-              child: const SizedBox.expand(),
+              ],
             ),
-        ],
-      ),
-      // G1 清透玻璃：轻模糊、高透、亮边，背景几乎原样透过来。
-      // 点阵粒子：深色玻璃底，选中处小粒子涟漪（见下方 overlay）。
-      DockMaterial.particleDots => Stack(
-        fit: StackFit.expand,
-        children: [
-          ColoredBox(
-            color: contrast
-                ? colors.surface
-                : tint.withValues(alpha: opacity * (dark ? .5 : .22)),
-          ),
-          if (glass)
-            refract(lens: false)
-          else
-            BackdropFilter(
-              enabled: !contrast && opacity < .995,
-              filter: _frost,
-              child: const SizedBox.expand(),
+            // G1 清透玻璃：轻模糊、高透、亮边，背景几乎原样透过来。
+            // 点阵粒子：深色玻璃底，选中处小粒子涟漪（见下方 overlay）。
+            DockMaterial.particleDots => Stack(
+              fit: StackFit.expand,
+              children: [
+                ColoredBox(
+                  color: contrast
+                      ? colors.surface
+                      : tint.withValues(alpha: opacity * (dark ? .5 : .22)),
+                ),
+                if (glass)
+                  refract(lens: false)
+                else
+                  BackdropFilter(
+                    enabled: !contrast && opacity < .995,
+                    filter: _frost,
+                    child: const SizedBox.expand(),
+                  ),
+              ],
             ),
-        ],
-      ),
-      DockMaterial.clearGlass => Stack(
-        fit: StackFit.expand,
-        children: [
-          ColoredBox(
-            color: contrast
-                ? colors.surface
-                : tint.withValues(alpha: opacity * .35),
-          ),
-          BackdropFilter(
-            enabled: !contrast,
-            filter: _frost,
-            child: const SizedBox.expand(),
-          ),
-        ],
-      ),
-    };
+            DockMaterial.clearGlass => Stack(
+              fit: StackFit.expand,
+              children: [
+                ColoredBox(
+                  color: contrast
+                      ? colors.surface
+                      : tint.withValues(alpha: opacity * .35),
+                ),
+                BackdropFilter(
+                  enabled: !contrast,
+                  filter: _frost,
+                  child: const SizedBox.expand(),
+                ),
+              ],
+            ),
+          };
 
-    final borderColor = switch ((dark, widget.material)) {
-      (true, _) => Colors.white.withValues(alpha: .10),
-      (false, DockMaterial.frosted) => Colors.white.withValues(alpha: .55),
-      (false, _) => colors.outlineVariant.withValues(alpha: .45),
-    };
+    final borderColor = dark
+        ? const Color(0xFFF0F6FF).withValues(alpha: .26)
+        : const Color(0xFF121826).withValues(alpha: .13);
 
     final innerContent = Stack(
       fit: StackFit.expand,
@@ -314,12 +313,14 @@ class _DockGlassState extends State<DockGlass>
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                     colors: [
-                      Colors.white.withValues(alpha: dark ? .08 : .26),
-                      Colors.white.withValues(alpha: .03),
+                      Colors.white.withValues(alpha: dark ? .24 : .78),
+                      Colors.white.withValues(alpha: dark ? .05 : .20),
                       Colors.transparent,
-                      Colors.white.withValues(alpha: dark ? .04 : .10),
+                      Colors.white.withValues(alpha: dark ? .08 : .28),
                     ],
-                    stops: const [0.0, 0.38, 0.62, 1.0],
+                    stops: dark
+                        ? const [0.0, 0.34, 0.58, 1.0]
+                        : const [0.0, 0.38, 0.62, 1.0],
                   ),
                 ),
               ),
@@ -336,7 +337,7 @@ class _DockGlassState extends State<DockGlass>
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(999),
-                  color: Colors.white.withValues(alpha: dark ? .14 : .62),
+                  color: Colors.white.withValues(alpha: dark ? .46 : .96),
                 ),
               ),
             ),
@@ -350,9 +351,9 @@ class _DockGlassState extends State<DockGlass>
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(999),
-                  color: const Color(0xFF121826).withValues(
-                    alpha: dark ? .28 : .06,
-                  ),
+                  color: dark
+                      ? Colors.white.withValues(alpha: .14)
+                      : const Color(0xFF121826).withValues(alpha: .06),
                 ),
               ),
             ),
@@ -380,28 +381,42 @@ class _DockGlassState extends State<DockGlass>
                 ],
               ),
             ),
-            // HGhubX .hg-drop 浅色选中：从白到淡蓝灰的渐变 + 1px 边 + 高光/阴影。
-            DockMaterial.liquidGlass when !contrast && !dark =>
-              const DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Color(0xE6FFFFFF), Color(0x99F0F4FC)],
-                  ),
-                  border: Border.fromBorderSide(
-                    BorderSide(color: Color(0x1C121826), width: 1),
-                  ),
-                  borderRadius: BorderRadius.all(Radius.circular(999)),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Color(0x1A101624),
-                      blurRadius: 10,
-                      offset: Offset(0, 3),
-                    ),
-                  ],
+            // HGhubX .hg-drop>.ios-liquid-fill：
+            // 视频上是白色渐变的半透明胶囊（.28 → .11）+ 白边；
+            // 浅色页是白→淡蓝灰渐变（.90 → .60）+ 细边 + 阴影。
+            DockMaterial.liquidGlass when !contrast => DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: dark
+                      ? const [Color(0x47FFFFFF), Color(0x1CFFFFFF)]
+                      : const [Color(0xE6FFFFFF), Color(0x99F0F4FC)],
                 ),
+                border: Border.all(
+                  color: dark
+                      ? const Color(0xFFF0F6FF).withValues(alpha: .30)
+                      : const Color(0xFF121826).withValues(alpha: .11),
+                  width: 1,
+                ),
+                borderRadius: const BorderRadius.all(Radius.circular(999)),
+                boxShadow: dark
+                    ? [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: .24),
+                          blurRadius: 12,
+                          offset: const Offset(0, 4),
+                        ),
+                      ]
+                    : const [
+                        BoxShadow(
+                          color: Color(0x1A101624),
+                          blurRadius: 10,
+                          offset: Offset(0, 3),
+                        ),
+                      ],
               ),
+            ),
             _ => DecoratedBox(
               decoration: ShapeDecoration(
                 color: colors.onSurface.withValues(
@@ -434,16 +449,15 @@ class _DockGlassState extends State<DockGlass>
             ),
           ),
         RepaintBoundary(child: widget.child),
-        if (!glass)
-          IgnorePointer(
-            child: DecoratedBox(
-              decoration: ShapeDecoration(
-                shape: StadiumBorder(
-                  side: BorderSide(color: borderColor, width: .5),
-                ),
+        IgnorePointer(
+          child: DecoratedBox(
+            decoration: ShapeDecoration(
+              shape: StadiumBorder(
+                side: BorderSide(color: borderColor, width: 1),
               ),
             ),
           ),
+        ),
       ],
     );
 
@@ -453,9 +467,9 @@ class _DockGlassState extends State<DockGlass>
         shadows: [
           BoxShadow(
             color: dark
-                ? Colors.black.withValues(alpha: .32)
+                ? Colors.black.withValues(alpha: .48)
                 : const Color(0x26101624),
-            blurRadius: dark ? 12 : 36,
+            blurRadius: dark ? 44 : 36,
             offset: dark ? Offset.zero : const Offset(0, 14),
             blurStyle: BlurStyle.outer,
           ),
@@ -516,14 +530,17 @@ class _DockGlassState extends State<DockGlass>
   Widget build(BuildContext context) {
     final contrast = MediaQuery.highContrastOf(context);
     final colors = Theme.of(context).colorScheme;
-    final dark = colors.brightness == Brightness.dark;
+    final dark = colors.brightness == Brightness.dark || widget.overVideo;
     // 只看材质设置+高对比+shader 是否就绪；TickerMode/减少动画
     // 不再参与判定，调完什么样就一直什么样，不闪。
+    // HGhubX 3.10.4 的 .hg-glass 是纯 backdrop-filter 玻璃，没有旧版那层
+    // shader 折射；液态玻璃档统一定为 lightBackdrop + 精确 tint。点阵粒子
+    // 仍是旧特效（仅它选 shader）。overVideo 时任何材质都不采样 backdrop。
     final glass =
-        (widget.material == DockMaterial.liquidGlass ||
-            widget.material == DockMaterial.particleDots) &&
+        widget.material == DockMaterial.particleDots &&
         !contrast &&
-        _base != null;
+        _base != null &&
+        !widget.overVideo;
     final opacity = widget.opacity.clamp(dockOpacityMin, dockOpacityMax);
     final lift =
         widget.material == DockMaterial.solid ||
@@ -770,4 +787,156 @@ class _ParticleDotsPainter extends CustomPainter {
       old.phase != phase ||
       old.color != color ||
       old.dark != dark;
+}
+
+/// HGhubX `.ios-mobile-search-shell`：底栏右侧独立的 58×58 玻璃圆，
+/// 与胶囊轨道隔开、不属于轨道；里面是 44×44 的按钮 + 20 图标。
+class DockSearchOrb extends StatelessWidget {
+  const DockSearchOrb({
+    super.key,
+    required this.onTap,
+    this.overVideo = false,
+    this.icon = Icons.search_rounded,
+    this.tooltip,
+  });
+
+  final VoidCallback? onTap;
+  final bool overVideo;
+  final IconData icon;
+  final String? tooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final dark = overVideo || colors.brightness == Brightness.dark;
+    final borderColor = dark
+        ? const Color(0xFFF0F6FF).withValues(alpha: .26)
+        : const Color(0xFF121826).withValues(alpha: .13);
+    final outerShadow = dark
+        ? BoxShadow(
+            color: Colors.black.withValues(alpha: .48),
+            blurRadius: 44,
+            offset: Offset.zero,
+            blurStyle: BlurStyle.outer,
+          )
+        : const BoxShadow(
+            color: Color(0x26101624),
+            blurRadius: 36,
+            offset: Offset(0, 14),
+            blurStyle: BlurStyle.outer,
+          );
+    return Semantics(
+      button: true,
+      label: tooltip,
+      child: SizedBox(
+        width: 58,
+        height: 58,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            boxShadow: [outerShadow],
+          ),
+          child: ClipPath(
+            clipper: const ShapeBorderClipper(shape: CircleBorder()),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (overVideo)
+                  const ColoredBox(color: Color(0x75121621))
+                else ...[
+                  ColoredBox(
+                    color: dark
+                        ? const Color(0x75121621)
+                        : const Color(0x9EFFFFFF),
+                  ),
+                  BackdropFilter(
+                    filter: DockGlass.lightBackdrop,
+                    child: const SizedBox.expand(),
+                  ),
+                ],
+                IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          Colors.white.withValues(alpha: dark ? .24 : .78),
+                          Colors.white.withValues(alpha: dark ? .05 : .20),
+                          Colors.transparent,
+                          Colors.white.withValues(alpha: dark ? .08 : .28),
+                        ],
+                        stops: dark
+                            ? const [0.0, 0.34, 0.58, 1.0]
+                            : const [0.0, 0.38, 0.62, 1.0],
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: 22,
+                  right: 22,
+                  top: 0.5,
+                  height: 0.8,
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(999),
+                        color: Colors.white.withValues(alpha: dark ? .46 : .96),
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: 24,
+                  right: 24,
+                  bottom: 0.5,
+                  height: 0.8,
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(999),
+                        color: dark
+                            ? Colors.white.withValues(alpha: .14)
+                            : const Color(0xFF121826).withValues(alpha: .06),
+                      ),
+                    ),
+                  ),
+                ),
+                DecoratedBox(
+                  decoration: ShapeDecoration(
+                    shape: CircleBorder(
+                      side: BorderSide(color: borderColor, width: 1),
+                    ),
+                  ),
+                ),
+                Material(
+                  type: MaterialType.transparency,
+                  child: Center(
+                    child: SizedBox(
+                      width: 44,
+                      height: 44,
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: onTap,
+                        child: Center(
+                          child: Icon(
+                            icon,
+                            size: 20,
+                            color: dark
+                                ? Colors.white
+                                : const Color(0xFF141821),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

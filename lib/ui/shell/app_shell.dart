@@ -36,6 +36,7 @@ import '../modules/module_update_prompt.dart';
 import '../widgets/page_header.dart';
 import '../modules/module_install.dart';
 import 'navigation_dock.dart';
+import 'dock_glass.dart';
 import '../theme/motion.dart';
 import '../widgets/focus_ring.dart';
 import '../widgets/motion/motion_widgets.dart';
@@ -708,15 +709,14 @@ class AppShellState extends State<AppShell>
               onNotification: foreground ? _scrolled : null,
               child: pages,
             ),
-            // 首页是抖音式全屏 Feed：不显示底部导航；返回/切到别的 tab 才显示。
-            bottomNavigationBar: _tab == AppTab.explore
-                ? null
-                : _PhoneBottomBar(
-                    foreground: foreground,
-                    hidden: _bars,
-                    store: widget.store,
-                    dock: _sectionDock(tabs),
-                  ),
+            // 首页的全屏视频上也显示同一条 4-tab 玻璃 Dock（overVideo 深色
+            // 玻璃、不读取视频帧 backdrop）；Feed 自己的控件另留出底栏高度。
+            bottomNavigationBar: _PhoneBottomBar(
+              foreground: foreground,
+              hidden: _bars,
+              store: widget.store,
+              dock: _sectionDock(tabs),
+            ),
           ),
         ),
         FormFactor.window when !widget.store.desktopSidebar => _desktop(pages),
@@ -773,6 +773,7 @@ class AppShellState extends State<AppShell>
   /// 短剧 首页/追剧/历史/我的；漫画 发现/云收藏/收藏/我的；
   /// 动漫 发现/收藏/我的。
   NavigationDock _sectionDock(List<AppTab> tabs) {
+    final overVideo = _tab == AppTab.explore;
     final inManga =
         _tab == AppTab.manga ||
         (_tab == AppTab.mine && _lastSection == AppTab.manga);
@@ -866,35 +867,21 @@ class AppShellState extends State<AppShell>
         ],
       );
     }
-    final colors = Theme.of(context).colorScheme;
     final searchEnabled =
         widget.store.canBrowse && widget.store.source.isNotEmpty;
     // HGhubX .ios-mobile-search-shell：独立在导航胶囊右边，外圆 58、内 44、图标 20。
     final searchButton = searchEnabled
-        ? Material(
-            color: Colors.white.withValues(alpha: 0.62),
-            shape: const CircleBorder(),
-            elevation: 0,
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              key: const ValueKey('nav-search'),
-              customBorder: const CircleBorder(),
-              onTap: _openBottomSearch,
-              child: SizedBox(
-                width: 58,
-                height: 58,
-                child: Icon(
-                  Icons.search_rounded,
-                  size: 20,
-                  color: colors.onSurface,
-                ),
-              ),
-            ),
+        ? DockSearchOrb(
+            key: const ValueKey('nav-search'),
+            overVideo: overVideo,
+            tooltip: tr('搜索'),
+            onTap: _openBottomSearch,
           )
         : null;
     return NavigationDock(
       translation: _bars,
       preferences: widget.store.dockPreferences,
+      overVideo: overVideo,
       selectedIndex: tabs.indexOf(_navTab),
       onSelected: (index) => _tap(tabs[index]),
       destinations: [

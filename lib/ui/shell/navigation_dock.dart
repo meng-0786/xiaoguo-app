@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -20,15 +22,22 @@ class NavigationDock extends StatefulWidget {
     required this.selectedIndex,
     required this.onSelected,
     this.trailing,
+    this.overVideo = false,
   });
 
-  static double _barHeight(BuildContext context) =>
-      58.0 + (MediaQuery.textScalerOf(context).scale(12) - 12).clamp(0.0, 3.6);
+  /// HGhubX `.ios-mobile-nav .hg-glass { height:58px }`（不随文字放大改高）。
+  static double _barHeight(BuildContext context) => 58.0;
   static const _bottomGap = 10.0;
-  static const _floatingItemWidth = 76.5;
   // HGhubX .ios-mobile-nav padding 左右 14（有搜索圆钮时条宽=100%-68）。
   static const _floatingSideGap = 14.0;
+  // HGhubX `.ios-mobile-dock-track` 的总宽上限是 min(100%, 380px)，搜索圆 68
+  // （58 圆 + 10 间距）也算在这 380 里。
+  static const _maxTotalWidth = 380.0;
   static const _classicHeight = 72.0;
+
+  /// 底栏实际盖在页面内容上的高度（轨道 58 + 与屏幕底部的 10），
+  /// 给首页视频的全屏 Feed 控件留出同样的高度。
+  static const double overlayReserve = 68.0;
 
   static double extentOf(
     BuildContext context, {
@@ -48,13 +57,17 @@ class NavigationDock extends StatefulWidget {
   /// 底栏右侧的独立圆钮（手机端的大号搜索）。
   final Widget? trailing;
 
+  /// 是否盖在视频上（首页全屏 Feed）。是 → 深色玻璃且禁用 backdrop，
+  /// 避免硬件视频回读；否 → 按浅色页面的白玻璃。
+  final bool overVideo;
+
   @override
   State<NavigationDock> createState() => _NavigationDockState();
 }
 
 class _NavigationDockState extends State<NavigationDock>
     with SingleTickerProviderStateMixin {
-  static const _inset = 4.0;
+  static const _inset = 0.0;
   bool get _isLiquid =>
       widget.preferences.material != DockMaterial.solid &&
       widget.preferences.material != DockMaterial.frosted;
@@ -205,7 +218,7 @@ class _NavigationDockState extends State<NavigationDock>
     final rest = Rect.fromCenter(
       center: Offset(center, barHeight / 2),
       width: pitch,
-      height: barHeight - 2 * _inset,
+      height: barHeight - 10,
     );
     final Rect lens;
     if (liquid) {
@@ -238,6 +251,7 @@ class _NavigationDockState extends State<NavigationDock>
         leftEdge: leftEdge,
         material: widget.preferences.material,
         opacity: widget.preferences.opacity,
+        overVideo: widget.overVideo,
         child: buttons,
       ),
     );
@@ -320,14 +334,12 @@ class _NavigationDockState extends State<NavigationDock>
     final trailingWidth = trailing == null ? 0.0 : 58.0;
     final trailingGap = trailing == null ? 0.0 : 10.0;
     final screenWidth = MediaQuery.sizeOf(context).width;
-    final available =
-        screenWidth -
-        (side + padding.left) -
-        (side + padding.right) -
-        trailingGap -
-        trailingWidth;
-    final wanted = count * NavigationDock._floatingItemWidth + 2 * _inset;
-    final dockWidth = wanted > available ? available : wanted;
+    final fullWidth =
+        screenWidth - (side + padding.left) - (side + padding.right);
+    // HGhubX `.ios-mobile-dock-track` 宽 min(100%,380px)，有搜索圆时
+    // 轨道占总宽扣掉搜索圆 58+间距10（窄屏就是 100%-68px）。
+    final totalWidth = math.min(fullWidth, NavigationDock._maxTotalWidth);
+    final dockWidth = math.max(0.0, totalWidth - trailingGap - trailingWidth);
     return MediaQuery.withClampedTextScaling(
       maxScaleFactor: 1.3,
       child: Padding(
@@ -389,6 +401,7 @@ class _NavigationDockState extends State<NavigationDock>
                                       item: item,
                                       active: _highlighted == index,
                                       selected: widget.selectedIndex == index,
+                                      overVideo: widget.overVideo,
                                       onTap: () => widget.onSelected(index),
                                     ),
                                   ),
@@ -424,12 +437,14 @@ class _DockButton extends StatefulWidget {
     required this.item,
     required this.active,
     required this.selected,
+    required this.overVideo,
     required this.onTap,
   });
   final String? anchorId;
   final NavigationDestination item;
   final bool active;
   final bool selected;
+  final bool overVideo;
   final VoidCallback onTap;
 
   @override
@@ -466,16 +481,24 @@ class _DockButtonState extends State<_DockButton> {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final item = widget.item;
-    // 视频样式：选中图标文字就是自定义主题色本身，换自定义颜色跟着变；
-    // 未选中用深色看清。
+    // HGhubX 3.10.4：视频上选中白字 / 未选浅灰；浅色页选中墨色主字(#141821)
+    // / 未选 rgb(20 24 33 / .76)。文字和图标都用同一组颜色。
+    final darkGlass = widget.overVideo || colors.brightness == Brightness.dark;
+    final strong = darkGlass ? Colors.white : const Color(0xFF141821);
     final color = widget.active
-        ? colors.onSurface
-        : colors.onSurface.withValues(alpha: .76);
-    // 文字/图标描边光晕：底色同色描边，压住透过来的背景杂色。
-    final halo = [
-      Shadow(color: colors.surface, blurRadius: 3),
-      Shadow(color: colors.surface, blurRadius: 6),
-    ];
+        ? strong
+        : darkGlass
+        ? const Color(0xFFA9B2C3)
+        : strong.withValues(alpha: .76);
+    final halo = darkGlass
+        ? [
+            Shadow(color: Colors.black.withValues(alpha: .48), blurRadius: 4),
+            Shadow(color: Colors.black.withValues(alpha: .28), blurRadius: 8),
+          ]
+        : [
+            Shadow(color: Colors.white.withValues(alpha: .78), blurRadius: 3),
+            Shadow(color: Colors.white.withValues(alpha: .55), blurRadius: 6),
+          ];
     final duration = Motion.of(context, Motion.short);
     return Semantics(
       button: true,
@@ -503,7 +526,7 @@ class _DockButtonState extends State<_DockButton> {
                 : dockAnchorKey(widget.anchorId!),
             child: AnimatedContainer(
               duration: duration,
-              margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              margin: EdgeInsets.zero,
               decoration: ShapeDecoration(
                 color: _hover && !widget.active
                     ? colors.onSurface.withValues(alpha: .06)
@@ -516,7 +539,7 @@ class _DockButtonState extends State<_DockButton> {
               ),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
-                spacing: 1,
+                spacing: 2,
                 children: [
                   AnimatedScale(
                     scale: widget.active ? 1.18 : 1,
