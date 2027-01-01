@@ -64,6 +64,39 @@ void main() {
     }
   });
 
+  test('service module endpoint posts fileName/data to handler', () async {
+    final previousOverrides = HttpOverrides.current;
+    HttpOverrides.global = null;
+    final service = LanInterconnectService.instance;
+    await service.stop();
+    final started = await service.start(id: 'self', name: '自己');
+    expect(started, isTrue);
+    String? gotName;
+    String? gotData;
+    service.onModuleRequest = (name, data) async {
+      gotName = name;
+      gotData = data;
+      return '安装 1 个模块';
+    };
+    try {
+      final peer = LanPeer(
+        id: 'peer-1',
+        name: '邻居',
+        address: '127.0.0.1',
+        port: service.controlPort,
+      );
+      final response = await service.sendModule(peer, 'mod.zip', 'AQID');
+      expect(response, contains('安装 1 个模块'));
+      expect(gotName, 'mod.zip');
+      expect(gotData, 'AQID');
+      service.onModuleRequest = null;
+      expect(await service.sendModule(peer, 'mod.zip', 'AQID'), isNull);
+    } finally {
+      await service.stop();
+      HttpOverrides.global = previousOverrides;
+    }
+  });
+
   test('service handoff endpoint reaches handler', () async {
     final previousOverrides = HttpOverrides.current;
     HttpOverrides.global = null;

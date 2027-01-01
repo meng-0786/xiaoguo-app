@@ -1,15 +1,19 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../../app_language.dart';
+import '../../core_bridge.dart';
 import '../../lan_interconnect.dart';
 import '../../lan_sync.dart';
 import '../../local_store.dart';
 import '../../models.dart';
 import '../../webdav_sync_data.dart';
 import '../app_scope.dart';
+import '../modules/module_install.dart' show applyModuleInstall;
 
 /// 设置 → 网络与安全 → 局域网互联。
 /// 打开本页即可被同一 Wi-Fi 的其他小果设备发现；点「配对」后记住对方。
@@ -23,6 +27,7 @@ class LanInterconnectPage extends StatefulWidget {
 
 class _LanInterconnectPageState extends State<LanInterconnectPage> {
   LanInterconnectService get _service => LanInterconnectService.instance;
+  AppRepository? _repository;
   bool _started = false;
   bool _starting = true;
   bool _failed = false;
@@ -44,6 +49,7 @@ class _LanInterconnectPageState extends State<LanInterconnectPage> {
   Future<void> _start() async {
     try {
       final repository = AppScope.of(context).repository;
+      _repository = repository;
       final id = await repository.installId();
       final ok = await _service.start(
         id: id,
@@ -51,6 +57,7 @@ class _LanInterconnectPageState extends State<LanInterconnectPage> {
         onPeerPaired: _onPairedByPeer,
       );
       _service.onSyncRequest = _mergeIncoming;
+      _service.onModuleRequest = _receiveModule;
       if (mounted) {
         setState(() {
           _starting = false;
@@ -282,6 +289,122 @@ class _LanInterconnectPageState extends State<LanInterconnectPage> {
     setState(() {});
   }
 
+  /// 对方发来模块 zip：写到临时文件 → 展开 → 逐个准备并安装。
+  Future<String> _receiveModule(String fileName, String data) async {
+    final repository = _repository;
+    if (repository == null) return tr('本机还没准备好');
+    final bytes = base64Decode(data);
+    final directory = await getTemporaryDirectory();
+    final safeName = fileName.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+    final file = File(
+      '${directory.path}${Platform.pathSeparator}lan-module-$safeName',
+    );
+    await file.writeAsBytes(bytes, flush: true);
+    final expanded = await repository.expandModuleArchive(file.path);
+    final names = <String>[];
+    final failures = [...expanded.failures];
+    for (final package in expanded.packages) {
+      try {
+        final module = await repository.prepareModule(file: package.file);
+        final warning = await applyModuleInstall(
+          repository,
+          widget.store,
+          module,
+        );
+        names.add(module.name);
+        if (warning != null && warning.isNotEmpty) failures.add(warning);
+      } catch (error) {
+        failures.add('${package.name}: $error');
+      }
+    }
+    try {
+      await file.delete();
+    } catch (_) {}
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            tr('已接收模块：{0}', [names.isEmpty ? '无' : names.join('、')]),
+          ),
+        ),
+      );
+      setState(() {});
+    }
+    final failText = failures.isEmpty ? '' : '；问题：${failures.join('；')}';
+    return tr('安装 {0} 个模块{1}', [names.length, failText]);
+  }
+
+  Future<void> _syncModules(LanPeer peer) async {
+    if (!widget.store.lanPairedDeviceIds.contains(peer.id)) return;
+    final repository = _repository;
+    if (repository == null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(tr('把模块发送给 {0}？', [peer.name])),
+        content: Text(
+          tr(
+            '会把本机已安装的模块打包发给对方，对方会展开并安装（同 id 的模块会被更新）。接收端会收到之前请确认对方就在旁边。',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: Text(tr('取消')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: Text(tr('发送模块')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      final exported = await repository.exportModule();
+      final file = File(exported.file);
+      if (!await file.exists()) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(tr('没有可导出的模块'))),
+          );
+        }
+        return;
+      }
+      final data = base64Encode(await file.readAsBytes());
+      final response = await _service.sendModule(peer, exported.fileName, data);
+      if (!mounted) return;
+      if (response == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(tr('模块发送失败：对方没有打开局域网互联或连接中断')),
+          ),
+        );
+        return;
+      }
+      var result = '';
+      try {
+        final decoded = jsonDecode(response);
+        if (decoded is Map) result = '${decoded['result'] ?? ''}';
+      } catch (_) {}
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            result.isEmpty
+                ? tr('已把模块发给 {0}', [peer.name])
+                : tr('已把模块发给 {0}：{1}', [peer.name, result]),
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(tr('模块发送失败：{0}', ['$error']))),
+      );
+    }
+  }
+
   void _onStore() {
     if (mounted) setState(() {});
   }
@@ -496,6 +619,11 @@ class _LanInterconnectPageState extends State<LanInterconnectPage> {
                                     FilledButton(
                                       onPressed: () => _sync(peer),
                                       child: Text(tr('同步')),
+                                    ),
+                                    IconButton(
+                                      tooltip: tr('发送模块'),
+                                      onPressed: () => _syncModules(peer),
+                                      icon: const Icon(Icons.extension_outlined),
                                     ),
                                     IconButton(
                                       tooltip: tr('取消配对'),

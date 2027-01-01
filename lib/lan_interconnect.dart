@@ -115,6 +115,9 @@ class LanInterconnectService {
 
   /// 收到对方「播放投送/接力」时由 App 注册的回调（全局导航弹出确认）。
   void Function(Map<String, dynamic> data)? onHandoffRequest;
+
+  /// 收到对方发来的模块 zip（base64）：页面注册，返回结果说明。
+  Future<String> Function(String fileName, String data)? onModuleRequest;
   final Map<String, LanPeer> _peers = {};
 
   final ValueNotifier<List<LanPeer>> peers = ValueNotifier(const []);
@@ -291,6 +294,32 @@ class LanInterconnectService {
             request.response.write('{"ok":false}');
           }
         }
+      } else if (request.method == 'POST' && path == '/guoapp-lan/module') {
+        final body = await utf8.decoder.bind(request).join();
+        final value = jsonDecode(body);
+        if (value is! Map ||
+            value['fileName'] is! String ||
+            value['data'] is! String) {
+          request.response.statusCode = HttpStatus.badRequest;
+          request.response.write('{"ok":false}');
+        } else {
+          final handler = onModuleRequest;
+          if (handler == null) {
+            request.response.statusCode = HttpStatus.serviceUnavailable;
+            request.response.write('{"ok":false}');
+          } else {
+            final result = await handler(
+              value['fileName'] as String,
+              value['data'] as String,
+            );
+            request.response.headers.contentType = ContentType(
+              'application',
+              'json',
+              charset: 'utf-8',
+            );
+            request.response.write(jsonEncode({'ok': true, 'result': result}));
+          }
+        }
       } else {
         request.response.statusCode = HttpStatus.notFound;
       }
@@ -386,6 +415,42 @@ class LanInterconnectService {
       return response.statusCode == HttpStatus.ok;
     } catch (_) {
       return false;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// 把本机导出的模块 zip（base64）发给已配对设备；对方会展开并安装。
+  Future<String?> sendModule(
+    LanPeer peer,
+    String fileName,
+    String data,
+  ) async {
+    if (!running) return null;
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 8);
+    try {
+      final request = await client.postUrl(
+        Uri(
+          scheme: 'http',
+          host: peer.address,
+          port: peer.port,
+          path: '/guoapp-lan/module',
+        ),
+      );
+      request.headers.contentType = ContentType.json;
+      request.write(jsonEncode({'fileName': fileName, 'data': data}));
+      final response = await request
+          .close()
+          .timeout(const Duration(seconds: 120));
+      final text = await response
+          .transform(utf8.decoder)
+          .join()
+          .timeout(const Duration(seconds: 120));
+      if (response.statusCode != HttpStatus.ok) return null;
+      return text;
+    } catch (_) {
+      return null;
     } finally {
       client.close(force: true);
     }
