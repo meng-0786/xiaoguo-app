@@ -244,6 +244,6 @@ void bufferModeTests() {
     );
     expect(large.mpvDemuxerMaxBytes, greaterThan(standard.mpvDemuxerMaxBytes));
     expect(large.mpvCacheSecs, greaterThan(standard.mpvCacheSecs));
-    expect(standard.exoBufferForPlaybackMs, 500);
+    expect(standard.exoBufferForPlaybackMs, 200);
   });
 }

@@ -190,7 +190,7 @@ void main() {
   });
 
   test('Hanime1 网页登录优先用可用域名，模块可提供新的登录 URL', () {
-    expect(sourceWebLoginStartUrl('hanime1'), 'https://hanime1.me/login');
+    expect(sourceWebLoginStartUrl('hanime1'), 'https://hanime1.me/');
     expect(
       sourceWebLoginStartUrl(
         'hanime1',

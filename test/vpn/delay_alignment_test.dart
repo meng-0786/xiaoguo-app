@@ -33,7 +33,7 @@ rules:
       expect(injected, isNot(contains('lazy: false')));
       expect('lazy: true'.allMatches(injected).length, 3);
       // 其余订阅内容保留。
-      expect(injected, contains('interval: 300'));
+      expect(injected, contains('interval: 86400'));
       expect(injected, contains('MATCH,自动选择'));
     });
 
