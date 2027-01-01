@@ -166,6 +166,28 @@ class SettingsSection extends StatelessWidget {
             onChanged: (value) =>
                 savePreferences(preferences.copyWith(danmaku: value)),
           ),
+          SettingsTile(
+            key: const ValueKey('settings-danmaku-server'),
+            title: tr('弹幕管理服务器'),
+            subtitle: tr('未配置独立弹幕服务器（弹幕由站源模块提供）'),
+            onTap: () => showDialog<void>(
+              context: context,
+              builder: (dialog) => AlertDialog(
+                title: Text(tr('弹幕管理服务器')),
+                content: Text(
+                  tr(
+                    '小果影视的弹幕由各站源模块直接提供，不连接单独的弹幕服务器，所以这里没有服务器地址可配置。\n\n弹幕显示、字号、颜色、透明度等请在下面的弹幕设置里调整；不支持弹幕的站源本身就没有弹幕。',
+                  ),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(dialog),
+                    child: Text(tr('知道了')),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ],
       ),
       SettingsCard(
