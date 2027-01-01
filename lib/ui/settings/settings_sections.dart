@@ -202,6 +202,14 @@ class SettingsSection extends StatelessWidget {
                 saveSetting(context, () => store.setStartMuted(value)),
           ),
           SwitchTile(
+            key: const ValueKey('settings-playback-info'),
+            title: tr('播放信息浮层'),
+            subtitle: tr('首页播放时在左上角显示画质、线路、倍速等实时信息'),
+            value: store.showPlaybackInfo,
+            onChanged: (value) =>
+                saveSetting(context, () => store.setShowPlaybackInfo(value)),
+          ),
+          SwitchTile(
             key: const ValueKey('settings-block-tag-content'),
             title: tr('内容屏蔽'),
             subtitle: tr('自动隐藏含已屏蔽标签的内容，不删除收藏和观看记录'),

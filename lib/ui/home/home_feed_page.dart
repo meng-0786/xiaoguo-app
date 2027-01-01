@@ -1211,6 +1211,16 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
                       top: MediaQuery.paddingOf(context).top + 10,
                       child: _FeedTag(text: _settings.quality),
                     ),
+                  if (widget.store.showPlaybackInfo && !_minimalChrome)
+                    Positioned(
+                      left: 14,
+                      top: MediaQuery.paddingOf(context).top + 10,
+                      child: _FeedTag(
+                        key: const ValueKey('feed-playback-info'),
+                        text:
+                            '${session.qualityLabel} · ${session.routeIndex + 1}/${session.routeCount} · ${session.speed}× · ${session.local ? tr('本地') : tr('在线')}',
+                      ),
+                    ),
                   if (!_minimalChrome)
                     Positioned(
                       right: 8,
@@ -1542,7 +1552,12 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
 }
 
 class _FeedTag extends StatelessWidget {
-  const _FeedTag({required this.text, this.onTap, this.onLongPress});
+  const _FeedTag({
+    super.key,
+    required this.text,
+    this.onTap,
+    this.onLongPress,
+  });
   final String text;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;

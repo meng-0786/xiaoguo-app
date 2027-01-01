@@ -1685,6 +1685,12 @@ class LocalStore extends ChangeNotifier {
       _ => 'system',
     },
   );
+
+  /// 首页播放时显示实时播放信息浮层（画质/线路/倍速/本地或在线）。
+  bool get showPlaybackInfo => _settings['showPlaybackInfo'] == true;
+
+  Future<void> setShowPlaybackInfo(bool value) =>
+      _setting('showPlaybackInfo', value);
   Future<void> setTranslateContent(bool value) =>
       _setting('translateContent', value);
   Future<void> setBlurCoversButton(bool value) =>
