@@ -255,7 +255,10 @@ class SettingsSection extends StatelessWidget {
     final editable = resource != null && !editor.saving;
     void savePreferences(PlaybackPreferences next) =>
         saveSetting(context, () => store.setPlaybackPreferences(next));
+    // 按 HGhubX 3.10.4 的「播放」分组（常规与定时 / 画面与音频 /
+    // 跳过、弹幕与净化 / 界面与控件）。
     return [
+      _playbackSectionTitle(context, '常规与定时'),
       SettingsCard(
         children: [
           SwitchTile(
@@ -274,84 +277,6 @@ class SettingsSection extends StatelessWidget {
             onChanged: (value) =>
                 saveSetting(context, () => store.setShowPlaybackInfo(value)),
           ),
-          ValueTile<String>(
-            key: const ValueKey('settings-auto-hide-controls'),
-            title: tr('闲置时自动隐藏控件'),
-            subtitle: tr('播放时不操作，过一会儿自动隐藏播放控件；点一下画面恢复'),
-            options: const {'off': '关', '3': '3秒', '5': '5秒', '10': '10秒'},
-            value: store.autoHideControls,
-            onChanged: (value) =>
-                saveSetting(context, () => store.setAutoHideControls(value)),
-          ),
-          for (final entry in const [
-            ('favorite', '收藏按钮'),
-            ('episodes', '选集按钮'),
-            ('mute', '静音按钮'),
-            ('swipe', '上下划切集按钮'),
-            ('fullscreen', '全屏按钮'),
-          ])
-            SwitchTile(
-              key: ValueKey('settings-feed-button-${entry.$1}'),
-              title: tr(entry.$2),
-              subtitle: tr('关闭后首页竖屏隐藏这个画面按钮；「更多」始终保留'),
-              value: store.feedButtonVisible(entry.$1),
-              onChanged: (value) => saveSetting(
-                context,
-                () => store.setFeedButtonVisible(entry.$1, value),
-              ),
-            ),
-          ValueTile<double>(
-            key: const ValueKey('settings-overlay-opacity'),
-            title: tr('淡化透明度'),
-            subtitle: tr('播放画面上的标签/胶囊浮层的透明度'),
-            options: {
-              0.4: '40%',
-              0.55: '55%',
-              0.68: '68%',
-              0.85: '85%',
-              1.0: '100%',
-            },
-            value: store.playbackOverlayOpacity,
-            onChanged: (value) => saveSetting(
-              context,
-              () => store.setPlaybackOverlayOpacity(value),
-            ),
-          ),
-          for (final entry in const [
-            ('landscape_episodes', '横屏：选集按钮'),
-            ('landscape_quality', '横屏：清晰度按钮'),
-            ('landscape_speed', '横屏：倍速按钮'),
-            ('landscape_mini', '横屏：小窗按钮'),
-            ('landscape_lock', '横屏：锁定屏幕按钮'),
-          ])
-            SwitchTile(
-              key: ValueKey('settings-feed-button-${entry.$1}'),
-              title: tr(entry.$2),
-              subtitle: tr('关闭后横屏全屏隐藏这个画面按钮'),
-              value: store.feedButtonVisible(entry.$1),
-              onChanged: (value) => saveSetting(
-                context,
-                () => store.setFeedButtonVisible(entry.$1, value),
-              ),
-            ),
-          SwitchTile(
-            key: const ValueKey('settings-ambient-glow'),
-            title: tr('微光效果'),
-            subtitle: tr('播放画面底部会有一层柔和的主题色光晕；关闭可省电'),
-            value: store.ambientGlow,
-            onChanged: (value) =>
-                saveSetting(context, () => store.setAmbientGlow(value)),
-          ),
-          SwitchTile(
-            key: const ValueKey('settings-oled-burn-in'),
-            title: tr('OLED 防烧屏'),
-            subtitle: tr('深色模式下强制纯黑背景，减少 OLED 亮像素'),
-            value: store.oledBurnInProtection,
-            onChanged: (value) => saveSetting(
-              context,
-              () => store.setOledBurnInProtection(value),
-            ),
-          ),
           SwitchTile(
             key: const ValueKey('settings-auto-select-route'),
             title: tr('自动选择线路'),
@@ -359,40 +284,6 @@ class SettingsSection extends StatelessWidget {
             value: store.autoSelectRoute,
             onChanged: (value) =>
                 saveSetting(context, () => store.setAutoSelectRoute(value)),
-          ),
-          ValueTile<int>(
-            key: const ValueKey('settings-default-intro-skip'),
-            title: tr('跳过片头'),
-            subtitle: tr('新剧默认开播跳过，单剧自定义优先；0 秒为关闭'),
-            options: const {
-              0: '关',
-              30: '30秒',
-              60: '60秒',
-              90: '90秒',
-              120: '120秒',
-            },
-            value: store.defaultIntroSkipSeconds,
-            onChanged: (value) => saveSetting(
-              context,
-              () => store.setDefaultIntroSkipSeconds(value),
-            ),
-          ),
-          ValueTile<int>(
-            key: const ValueKey('settings-default-outro-skip'),
-            title: tr('跳过片尾'),
-            subtitle: tr('距结尾自动切下一集，单剧自定义优先；0 秒为关闭'),
-            options: const {
-              0: '关',
-              30: '30秒',
-              60: '60秒',
-              90: '90秒',
-              120: '120秒',
-            },
-            value: store.defaultOutroSkipSeconds,
-            onChanged: (value) => saveSetting(
-              context,
-              () => store.setDefaultOutroSkipSeconds(value),
-            ),
           ),
           // 用户要求去掉默认倍速的调节条，改成 HGhubX 的选项胶囊。
           // 用户要求去掉默认倍速的调节条，改成 HGhubX 的选项胶囊。
@@ -433,17 +324,6 @@ class SettingsSection extends StatelessWidget {
             onChanged: (quality) =>
                 savePreferences(preferences.copyWith(quality: quality)),
           ),
-          ValueTile<VideoFit>(
-            title: tr('默认画面比例'),
-            options: {for (final fit in VideoFit.values) fit: fit.label},
-            value: preferences.videoFit,
-            onChanged: (fit) =>
-                savePreferences(preferences.copyWith(videoFit: fit)),
-          ),
-        ],
-      ),
-      SettingsCard(
-        children: [
           if (Platform.isAndroid)
             ValueTile<AndroidPlayerEngine>(
               title: tr('播放内核'),
@@ -527,16 +407,99 @@ class SettingsSection extends StatelessWidget {
                   : null,
             ),
           ?_editorError(),
+          if (MediaControls.backgroundToggleSupported)
+            SwitchTile(
+              title: tr('后台播放'),
+              subtitle: Platform.isAndroid || Platform.isIOS
+                  ? tr('退回桌面或锁屏后继续播放')
+                  : tr('最小化后继续播放'),
+              value: preferences.backgroundPlayback,
+              onChanged: (value) => savePreferences(
+                preferences.copyWith(backgroundPlayback: value),
+              ),
+            ),
+          if (!television)
+            SwitchTile(
+              title: tr('退出后继续播放'),
+              subtitle: tr('返回主页时在底栏继续播音'),
+              value: preferences.keepPlayingOnExit,
+              onChanged: (value) => savePreferences(
+                preferences.copyWith(keepPlayingOnExit: value),
+              ),
+            ),
+          _SourceChecklistTile(
+            title: tr('后台播放自定义模块'),
+            selected: preferences.backgroundPlaybackSources,
+            onChanged: (sources) => savePreferences(
+              preferences.copyWith(backgroundPlaybackSources: sources),
+            ),
+          ),
+          if (!television)
+            _SourceChecklistTile(
+              title: tr('退出后继续播放自定义模块'),
+              selected: preferences.keepPlayingOnExitSources,
+              onChanged: (sources) => savePreferences(
+                preferences.copyWith(keepPlayingOnExitSources: sources),
+              ),
+            ),
           SwitchTile(
-            title: tr('过滤 HLS 广告'),
-            subtitle: admin ? tr('跳过插播广告切片，缺段时可关闭') : adminOnly,
-            value: resource?.filterHlsAds ?? true,
-            onChanged: editable
-                ? (value) => _saveResource(
-                    context,
-                    resource.copyWith(filterHlsAds: value),
-                  )
-                : null,
+            title: tr('自动画中画'),
+            subtitle: tr('退回桌面时自动进入小窗'),
+            value: preferences.autoPictureInPicture,
+            onChanged: (value) => savePreferences(
+              preferences.copyWith(autoPictureInPicture: value),
+            ),
+          ),
+          ValueListenableBuilder(
+            valueListenable: windowOnTop,
+            builder: (context, enabled, _) => SwitchTile(
+              title: tr('窗口置顶'),
+              subtitle: tr('始终显示在其他窗口上方'),
+              value: enabled,
+              onChanged: (value) =>
+                  saveSetting(context, () => setWindowOnTop(value)),
+            ),
+          ),
+          if (Platform.isWindows)
+            ValueListenableBuilder(
+              valueListenable: miniWindowOnTop,
+              builder: (context, enabled, _) => SwitchTile(
+                title: tr('小窗置顶'),
+                subtitle: tr('进入小窗时自动置顶'),
+                value: enabled,
+                onChanged: (value) =>
+                    saveSetting(context, () => setMiniWindowOnTop(value)),
+              ),
+            ),
+        ],
+      ),
+      _playbackSectionTitle(context, '画面与音频'),
+      SettingsCard(
+        children: [
+          SwitchTile(
+            key: const ValueKey('settings-ambient-glow'),
+            title: tr('微光效果'),
+            subtitle: tr('播放画面底部会有一层柔和的主题色光晕；关闭可省电'),
+            value: store.ambientGlow,
+            onChanged: (value) =>
+                saveSetting(context, () => store.setAmbientGlow(value)),
+          ),
+          SwitchTile(
+            key: const ValueKey('settings-oled-burn-in'),
+            title: tr('OLED 防烧屏'),
+            subtitle: tr('深色模式下强制纯黑背景，减少 OLED 亮像素'),
+            value: store.oledBurnInProtection,
+            onChanged: (value) => saveSetting(
+              context,
+              () => store.setOledBurnInProtection(value),
+            ),
+          ),
+          ValueTile<VideoFit>(
+            title: tr('默认画面比例'),
+            options: {for (final fit in VideoFit.values) fit: fit.label},
+            value: preferences.videoFit,
+            onChanged: (fit) =>
+                savePreferences(preferences.copyWith(videoFit: fit)),
           ),
           if (!television)
             SwitchTile(
@@ -549,6 +512,122 @@ class SettingsSection extends StatelessWidget {
                 preferences.copyWith(portraitStyleForWide: value),
               ),
             ),
+        ],
+      ),
+      _playbackSectionTitle(context, '跳过、弹幕与净化'),
+      SettingsCard(
+        children: [
+          ValueTile<int>(
+            key: const ValueKey('settings-default-intro-skip'),
+            title: tr('跳过片头'),
+            subtitle: tr('新剧默认开播跳过，单剧自定义优先；0 秒为关闭'),
+            options: const {
+              0: '关',
+              30: '30秒',
+              60: '60秒',
+              90: '90秒',
+              120: '120秒',
+            },
+            value: store.defaultIntroSkipSeconds,
+            onChanged: (value) => saveSetting(
+              context,
+              () => store.setDefaultIntroSkipSeconds(value),
+            ),
+          ),
+          ValueTile<int>(
+            key: const ValueKey('settings-default-outro-skip'),
+            title: tr('跳过片尾'),
+            subtitle: tr('距结尾自动切下一集，单剧自定义优先；0 秒为关闭'),
+            options: const {
+              0: '关',
+              30: '30秒',
+              60: '60秒',
+              90: '90秒',
+              120: '120秒',
+            },
+            value: store.defaultOutroSkipSeconds,
+            onChanged: (value) => saveSetting(
+              context,
+              () => store.setDefaultOutroSkipSeconds(value),
+            ),
+          ),
+          SwitchTile(
+            title: tr('过滤 HLS 广告'),
+            subtitle: admin ? tr('跳过插播广告切片，缺段时可关闭') : adminOnly,
+            value: resource?.filterHlsAds ?? true,
+            onChanged: editable
+                ? (value) => _saveResource(
+                    context,
+                    resource.copyWith(filterHlsAds: value),
+                  )
+                : null,
+          ),
+        ],
+      ),
+      ..._danmaku(context),
+      _playbackSectionTitle(context, '界面与控件'),
+      SettingsCard(
+        children: [
+          ValueTile<String>(
+            key: const ValueKey('settings-auto-hide-controls'),
+            title: tr('闲置时自动隐藏控件'),
+            subtitle: tr('播放时不操作，过一会儿自动隐藏播放控件；点一下画面恢复'),
+            options: const {'off': '关', '3': '3秒', '5': '5秒', '10': '10秒'},
+            value: store.autoHideControls,
+            onChanged: (value) =>
+                saveSetting(context, () => store.setAutoHideControls(value)),
+          ),
+          for (final entry in const [
+            ('favorite', '收藏按钮'),
+            ('episodes', '选集按钮'),
+            ('mute', '静音按钮'),
+            ('swipe', '上下划切集按钮'),
+            ('fullscreen', '全屏按钮'),
+          ])
+            SwitchTile(
+              key: ValueKey('settings-feed-button-${entry.$1}'),
+              title: tr(entry.$2),
+              subtitle: tr('关闭后首页竖屏隐藏这个画面按钮；「更多」始终保留'),
+              value: store.feedButtonVisible(entry.$1),
+              onChanged: (value) => saveSetting(
+                context,
+                () => store.setFeedButtonVisible(entry.$1, value),
+              ),
+            ),
+          ValueTile<double>(
+            key: const ValueKey('settings-overlay-opacity'),
+            title: tr('淡化透明度'),
+            subtitle: tr('播放画面上的标签/胶囊浮层的透明度'),
+            options: {
+              0.4: '40%',
+              0.55: '55%',
+              0.68: '68%',
+              0.85: '85%',
+              1.0: '100%',
+            },
+            value: store.playbackOverlayOpacity,
+            onChanged: (value) => saveSetting(
+              context,
+              () => store.setPlaybackOverlayOpacity(value),
+            ),
+          ),
+          for (final entry in const [
+            ('landscape_episodes', '横屏：选集按钮'),
+            ('landscape_quality', '横屏：清晰度按钮'),
+            ('landscape_speed', '横屏：倍速按钮'),
+            ('landscape_mini', '横屏：小窗按钮'),
+            ('landscape_lock', '横屏：锁定屏幕按钮'),
+          ])
+            SwitchTile(
+              key: ValueKey('settings-feed-button-${entry.$1}'),
+              title: tr(entry.$2),
+              subtitle: tr('关闭后横屏全屏隐藏这个画面按钮'),
+              value: store.feedButtonVisible(entry.$1),
+              onChanged: (value) => saveSetting(
+                context,
+                () => store.setFeedButtonVisible(entry.$1, value),
+              ),
+            ),
           if (!television)
             SwitchTile(
               title: tr('点开剧集直接播放'),
@@ -557,11 +636,7 @@ class SettingsSection extends StatelessWidget {
               onChanged: (value) =>
                   savePreferences(preferences.copyWith(directPlay: value)),
             ),
-        ],
-      ),
-      if ((Platform.isAndroid || Platform.isIOS) && !television)
-        SettingsCard(
-          children: [
+          if ((Platform.isAndroid || Platform.isIOS) && !television) ...[
             SwitchTile(
               title: tr('双击快退/快进'),
               subtitle: tr('左快退右快进，关闭时双击暂停'),
@@ -616,9 +691,6 @@ class SettingsSection extends StatelessWidget {
                   savePreferences(preferences.copyWith(progressLine: value)),
             ),
           ],
-        ),
-      SettingsCard(
-        children: [
           SwitchTile(
             title: tr('全屏显示时间'),
             value: preferences.showClock,
@@ -633,89 +705,19 @@ class SettingsSection extends StatelessWidget {
           ),
         ],
       ),
-      if (MediaControls.backgroundToggleSupported || !television)
-        SettingsCard(
-          children: [
-            if (MediaControls.backgroundToggleSupported)
-              SwitchTile(
-                title: tr('后台播放'),
-                subtitle: Platform.isAndroid || Platform.isIOS
-                    ? tr('退回桌面或锁屏后继续播放')
-                    : tr('最小化后继续播放'),
-                value: preferences.backgroundPlayback,
-                onChanged: (value) => savePreferences(
-                  preferences.copyWith(backgroundPlayback: value),
-                ),
-              ),
-            if (!television)
-              SwitchTile(
-                title: tr('退出后继续播放'),
-                subtitle: tr('返回主页时在底栏继续播音'),
-                value: preferences.keepPlayingOnExit,
-                onChanged: (value) => savePreferences(
-                  preferences.copyWith(keepPlayingOnExit: value),
-                ),
-              ),
-            _SourceChecklistTile(
-              title: tr('后台播放自定义模块'),
-              selected: preferences.backgroundPlaybackSources,
-              onChanged: (sources) => savePreferences(
-                preferences.copyWith(backgroundPlaybackSources: sources),
-              ),
-            ),
-            if (!television)
-              _SourceChecklistTile(
-                title: tr('退出后继续播放自定义模块'),
-                selected: preferences.keepPlayingOnExitSources,
-                onChanged: (sources) => savePreferences(
-                  preferences.copyWith(keepPlayingOnExitSources: sources),
-                ),
-              ),
-          ],
-        ),
-      if ((Platform.isAndroid || Platform.isIOS) && !television)
-        SettingsCard(
-          children: [
-            SwitchTile(
-              title: tr('自动画中画'),
-              subtitle: tr('退回桌面时自动进入小窗'),
-              value: preferences.autoPictureInPicture,
-              onChanged: (value) => savePreferences(
-                preferences.copyWith(autoPictureInPicture: value),
-              ),
-            ),
-          ],
-        ),
-      if (Platform.isWindows || Platform.isMacOS || Platform.isLinux)
-        SettingsCard(
-          children: [
-            ValueListenableBuilder(
-              valueListenable: windowOnTop,
-              builder: (context, enabled, _) => SwitchTile(
-                title: tr('窗口置顶'),
-                subtitle: tr('始终显示在其他窗口上方'),
-                value: enabled,
-                onChanged: (value) =>
-                    saveSetting(context, () => setWindowOnTop(value)),
-              ),
-            ),
-            if (Platform.isWindows)
-              ValueListenableBuilder(
-                valueListenable: miniWindowOnTop,
-                builder: (context, enabled, _) => SwitchTile(
-                  title: tr('小窗置顶'),
-                  subtitle: tr('进入小窗时自动置顶'),
-                  value: enabled,
-                  onChanged: (value) =>
-                      saveSetting(context, () => setMiniWindowOnTop(value)),
-                ),
-              ),
-          ],
-        ),
-      // 弹幕不再单独占设置首页一项；按 HGhubX 并回播放里。
-      ..._danmaku(context),
     ];
   }
+
+  Widget _playbackSectionTitle(BuildContext context, String title) => Padding(
+    padding: const EdgeInsets.fromLTRB(2, 8, 2, 0),
+    child: Text(
+      tr(title),
+      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+        fontWeight: FontWeight.w800,
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
+      ),
+    ),
+  );
 
   List<Widget> _privacy(BuildContext context) {
     return [
