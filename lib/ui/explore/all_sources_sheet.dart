@@ -15,6 +15,8 @@ import '../widgets/focus_ring.dart';
 /// 底部只保留「管理视频源」。不再显示「全部站源」小标题、数量副标题和分组标题。
 Future<String?> showAllSourcesSheet(BuildContext anchor, LocalStore store) {
   final repository = AppScope.of(anchor).repository;
+  final palette = HubPalette.of(anchor);
+  final colors = Theme.of(anchor).colorScheme;
   return showModalBottomSheet<String>(
     context: anchor,
     // 直接用根 Navigator 弹出：盖住底栏一直贴到屏幕底部，不在下方留一截空白。
@@ -22,9 +24,32 @@ Future<String?> showAllSourcesSheet(BuildContext anchor, LocalStore store) {
     useSafeArea: true,
     isScrollControlled: true,
     showDragHandle: true,
-    backgroundColor: HubPalette.of(anchor).s1,
-    builder: (_) =>
-        _AllSourcesSheet(anchor: anchor, store: store, repository: repository),
+    backgroundColor: palette.s1,
+    builder: (_) => DecoratedBox(
+      // HGhubX 3.10.4 的切换视频源弹层也是淡淡的氛围渐变底。
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color.alphaBlend(
+              colors.primary.withValues(alpha: 0.08),
+              palette.s1,
+            ),
+            palette.s1,
+            Color.alphaBlend(
+              colors.tertiary.withValues(alpha: 0.06),
+              palette.s1,
+            ),
+          ],
+        ),
+      ),
+      child: _AllSourcesSheet(
+        anchor: anchor,
+        store: store,
+        repository: repository,
+      ),
+    ),
   );
 }
 
