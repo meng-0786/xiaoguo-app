@@ -397,9 +397,8 @@ class SettingsSection extends StatelessWidget {
                   key: const ValueKey('settings-autoplay-mode'),
                   icon: Icons.skip_next_rounded,
                   title: tr('自动连播'),
-                  below: _OptionChoiceGrid<String>(
+                  below: HgSegmented<String>(
                     value: autoplay,
-                    keyPrefix: 'settings-autoplay-option',
                     options: const [
                       (value: '播完暂停', label: '播完暂停'),
                       (value: '仅同剧', label: '仅同剧'),
@@ -475,13 +474,9 @@ class SettingsSection extends StatelessWidget {
                       PlaybackEngineMode.system => '系统优先（ExoPlayer / Media3）',
                       PlaybackEngineMode.compat => '兼容模式（mpv）',
                     },
-                    below: _OptionChoiceGrid<PlaybackEngineMode>(
+                    trailing: HgSelect<PlaybackEngineMode>(
                       value: currentEngineMode,
-                      keyPrefix: 'settings-playback-engine-option',
-                      options: [
-                        for (final entry in engineOptions.entries)
-                          (value: entry.key, label: entry.value),
-                      ],
+                      options: engineOptions,
                       onChanged: (mode) => savePreferences(
                         preferences.copyWith(
                           playbackEngineMode: mode,
@@ -501,34 +496,25 @@ class SettingsSection extends StatelessWidget {
                       : Platform.isAndroid
                       ? tr('画面异常或花屏时可切换兼容模式或纯软解，播放中立即生效')
                       : tr('黑屏或卡顿时可换兼容模式，下次播放生效'),
-                  below: _OptionChoiceGrid<TelevisionDecoder>(
+                  trailing: HgSelect<TelevisionDecoder>(
                     value: decoderValue,
-                    keyPrefix: 'settings-decoder-option',
-                    options: [
-                      for (final entry in decoderOptions.entries)
-                        (value: entry.key, label: entry.value),
-                    ],
+                    options: decoderOptions,
                     onChanged: (decoder) => savePreferences(
                       preferences.copyWith(televisionDecoder: decoder),
                     ),
                   ),
                 ),
                 if (Platform.isAndroid) const _RenderingTile(),
-                HgSettingRow(
-                  key: const ValueKey('settings-buffer-mode'),
+                selectRow<PlaybackBufferMode>(
                   icon: Icons.storage_rounded,
-                  title: tr('播放缓冲'),
-                  subtitle: tr('大缓冲更抗线路抖动，下次播放生效'),
-                  below: _OptionChoiceGrid<PlaybackBufferMode>(
-                    value: preferences.bufferMode,
-                    keyPrefix: 'settings-buffer-mode-option',
-                    options: [
-                      for (final mode in PlaybackBufferMode.values)
-                        (value: mode, label: mode.label),
-                    ],
-                    onChanged: (mode) =>
-                        savePreferences(preferences.copyWith(bufferMode: mode)),
-                  ),
+                  title: '播放缓冲',
+                  subtitle: '大缓冲更抗线路抖动，下次播放生效',
+                  options: {
+                    for (final mode in PlaybackBufferMode.values) mode: mode.label,
+                  },
+                  value: preferences.bufferMode,
+                  onChanged: (mode) =>
+                      savePreferences(preferences.copyWith(bufferMode: mode)),
                 ),
                 switchRow(
                   icon: Icons.replay_rounded,
@@ -778,9 +764,8 @@ class SettingsSection extends StatelessWidget {
                   key: const ValueKey('settings-auto-hide-controls'),
                   icon: Icons.compress_rounded,
                   title: tr('闲置时自动隐藏控件'),
-                  below: _OptionChoiceGrid<String>(
+                  below: HgSegmented<String>(
                     value: store.autoHideControls,
-                    keyPrefix: 'settings-auto-hide-option',
                     options: const [
                       (value: 'off', label: '关'),
                       (value: '3', label: '3秒'),
@@ -891,10 +876,10 @@ class SettingsSection extends StatelessWidget {
               for (final category in matched)
                 _PlaybackCategoryCard(
                   key: ValueKey(
-                    'settings-playback-category-card-${category.id}-search',
+                    'settings-playback-category-card-${category.id}-search-$keyword',
                   ),
                   spec: category,
-                  forceExpanded: true,
+                  searchMode: true,
                 ),
             ],
           ),
@@ -1562,24 +1547,26 @@ class _PlaybackCategoryCard extends StatefulWidget {
   const _PlaybackCategoryCard({
     super.key,
     required this.spec,
-    this.forceExpanded = false,
+    this.searchMode = false,
   });
 
   final _PlaybackCategorySpec spec;
-  final bool forceExpanded;
+  final bool searchMode;
 
   @override
   State<_PlaybackCategoryCard> createState() => _PlaybackCategoryCardState();
 }
 
 class _PlaybackCategoryCardState extends State<_PlaybackCategoryCard> {
-  late bool _expanded = widget.spec.initiallyExpanded;
+  late bool _expanded =
+      widget.spec.initiallyExpanded || widget.searchMode;
 
   @override
   void didUpdateWidget(covariant _PlaybackCategoryCard oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.spec.id != widget.spec.id) {
-      _expanded = widget.spec.initiallyExpanded;
+    if (oldWidget.spec.id != widget.spec.id ||
+        oldWidget.searchMode != widget.searchMode) {
+      _expanded = widget.spec.initiallyExpanded || widget.searchMode;
     }
   }
 
@@ -1587,7 +1574,7 @@ class _PlaybackCategoryCardState extends State<_PlaybackCategoryCard> {
   Widget build(BuildContext context) {
     final p = HgPalette.of(context);
     final spec = widget.spec;
-    final expanded = widget.forceExpanded || _expanded;
+    final expanded = _expanded;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1595,9 +1582,7 @@ class _PlaybackCategoryCardState extends State<_PlaybackCategoryCard> {
           color: p.subheadBg,
           child: InkWell(
             key: ValueKey('settings-playback-category-${spec.id}'),
-            onTap: widget.forceExpanded
-                ? null
-                : () => setState(() => _expanded = !_expanded),
+            onTap: () => setState(() => _expanded = !_expanded),
             child: Container(
               constraints: const BoxConstraints(minHeight: 40),
               padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
@@ -1647,96 +1632,6 @@ class _PlaybackCategoryCardState extends State<_PlaybackCategoryCard> {
         ),
         if (expanded) ...spec.children,
       ],
-    );
-  }
-}
-
-/// 播放设置里的内联选项网格：名称在上、选项在下，每行两个。
-/// 视觉沿用「外观与通用 → 启动时打开的页面」的 2×2 大圆角按钮：
-/// 未选浅灰底 + 细边，选中浅粉底 + 粉红边/字；选项多时自动多行。
-class _OptionChoiceGrid<T> extends StatelessWidget {
-  const _OptionChoiceGrid({
-    super.key,
-    required this.value,
-    required this.options,
-    required this.onChanged,
-    this.keyPrefix,
-  });
-
-  final T value;
-  final List<HgSegment<T>> options;
-  final ValueChanged<T>? onChanged;
-  final String? keyPrefix;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = HgPalette.of(context);
-    final active = onChanged != null;
-    final rows = <Widget>[];
-    for (var i = 0; i < options.length; i += 2) {
-      final pair = options.skip(i).take(2).toList();
-      rows.add(
-        Row(
-          spacing: 8,
-          children: [
-            for (final option in pair)
-              Expanded(child: _choice(context, p, option, active)),
-            if (pair.length == 1) const Expanded(child: SizedBox.shrink()),
-          ],
-        ),
-      );
-      if (i + 2 < options.length) rows.add(const SizedBox(height: 8));
-    }
-    return Opacity(
-      opacity: active ? 1 : .45,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: rows,
-      ),
-    );
-  }
-
-  Widget _choice(
-    BuildContext context,
-    HgPalette p,
-    HgSegment<T> option,
-    bool active,
-  ) {
-    final selected = option.value == value;
-    return Material(
-      color: selected ? p.pc : p.s2,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: selected ? p.accent.withValues(alpha: .5) : p.edge,
-          width: 1,
-        ),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        key: keyPrefix == null
-            ? null
-            : ValueKey('$keyPrefix-${option.value}'),
-        onTap: active ? () => onChanged!(option.value) : null,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 52),
-          child: Center(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-              child: Text(
-                option.label,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 14,
-                  height: 1.25,
-                  fontWeight: FontWeight.w600,
-                  color: selected ? p.accent : p.on,
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

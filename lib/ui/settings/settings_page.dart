@@ -230,6 +230,7 @@ class _SettingsPageState extends State<SettingsPage> {
   final _settingsFilter = TextEditingController();
   String _settingsQuery = '';
   final Set<SettingsGroup> _openGroups = {};
+  final Set<SettingsGroup> _searchCollapsed = {};
   List<SourceModule>? _modules;
   bool _modulesRequested = false;
   int? _cacheBytes;
@@ -523,9 +524,11 @@ class _SettingsPageState extends State<SettingsPage> {
                   child: HubFilterField(
                     key: const ValueKey('settings-search-field'),
                     hint: tr('搜索设置…'),
-                    controller: _settingsFilter,
-                    onChanged: (value) =>
-                        setState(() => _settingsQuery = value),
+                  controller: _settingsFilter,
+                  onChanged: (value) => setState(() {
+                    _settingsQuery = value;
+                    _searchCollapsed.clear();
+                  }),
                   ),
                 ),
                 if (experience.isNotEmpty)
@@ -580,10 +583,14 @@ class _SettingsPageState extends State<SettingsPage> {
     final children = <Widget>[];
     for (var index = 0; index < groups.length; index++) {
       final group = groups[index];
-      final expanded = searching || _openGroups.contains(group);
+      final expanded = searching
+          ? !_searchCollapsed.contains(group)
+          : _openGroups.contains(group);
       if (index > 0) {
         final previousExpanded =
-            searching || _openGroups.contains(groups[index - 1]);
+            searching
+                ? !_searchCollapsed.contains(groups[index - 1])
+                : _openGroups.contains(groups[index - 1]);
         children.add(
           Divider(
             height: 1,
@@ -746,7 +753,12 @@ class _SettingsPageState extends State<SettingsPage> {
       return;
     }
     setState(() {
-      if (!_openGroups.remove(group)) _openGroups.add(group);
+      if (_settingsQuery.trim().isNotEmpty) {
+        // 搜索结果里的分组默认展开，点一次收起来，再点展开。
+        if (!_searchCollapsed.remove(group)) _searchCollapsed.add(group);
+      } else if (!_openGroups.remove(group)) {
+        _openGroups.add(group);
+      }
     });
   }
 

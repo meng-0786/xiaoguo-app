@@ -54,6 +54,26 @@ void main() {
       find.byKey(const ValueKey('settings-buffer-mode')),
       findsNothing,
     );
+
+    // 搜索命中时分组默认展开，再点一下能收起来，再点又展开。
+    await tester.tap(find.byKey(const ValueKey('settings-home-playback')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('settings-start-muted')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('settings-home-playback')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('settings-start-muted')), findsOneWidget);
+    // 命中的分类标题也能收起/展开。
+    await tester.tap(
+      find.byKey(const ValueKey('settings-playback-category-common')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('settings-start-muted')), findsNothing);
+    expect(find.byKey(const ValueKey('settings-feed-button-mute')), findsOneWidget);
+    await tester.tap(
+      find.byKey(const ValueKey('settings-playback-category-common')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('settings-start-muted')), findsOneWidget);
   });
 
   testWidgets('设置搜索：搜「硬件解码」只留下命中的引擎与缓冲分类', (tester) async {
@@ -93,5 +113,56 @@ void main() {
       find.byKey(const ValueKey('settings-playback-category-controls')),
       findsNothing,
     );
+    await tester.tap(
+      find.byKey(const ValueKey('settings-playback-category-engine')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('settings-decoder')), findsNothing);
+    await tester.tap(
+      find.byKey(const ValueKey('settings-playback-category-engine')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('settings-decoder')), findsOneWidget);
+  });
+
+  testWidgets('设置→播放：自动连播恢复一排三选项，不再用两列网格', (tester) async {
+    tester.view.physicalSize = const Size(500, 5000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final store = await openStore();
+    await tester.pumpWidget(
+      AppScope(
+        repository: FakeRepository(),
+        formFactor: FormFactor.phone,
+        version: '3.9.0',
+        child: MaterialApp(home: SettingsPage(store: store)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('settings-home-playback')));
+    await tester.pumpAndSettle();
+
+    final pause = find.text('播完暂停');
+    final sameShow = find.text('仅同剧');
+    final continuous = find.text('连续播放');
+    expect(pause, findsOneWidget);
+    expect(sameShow, findsOneWidget);
+    expect(continuous, findsOneWidget);
+    final y = tester.getCenter(pause).dy;
+    expect(tester.getCenter(sameShow).dy, y);
+    expect(tester.getCenter(continuous).dy, y);
+    expect(
+      find.byKey(const ValueKey('settings-autoplay-option-播完暂停')),
+      findsNothing,
+    );
+
+    await tester.tap(pause);
+    await tester.pumpAndSettle();
+    expect(store.playbackPreferences.autoAdvance, isFalse);
+    await tester.tap(continuous);
+    await tester.pumpAndSettle();
+    expect(store.playbackPreferences.autoAdvance, isTrue);
+    expect(store.feedPlaybackSettings['autoplay'], '连续播放');
   });
 }
