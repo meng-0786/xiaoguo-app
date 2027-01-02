@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:duanju_app/models.dart';
 import 'package:duanju_app/module_browser.dart';
@@ -10,11 +11,36 @@ import 'package:duanju_app/ui/app_scope.dart';
 import 'package:duanju_app/ui/modules/module_install.dart';
 import 'package:duanju_app/ui/modules/modules_page.dart';
 import 'package:duanju_app/ui/widgets/pull_refresh.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fakes.dart';
+
+class _SavingFilePicker extends FilePickerPlatform {
+  String? savedName;
+  String? savedMime;
+  List<int>? savedBytes;
+
+  @override
+  Future<Uri?> saveFile({
+    required String fileName,
+    required Uint8List bytes,
+    required String mimeType,
+    String? dialogTitle,
+    String? initialDirectory,
+    Function(FilePickerStatus)? onFileSaving,
+    WindowsOptions windowsOptions = const WindowsOptions(),
+    LinuxOptions linuxOptions = const LinuxOptions(),
+    WebOptions webOptions = const WebOptions(),
+  }) async {
+    savedName = fileName;
+    savedMime = mimeType;
+    savedBytes = List<int>.of(bytes);
+    return Uri.file('/exports/$fileName');
+  }
+}
 
 class _ModulesRepository extends FakeRepository {
   _ModulesRepository(List<SourceModule> installed)
@@ -26,6 +52,8 @@ class _ModulesRepository extends FakeRepository {
   final installedTokens = <String>[];
   final clearedSources = <String>[];
   final failing = <String>{};
+  final exportedIds = <String>[];
+  String? lastExportFile;
   int indexCalls = 0;
 
   @override
@@ -91,6 +119,23 @@ class _ModulesRepository extends FakeRepository {
   @override
   Future<void> clearSourceCache(String source) async {
     clearedSources.add(source);
+  }
+
+  @override
+  Future<({String file, String fileName, int count, List<String> skipped})>
+  exportModule([String id = '']) async {
+    exportedIds.add(id);
+    final file = File(
+      '${Directory.systemTemp.path}/xiaoguo-module-export-$id-${DateTime.now().microsecondsSinceEpoch}.zip',
+    );
+    file.writeAsBytesSync(utf8.encode('zip:$id'));
+    lastExportFile = file.path;
+    return (
+      file: file.path,
+      fileName: '$id-1.0.0.zip',
+      count: 1,
+      skipped: const <String>[],
+    );
   }
 
   @override
@@ -385,19 +430,21 @@ void main() {
     // 搜索右侧仍有排序按钮。
     expect(find.byKey(const ValueKey('modules-sort-button')), findsOneWidget);
 
-    // 「测试 / 清理缓存 / 停用」都在卡片外面；清理缓存不用再进菜单。
+    // 「测试 / 清理缓存 / 导出 / 停用」都在卡片外面；清理缓存不用再进菜单。
     expect(find.byKey(const ValueKey('module-toggle-beta')), findsOneWidget);
     expect(find.byKey(const ValueKey('module-test-beta')), findsOneWidget);
     expect(
       find.byKey(const ValueKey('module-clear-cache-beta')),
       findsOneWidget,
     );
+    expect(find.byKey(const ValueKey('module-export-beta')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('module-clear-cache-beta')));
     await tester.pumpAndSettle();
     expect(repository.clearedSources, contains('beta'));
     expect(repository.moduleUpdates.latestSource, 'beta');
 
-    // 三横点菜单：账号管理 / 停用 / 清理缓存已挪走，导出和“模块详情”也已移除。
+    // 三横点菜单：账号管理 / 停用 / 清理缓存已挪走；
+    // 导出是卡片外面的独立图标，不在菜单里；“模块详情”也已移除。
     await tester.tap(find.byKey(const ValueKey('module-more-beta')));
     await tester.pumpAndSettle();
     expect(find.text('置顶站源'), findsOneWidget);
@@ -444,6 +491,57 @@ void main() {
     // 「手动」页签和它的板块已删；导入入口只剩已安装页顶部的「导入视频源」弹窗。
     expect(find.text('手动'), findsNothing);
     expect(find.byKey(const ValueKey('modules-import-button')), findsOneWidget);
+  });
+
+  testWidgets('已装模块卡片的导出图标导出原始 ZIP 并调用系统保存', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SourceSite.install(const [SourceSite('beta', '贝塔站源', '')]);
+    restrictedEnabled.value = true;
+    addTearDown(() => restrictedEnabled.value = false);
+    final repository = _ModulesRepository(const [
+      SourceModule(id: 'beta', name: '贝塔站源', version: '1.0.0'),
+    ]);
+    final previousPicker = FilePickerPlatform.instance;
+    final picker = _SavingFilePicker();
+    FilePickerPlatform.instance = picker;
+    addTearDown(() => FilePickerPlatform.instance = previousPicker);
+    final store = await openStore();
+    await tester.pumpWidget(
+      AppScope(
+        repository: repository,
+        formFactor: FormFactor.phone,
+        child: MaterialApp(home: ModulesPage(store: store)),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(
+      find.byKey(const ValueKey('module-group-header-__normal__')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('module-export-beta')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('module-export-beta')),
+        matching: find.byIcon(Icons.ios_share_rounded),
+      ),
+      findsOneWidget,
+    );
+    await tester.runAsync(() async {
+      await tester.tap(find.byKey(const ValueKey('module-export-beta')));
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    });
+    await tester.pump();
+    expect(repository.exportedIds, ['beta']);
+    expect(picker.savedName, 'beta-1.0.0.zip');
+    expect(picker.savedMime, 'application/zip');
+    expect(picker.savedBytes, utf8.encode('zip:beta'));
+    expect(find.text('已导出 贝塔站源：beta-1.0.0.zip'), findsOneWidget);
+    expect(File(repository.lastExportFile!).existsSync(), isFalse);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('在线仓库每次进入自动刷新，下拉也能手动刷新', (tester) async {

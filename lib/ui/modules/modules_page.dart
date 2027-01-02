@@ -1218,6 +1218,30 @@ class _ModulesPageState extends State<ModulesPage>
     _show(tr('分享信息已复制'), kind: NoticeKind.success);
   }
 
+  /// 把已安装模块的原始 ZIP 交给系统保存对话框。
+  /// 这是真正的导出；上面的「分享链接」只复制文字（本地模块没有在线链接）。
+  Future<void> _exportModule(SourceModule module) => _run(() async {
+    final exported = await _repository.exportModule(module.id);
+    try {
+      final bytes = await File(exported.file).readAsBytes();
+      final saved = await FilePicker.saveFile(
+        fileName: exported.fileName,
+        bytes: bytes,
+        mimeType: 'application/zip',
+        dialogTitle: tr('导出模块'),
+      );
+      if (saved == null) return;
+      _show(
+        tr('已导出 {0}：{1}', [module.name, exported.fileName]),
+        kind: NoticeKind.success,
+      );
+    } finally {
+      try {
+        await File(exported.file).delete();
+      } catch (_) {}
+    }
+  });
+
   Future<void> _verifyModule(SourceModule module) async {
     if (!SourceSite.isAvailable(module.id)) {
       _show(tr('站源不可用，无法验证'), kind: NoticeKind.error);
@@ -2681,6 +2705,9 @@ class _ModulesPageState extends State<ModulesPage>
           onClearCache: _store.profile.admin && !_store.locked
               ? () => _clearModuleCache(module)
               : null,
+          onExport: _store.profile.admin && !_store.locked
+              ? () => _exportModule(module)
+              : null,
           onTap: () => _details(module),
           onMore: () => _moduleActions(module),
         );
@@ -4141,6 +4168,7 @@ class _InstalledListCard extends StatelessWidget {
     this.active = false,
     this.onTest,
     this.onClearCache,
+    this.onExport,
   });
   final SourceModule module;
   final String remark;
@@ -4151,6 +4179,7 @@ class _InstalledListCard extends StatelessWidget {
   final ValueChanged<bool>? onToggle;
   final VoidCallback? onTest;
   final VoidCallback? onClearCache;
+  final VoidCallback? onExport;
   final VoidCallback onTap;
   final VoidCallback onMore;
 
@@ -4346,6 +4375,20 @@ class _InstalledListCard extends StatelessWidget {
                       key: ValueKey('module-clear-cache-${module.id}'),
                       label: tr('清理缓存'),
                       onTap: onClearCache,
+                    ),
+                  ],
+                  if (onExport != null) ...[
+                    const SizedBox(width: 6),
+                    SizedBox(
+                      width: 36,
+                      height: 34,
+                      child: IconButton.outlined(
+                        key: ValueKey('module-export-${module.id}'),
+                        tooltip: tr('导出模块'),
+                        padding: EdgeInsets.zero,
+                        onPressed: onExport,
+                        icon: const Icon(Icons.ios_share_rounded, size: 18),
+                      ),
                     ),
                   ],
                   const SizedBox(width: 6),
