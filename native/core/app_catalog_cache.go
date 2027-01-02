@@ -356,6 +356,25 @@ func nativeGenericCategory(category string) bool {
 }
 
 func (engine *nativeEngine) saveCatalogCache(source string, result *nativeCatalogResult) error {
+	return engine.saveCatalogCacheState(source, result, true)
+}
+
+// saveCatalogCacheDeferred 更新内存剧库后，把整份快照的 JSON 序列化和写盘
+// 交给已有的 400ms 合并异步快照，catalog 读路径不再等磁盘。内存状态已经
+// 更新，下一次 nativeCached 立即命中；开关「恢复」等写回路径仍走
+// saveCatalogCache 的同步版本，保证调用返回时磁盘已一致。
+func (engine *nativeEngine) saveCatalogCacheDeferred(
+	source string,
+	result *nativeCatalogResult,
+) {
+	_ = engine.saveCatalogCacheState(source, result, false)
+}
+
+func (engine *nativeEngine) saveCatalogCacheState(
+	source string,
+	result *nativeCatalogResult,
+	syncWrite bool,
+) error {
 	engine.mu.Lock()
 	previous := engine.catalogs[source]
 	state := engine.catalogStates[source]
@@ -414,6 +433,11 @@ func (engine *nativeEngine) saveCatalogCache(source string, result *nativeCatalo
 	if engine.downloader.isIncognito(source) {
 		engine.markIncognitoSourceLocked(source)
 		engine.mu.Unlock()
+		return nil
+	}
+	if !syncWrite {
+		engine.mu.Unlock()
+		engine.scheduleCatalogDiskWrite()
 		return nil
 	}
 	snapshot := engine.snapshotCatalogDiskLocked()

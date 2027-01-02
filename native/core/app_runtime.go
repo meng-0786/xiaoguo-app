@@ -794,6 +794,13 @@ func (engine *nativeEngine) nativeCatalog(ctx context.Context, input nativeInput
 	if err := ctx.Err(); err != nil {
 		return result, err
 	}
+	// 同一个源、同一页排队的并发请求：前一个已经抓完并写入内存缓存，
+	// 后一个拿到锁后直接复用，不再重复跑模块脚本和网络请求。
+	if query == "" && page == 1 && !input.Force {
+		if cached := engine.nativeCached(cacheKey); cached.Fresh {
+			return cached, nil
+		}
+	}
 	var items []Drama
 	var err error
 	if !hasProvider {
@@ -846,7 +853,7 @@ func (engine *nativeEngine) nativeCatalog(ctx context.Context, input nativeInput
 		seen[drama.ID] = true
 		result.Items = append(result.Items, NativeNormalize(drama))
 	}
-	engine.saveCatalogCache(cacheKey, &result)
+	engine.saveCatalogCacheDeferred(cacheKey, &result)
 	result.CoverPaths = engine.covers.cachedPaths(result.Items)
 	return result, nil
 }

@@ -14,7 +14,6 @@ import 'app_device.dart';
 import 'app_language.dart';
 import 'core_bridge.dart';
 import 'diary_service.dart';
-import 'explore_feed.dart';
 import 'local_files.dart';
 import 'lan_interconnect.dart';
 import 'local_store.dart';
@@ -376,9 +375,8 @@ class _AppBootstrapState extends State<AppBootstrap>
       );
       repository.access = local;
       _bindStorageLimits(local);
-      // 主页数据在启动动画期间就开始加载（缓存页先到），
-      // 淡入主页时列表与封面已就绪，不出现骨架。
-      ExploreFeed.shared(repository, local);
+      // 首页现在由 HomeFeedPage 自己从磁盘缓存秒开；旧的 ExploreFeed
+      // 启动预加载已没有页面消费，继续跑会和首页重复请求同一源目录。
       local.sourcesChanged();
       // 订阅代理：绑定连接设置读写（开启前备份/关闭恢复），
       // 并恢复上次异常退出可能残留的分流设置。

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../../app_language.dart';
 import '../../app_device.dart';
 import '../../core_bridge.dart';
+import '../../home_feed_snapshot_cache.dart';
 import '../../local_store.dart';
 import '../../models.dart';
 import '../../picture_in_picture.dart';
@@ -257,15 +258,29 @@ class _HomeFeedPageState extends State<HomeFeedPage>
     _source = source;
     final generation = ++_generation;
     if (_page.hasClients) _page.jumpToPage(0);
+    // 跨源内存快照：切回刚看过的源先同步出画面，不等 cached/catalog。
+    final snapshot = widget.initialItems == null
+        ? homeFeedSnapshots.get(source)
+        : null;
+    final restored = snapshot == null
+        ? null
+        : [
+            for (final drama in snapshot.items)
+              if (!isImageOnlyDrama(drama) &&
+                  !widget.store.isDramaBlockedByTags(drama))
+                drama,
+          ];
+    final useSnapshot = restored != null && restored.isNotEmpty;
     setState(() {
-      _loading = true;
+      _loading = !useSnapshot;
       _error = '';
-      _items = null;
+      _items = useSnapshot ? restored : null;
       _index = 0;
-      _pageNumber = 1;
-      _hasMore = false;
+      _pageNumber = useSnapshot ? snapshot?.page ?? 1 : 1;
+      _hasMore = useSnapshot ? snapshot?.hasMore ?? false : false;
       _loadingMore = false;
     });
+    if (useSnapshot) _preloadAround(0);
     // 先用本地缓存秒开（有缓存时不再从空白转圈开始）。
     if (widget.initialItems == null) {
       try {
@@ -285,6 +300,12 @@ class _HomeFeedPageState extends State<HomeFeedPage>
             _hasMore = true;
           });
           _preloadAround(0);
+          homeFeedSnapshots.put(
+            source,
+            items: cachedItems,
+            page: _pageNumber,
+            hasMore: _hasMore,
+          );
         }
       } catch (_) {}
     }
@@ -304,6 +325,12 @@ class _HomeFeedPageState extends State<HomeFeedPage>
         _hasMore = page.hasMore;
       });
       _preloadAround(0);
+      homeFeedSnapshots.put(
+        source,
+        items: pageItems,
+        page: _pageNumber,
+        hasMore: _hasMore,
+      );
     } catch (error) {
       if (!mounted || generation != _generation) return;
       if (_items == null || _items!.isEmpty) {
@@ -350,6 +377,12 @@ class _HomeFeedPageState extends State<HomeFeedPage>
         }
         _loadingMore = false;
       });
+      homeFeedSnapshots.put(
+        source,
+        items: _items ?? const [],
+        page: _pageNumber,
+        hasMore: _hasMore,
+      );
       _preloadAround(_index);
     } catch (_) {
       _loadingMore = false;
