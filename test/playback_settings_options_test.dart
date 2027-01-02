@@ -61,10 +61,26 @@ void main() {
     expect(store.playbackPreferences.autoAdvance, isTrue);
     expect(store.feedPlaybackSettings['autoplay'], '连续播放');
 
+    // 分类：引擎与缓冲默认收起，点分类标题后展开。
+    final engineCategory = find.byKey(
+      const ValueKey('settings-playback-category-engine'),
+    );
+    expect(engineCategory, findsOneWidget);
+    expect(
+      find.byKey(
+        const ValueKey('settings-buffer-mode-option-PlaybackBufferMode.large'),
+      ),
+      findsNothing,
+    );
+    await tester.ensureVisible(engineCategory);
+    await tester.tap(engineCategory);
+    await tester.pumpAndSettle();
+
     // 播放缓冲：标准 / 大缓冲 两个按钮，选大缓冲写回偏好。
     final largeBuffer = find.byKey(
       const ValueKey('settings-buffer-mode-option-PlaybackBufferMode.large'),
     );
+    expect(largeBuffer, findsOneWidget);
     await tester.scrollUntilVisible(
       largeBuffer,
       300,
@@ -73,6 +89,13 @@ void main() {
     await tester.tap(largeBuffer);
     await tester.pumpAndSettle();
     expect(store.playbackPreferences.bufferMode.name, 'large');
+
+    final controlsCategory = find.byKey(
+      const ValueKey('settings-playback-category-controls'),
+    );
+    await tester.ensureVisible(controlsCategory);
+    await tester.tap(controlsCategory);
+    await tester.pumpAndSettle();
 
     // 闲置时自动隐藏控件：关 / 3秒 / 5秒 / 10秒 四项网格。
     final hideFive = find.byKey(

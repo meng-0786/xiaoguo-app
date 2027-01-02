@@ -493,7 +493,8 @@ class _SettingsPageState extends State<SettingsPage> {
               if (query.isEmpty) return true;
               final summary = _summary(group);
               return group.label.toLowerCase().contains(query) ||
-                  (summary != null && summary.toLowerCase().contains(query));
+                  (summary != null && summary.toLowerCase().contains(query)) ||
+                  settingsSearchAliases(group).toLowerCase().contains(query);
             }
 
             final experience = [
@@ -528,12 +529,33 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                 ),
                 if (experience.isNotEmpty)
-                  _homeGroup(context, tr('基础体验'), experience),
+                  _homeGroup(
+                    context,
+                    tr('基础体验'),
+                    experience,
+                    searchQuery: _settingsQuery,
+                  ),
                 if (sources.isNotEmpty)
-                  _homeGroup(context, tr('源与连接'), sources),
+                  _homeGroup(
+                    context,
+                    tr('源与连接'),
+                    sources,
+                    searchQuery: _settingsQuery,
+                  ),
                 if (content.isNotEmpty)
-                  _homeGroup(context, tr('数据与诊断'), content),
-                if (account.isNotEmpty) _homeGroup(context, tr('应用'), account),
+                  _homeGroup(
+                    context,
+                    tr('数据与诊断'),
+                    content,
+                    searchQuery: _settingsQuery,
+                  ),
+                if (account.isNotEmpty)
+                  _homeGroup(
+                    context,
+                    tr('应用'),
+                    account,
+                    searchQuery: _settingsQuery,
+                  ),
                 if (!any)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 36),
@@ -550,15 +572,18 @@ class _SettingsPageState extends State<SettingsPage> {
   Widget _homeGroup(
     BuildContext context,
     String title,
-    List<SettingsGroup> groups,
-  ) {
+    List<SettingsGroup> groups, {
+    String searchQuery = '',
+  }) {
     final p = HgPalette.of(context);
+    final searching = searchQuery.trim().isNotEmpty;
     final children = <Widget>[];
     for (var index = 0; index < groups.length; index++) {
       final group = groups[index];
-      final expanded = _openGroups.contains(group);
+      final expanded = searching || _openGroups.contains(group);
       if (index > 0) {
-        final previousExpanded = _openGroups.contains(groups[index - 1]);
+        final previousExpanded =
+            searching || _openGroups.contains(groups[index - 1]);
         children.add(
           Divider(
             height: 1,
@@ -570,7 +595,9 @@ class _SettingsPageState extends State<SettingsPage> {
         );
       }
       children.add(_homeTile(context, group, expanded: expanded));
-      if (expanded) children.add(_inlineSection(group));
+      if (expanded) {
+        children.add(_inlineSection(group, searchQuery: searchQuery));
+      }
     }
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
@@ -601,7 +628,7 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   /// 设置首页点开一组后在原卡片里直接显示的内容；展开时去掉子卡的圆角外框。
-  Widget _inlineSection(SettingsGroup group) {
+  Widget _inlineSection(SettingsGroup group, {String searchQuery = ''}) {
     final shown = switch (group) {
       SettingsGroup.storage => const [
         SettingsGroup.storage,
@@ -623,6 +650,7 @@ class _SettingsPageState extends State<SettingsPage> {
             editor: _editor!,
             open: _open,
             embedded: true,
+            searchQuery: searchQuery,
           ),
       ],
     );

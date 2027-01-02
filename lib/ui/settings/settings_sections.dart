@@ -70,6 +70,35 @@ enum SettingsGroup {
 
 typedef OpenSubpage = void Function(String title, WidgetBuilder body);
 
+/// 设置搜索用的分类关键词：设置首页只按组名/摘要匹配会搜不到具体选项，
+/// 这里补充各组内所有设置标题和常见叫法。播放组另有按分类的关键词，
+/// 用来在搜索结果里只显示命中的分类。
+String settingsSearchAliases(SettingsGroup group) => switch (group) {
+  SettingsGroup.appearance =>
+    '外观与通用 外观 主题 深色 浅色 跟随 跟随系统 字体加粗 粗体 粗体字 按键震动反馈 震动 触感 启动时打开的页面 启动页 启动页面 语言 简体中文 English 跟随系统语言',
+  SettingsGroup.playback =>
+    '播放 固定倍速 倍速 速度 启动时静音 静音 优先高清 高清 自动连播 连播 播完暂停 仅同剧 连续播放 播放引擎 引擎 ExoPlayer Media3 mpv 系统优先 兼容模式 硬件解码 硬解 硬解兼容 硬解直通 纯软解 软解 解码 播放信息浮层 播放信息 实时信息 后台播放 后台 锁屏 自动画中画 画中画 小窗 定时退出 定时 自动选择线路 自动选线 线路 长按倍速 临时倍速 默认清晰度 清晰度 兼容渲染 渲染 Skia Impeller 播放缓冲 缓冲 标准 大缓冲 解析失败自动重试 重试 预加载下一集 预加载 预开下一集 预开 下一集 退出后继续播放 后台播放自定义模块 退出后继续播放自定义模块 窗口置顶 小窗置顶 画面增强 画面 增强 对比度 亮度 微光效果 微光 光晕 OLED 防烧屏 烧屏 默认画面比例 画面比例 比例 横屏视频竖屏看 竖屏 跳过片头 片头 跳过片尾 片尾 过滤 HLS 广告 HLS 广告 弹幕 净化 闲置时自动隐藏控件 自动隐藏 闲置 控件 淡化透明度 透明度 收藏按钮 收藏 选集按钮 选集 静音按钮 上下划切集按钮 划切集 全屏按钮 全屏 极简画面 恢复画面按钮 画面按钮 3秒 5秒 10秒',
+  SettingsGroup.content =>
+    '内容偏好 内容屏蔽 屏蔽 标签 已屏蔽标签 隐藏无标签视频 无标签 未标注标签',
+  SettingsGroup.danmaku => '弹幕 字号 颜色 透明度 滚动速度 合并 重复 屏蔽词',
+  SettingsGroup.bindings => '控制 键位 鼠标 播放器 快捷键',
+  SettingsGroup.privacy =>
+    '隐私 无痕浏览 无痕 小窗贴边隐藏 贴边自动暂停 贴边 隐藏',
+  SettingsGroup.download =>
+    '下载 默认画质 默认包含 VIP 集 同时缓存弹幕 同时下载数量 按站源分类保存 下载后自动导出 自动导出后删副本 手动导出后删副本',
+  SettingsGroup.storage =>
+    '存储与诊断 存储 诊断 缓存 缓存上限 日志 日志上限 清理缓存 清理日志 存储占用 存储空间 下载 默认画质 同时下载数量 下载后自动导出 按站源分类保存 同时缓存弹幕 播放调试日记 网络诊断 导出诊断日志 清理日志 日志保存位置 无痕浏览 贴边隐藏 小窗贴边隐藏 贴边自动暂停 WebDAV 备份 恢复备份 导出备份 导入备份',
+  SettingsGroup.data => '备份 WebDAV 导出 导入 恢复备份',
+  SettingsGroup.network =>
+    '网络与安全 网络安全 严格安全模式 兼容模式 节点代理 代理 代理地址 连接方式 自动 直连 手动代理 订阅节点 目录并发数 并发 局域网互联',
+  SettingsGroup.sources => '视频源 站源 源 模块 订阅 在线仓库 安装 更新 管理 模块管理',
+  SettingsGroup.lan => '局域网互联 局域网 配对 设备 连接设备 局域网传输 局域网投屏',
+  SettingsGroup.users => '用户 切换用户 管理员 账号',
+  SettingsGroup.about =>
+    '更新与关于 更新 关于 版本 检查更新 更新日志 GitHub 开源许可 许可协议 作者 项目仓库',
+  SettingsGroup.diagnostics => '诊断 播放调试日记 网络诊断 导出诊断日志 清理日志 日志',
+};
+
 String get adminOnly => tr('需要管理员');
 String get _noDownload => tr('当前用户没有下载权限');
 Map<String, String> get _proxyModes => {
@@ -108,6 +137,7 @@ class SettingsSection extends StatelessWidget {
     required this.editor,
     required this.open,
     this.embedded = false,
+    this.searchQuery = '',
   });
   final SettingsGroup group;
   final LocalStore store;
@@ -116,6 +146,9 @@ class SettingsSection extends StatelessWidget {
 
   /// true = 设置首页里原地展开的组（内容直接进组卡片，不再套一层卡）。
   final bool embedded;
+
+  /// 设置搜索正在输入的词；非空时播放设置只展示命中的分类。
+  final String searchQuery;
 
   Future<void> _saveResource(BuildContext context, ResourceSettings settings) =>
       saveSetting(context, () => editor.save(settings));
@@ -130,7 +163,10 @@ class SettingsSection extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 12,
               children: switch (group) {
-                SettingsGroup.playback => _playback(context),
+                SettingsGroup.playback => _playback(
+                  context,
+                  searchQuery: searchQuery,
+                ),
                 SettingsGroup.content => _content(context),
                 SettingsGroup.danmaku => _danmaku(context),
                 SettingsGroup.bindings => [
@@ -224,7 +260,7 @@ class SettingsSection extends StatelessWidget {
     ];
   }
 
-  List<Widget> _playback(BuildContext context) {
+  List<Widget> _playback(BuildContext context, {String searchQuery = ''}) {
     final preferences = store.playbackPreferences;
     final television = AppScope.of(context).television;
     final admin = store.profile.admin;
@@ -316,485 +352,567 @@ class SettingsSection extends StatelessWidget {
           saveSetting(context, () => store.setFeedButtonVisible(id, value)),
     );
 
+    final categories = <_PlaybackCategorySpec>[
+      _PlaybackCategorySpec(
+        id: 'common',
+        title: tr('常用播放'),
+        icon: Icons.play_circle_outline_rounded,
+        initiallyExpanded: true,
+        keywords: '固定倍速 倍速 速度 播放速度 默认倍速 启动时静音 启动静音 静音 优先高清 高清 优先 画质 自动连播 连播 播完暂停 仅同剧 连续播放 默认清晰度 清晰度 长按倍速 长按 临时倍速 自动选择线路 自动选线 选线 线路 备选线路',
+        children: [
+                selectRow<double>(
+                  key: const ValueKey('settings-default-speed'),
+                  icon: Icons.schedule_rounded,
+                  title: '固定倍速',
+                  subtitle: '跨视频和重启保持此倍速，播放时切换倍速也会同步更新',
+                  value: preferences.speed,
+                  options: {
+                    for (final speed in playbackSpeedOptions(preferences.speed))
+                      speed:
+                          '${speed == speed.roundToDouble() ? speed.toInt() : speed}×',
+                  },
+                  onChanged: (speed) =>
+                      savePreferences(preferences.copyWith(speed: speed)),
+                ),
+                switchRow(
+                  key: const ValueKey('settings-start-muted'),
+                  icon: Icons.volume_off_rounded,
+                  title: '启动时静音',
+                  subtitle: '默认开启，每次启动均静音；关闭后记住上次静音状态，下次启动生效',
+                  value: store.startMuted,
+                  onChanged: (value) =>
+                      saveSetting(context, () => store.setStartMuted(value)),
+                ),
+                switchRow(
+                  key: const ValueKey('settings-prefer-hd'),
+                  icon: Icons.hd_outlined,
+                  title: '优先高清',
+                  subtitle: '可用时优先播放高清画质，异常时自动切回标准画质',
+                  value: preferences.preferHighDefinition,
+                  onChanged: (value) => savePreferences(
+                    preferences.copyWith(preferHighDefinition: value),
+                  ),
+                ),
+                HgSettingRow(
+                  key: const ValueKey('settings-autoplay-mode'),
+                  icon: Icons.skip_next_rounded,
+                  title: tr('自动连播'),
+                  below: _OptionChoiceGrid<String>(
+                    value: autoplay,
+                    keyPrefix: 'settings-autoplay-option',
+                    options: const [
+                      (value: '播完暂停', label: '播完暂停'),
+                      (value: '仅同剧', label: '仅同剧'),
+                      (value: '连续播放', label: '连续播放'),
+                    ],
+                    onChanged: (value) => saveSetting(context, () async {
+                      await store.setPlaybackPreferences(
+                        preferences.copyWith(autoAdvance: value != '播完暂停'),
+                      );
+                      await store.setFeedPlaybackSettings({
+                        ...store.feedPlaybackSettings,
+                        'autoplay': value,
+                      });
+                      feedPlaybackSettings.autoplay = value;
+                    }),
+                  ),
+                ),
+                selectRow<int>(
+                  icon: Icons.high_quality_rounded,
+                  title: '默认清晰度',
+                  subtitle: '不可用时自动使用源站画质',
+                  options: {
+                    for (final quality in {
+                      ...DownloadPreferences.qualities,
+                      preferences.quality,
+                    }.toList()..sort((a, b) => b - a))
+                      quality: quality == 0
+                          ? tr('自动（优先高清）')
+                          : quality == 2160
+                          ? '4K'
+                          : '${quality}P',
+                  },
+                  value: preferences.quality,
+                  onChanged: (quality) =>
+                      savePreferences(preferences.copyWith(quality: quality)),
+                ),
+                selectRow<double>(
+                  icon: Icons.fast_forward_rounded,
+                  title: '长按倍速',
+                  subtitle: '按住画面或方向键时的临时倍速',
+                  options: {for (final speed in boostSpeeds) speed: '${speed}x'},
+                  value: preferences.boostSpeed,
+                  onChanged: (speed) =>
+                      savePreferences(preferences.copyWith(boostSpeed: speed)),
+                ),
+                // 下面是 3.9.0 已有、HGhubX 没有的旧项：用户说先不要擅自删，
+                // 保留功能，统一改成 HG 行样式，放在同一张卡里。
+                switchRow(
+                  key: const ValueKey('settings-auto-select-route'),
+                  icon: Icons.autorenew_rounded,
+                  title: '自动选择线路',
+                  subtitle: '默认线路不可用时检测备选线路；关闭后保留手动选择',
+                  value: store.autoSelectRoute,
+                  onChanged: (value) =>
+                      saveSetting(context, () => store.setAutoSelectRoute(value)),
+                ),
+        ],
+      ),
+      _PlaybackCategorySpec(
+        id: 'engine',
+        title: tr('引擎与缓冲'),
+        icon: Icons.memory_rounded,
+        initiallyExpanded: false,
+        keywords: '播放引擎 引擎 ExoPlayer Media3 mpv 自动 系统优先 兼容模式 硬件解码 解码 硬解 硬解兼容 硬解直通 纯软解 软解 兼容渲染 渲染 Skia Impeller 播放缓冲 缓冲 标准 大缓冲 解析失败自动重试 自动重试 重试 预加载下一集 预加载 预开下一集 预开 下一集',
+        children: [
+                if (Platform.isAndroid)
+                  HgSettingRow(
+                    key: const ValueKey('settings-playback-engine'),
+                    icon: Icons.bolt_rounded,
+                    title: tr('播放引擎'),
+                    subtitle: switch (currentEngineMode) {
+                      PlaybackEngineMode.auto => '自动选择可用播放引擎',
+                      PlaybackEngineMode.system => '系统优先（ExoPlayer / Media3）',
+                      PlaybackEngineMode.compat => '兼容模式（mpv）',
+                    },
+                    below: _OptionChoiceGrid<PlaybackEngineMode>(
+                      value: currentEngineMode,
+                      keyPrefix: 'settings-playback-engine-option',
+                      options: [
+                        for (final entry in engineOptions.entries)
+                          (value: entry.key, label: entry.value),
+                      ],
+                      onChanged: (mode) => savePreferences(
+                        preferences.copyWith(
+                          playbackEngineMode: mode,
+                          androidEngine: mode == PlaybackEngineMode.compat
+                              ? AndroidPlayerEngine.mpv
+                              : AndroidPlayerEngine.exoplayer,
+                        ),
+                      ),
+                    ),
+                  ),
+                HgSettingRow(
+                  key: const ValueKey('settings-decoder'),
+                  icon: Icons.auto_awesome_rounded,
+                  title: tr(Platform.isAndroid ? '硬件解码' : '解码方式'),
+                  subtitle: Platform.isIOS
+                      ? tr('默认和硬解直通支持画中画，下次播放生效')
+                      : Platform.isAndroid
+                      ? tr('画面异常或花屏时可切换兼容模式或纯软解，播放中立即生效')
+                      : tr('黑屏或卡顿时可换兼容模式，下次播放生效'),
+                  below: _OptionChoiceGrid<TelevisionDecoder>(
+                    value: decoderValue,
+                    keyPrefix: 'settings-decoder-option',
+                    options: [
+                      for (final entry in decoderOptions.entries)
+                        (value: entry.key, label: entry.value),
+                    ],
+                    onChanged: (decoder) => savePreferences(
+                      preferences.copyWith(televisionDecoder: decoder),
+                    ),
+                  ),
+                ),
+                if (Platform.isAndroid) const _RenderingTile(),
+                HgSettingRow(
+                  key: const ValueKey('settings-buffer-mode'),
+                  icon: Icons.storage_rounded,
+                  title: tr('播放缓冲'),
+                  subtitle: tr('大缓冲更抗线路抖动，下次播放生效'),
+                  below: _OptionChoiceGrid<PlaybackBufferMode>(
+                    value: preferences.bufferMode,
+                    keyPrefix: 'settings-buffer-mode-option',
+                    options: [
+                      for (final mode in PlaybackBufferMode.values)
+                        (value: mode, label: mode.label),
+                    ],
+                    onChanged: (mode) =>
+                        savePreferences(preferences.copyWith(bufferMode: mode)),
+                  ),
+                ),
+                switchRow(
+                  icon: Icons.replay_rounded,
+                  title: '解析失败自动重试',
+                  subtitle: '解析失败或持续缓冲时自动重试/换线',
+                  value: preferences.resolveRetry,
+                  onChanged: (value) =>
+                      savePreferences(preferences.copyWith(resolveRetry: value)),
+                ),
+                switchRow(
+                  icon: Icons.download_for_offline_outlined,
+                  title: '预加载下一集',
+                  subtitle: '播放中提前解析并缓冲下一集',
+                  value: preferences.preload,
+                  onChanged: (value) =>
+                      savePreferences(preferences.copyWith(preload: value)),
+                ),
+                if (!Platform.isAndroid ||
+                    preferences.androidEngine == AndroidPlayerEngine.mpv)
+                  switchRow(
+                    icon: Icons.launch_rounded,
+                    title: '预开下一集',
+                    subtitle: preferences.preload ? '提前就绪下一集，切集更快' : '需先开启预加载下一集',
+                    value:
+                        preferences.preload &&
+                        preferences.preopens(television: television),
+                    onChanged: preferences.preload
+                        ? (value) =>
+                              savePreferences(preferences.copyWith(preopen: value))
+                        : null,
+                  ),
+                ?_editorError(),
+        ],
+      ),
+      _PlaybackCategorySpec(
+        id: 'background',
+        title: tr('后台与定时'),
+        icon: Icons.headphones_rounded,
+        initiallyExpanded: false,
+        keywords: '后台播放 后台 锁屏 自动画中画 画中画 小窗 定时退出 定时 自定义时间 退出后继续播放 退出后继续 后台播放自定义模块 退出后继续播放自定义模块 窗口置顶 置顶 小窗置顶 自定义模块',
+        children: [
+                switchRow(
+                  icon: Icons.headphones_rounded,
+                  title: '后台播放',
+                  subtitle: Platform.isAndroid || Platform.isIOS
+                      ? '退回桌面或锁屏后继续播放'
+                      : '最小化后继续播放',
+                  value: preferences.backgroundPlayback,
+                  onChanged: MediaControls.backgroundToggleSupported
+                      ? (value) => savePreferences(
+                          preferences.copyWith(backgroundPlayback: value),
+                        )
+                      : null,
+                ),
+                switchRow(
+                  icon: Icons.picture_in_picture_alt_rounded,
+                  title: '自动画中画',
+                  subtitle: '退回桌面时自动进入小窗',
+                  value: preferences.autoPictureInPicture,
+                  onChanged: (value) => savePreferences(
+                    preferences.copyWith(autoPictureInPicture: value),
+                  ),
+                ),
+                const _SettingsSleepTimerRow(),
+                if (!television)
+                  switchRow(
+                    icon: Icons.exit_to_app_rounded,
+                    title: '退出后继续播放',
+                    subtitle: '返回主页时在底栏继续播音',
+                    value: preferences.keepPlayingOnExit,
+                    onChanged: (value) => savePreferences(
+                      preferences.copyWith(keepPlayingOnExit: value),
+                    ),
+                  ),
+                _SourceChecklistTile(
+                  icon: Icons.queue_music_rounded,
+                  title: tr('后台播放自定义模块'),
+                  selected: preferences.backgroundPlaybackSources,
+                  onChanged: (sources) => savePreferences(
+                    preferences.copyWith(backgroundPlaybackSources: sources),
+                  ),
+                ),
+                if (!television)
+                  _SourceChecklistTile(
+                    icon: Icons.format_list_bulleted_rounded,
+                    title: tr('退出后继续播放自定义模块'),
+                    selected: preferences.keepPlayingOnExitSources,
+                    onChanged: (sources) => savePreferences(
+                      preferences.copyWith(keepPlayingOnExitSources: sources),
+                    ),
+                  ),
+                ValueListenableBuilder<bool>(
+                  valueListenable: windowOnTop,
+                  builder: (context, enabled, _) => switchRow(
+                    icon: Icons.push_pin_outlined,
+                    title: '窗口置顶',
+                    subtitle: '始终显示在其他窗口上方',
+                    value: enabled,
+                    onChanged: (value) =>
+                        saveSetting(context, () => setWindowOnTop(value)),
+                  ),
+                ),
+                if (Platform.isWindows)
+                  ValueListenableBuilder<bool>(
+                    valueListenable: miniWindowOnTop,
+                    builder: (context, enabled, _) => switchRow(
+                      icon: Icons.push_pin_rounded,
+                      title: '小窗置顶',
+                      subtitle: '进入小窗时自动置顶',
+                      value: enabled,
+                      onChanged: (value) =>
+                          saveSetting(context, () => setMiniWindowOnTop(value)),
+                    ),
+                  ),
+        ],
+      ),
+      _PlaybackCategorySpec(
+        id: 'picture',
+        title: tr('画面与音频'),
+        icon: Icons.auto_awesome_rounded,
+        initiallyExpanded: false,
+        keywords: '画面与音频 画面 音频 画面增强 增强 对比度 亮度 微光效果 微光 光晕 OLED 防烧屏 烧屏 默认画面比例 画面比例 比例 拉伸 裁切 等宽 等高 原始 4:3 16:9 横屏视频竖屏看 横屏 竖屏 竖屏看 上下滑切集',
+        children: [
+                switchRow(
+                  key: const ValueKey('settings-picture-enhance'),
+                  icon: Icons.auto_awesome_rounded,
+                  title: '画面增强',
+                  subtitle: '给视频画面加轻微对比度/亮度增强，关闭省电',
+                  value: store.pictureEnhance,
+                  onChanged: (value) =>
+                      saveSetting(context, () => store.setPictureEnhance(value)),
+                ),
+                switchRow(
+                  key: const ValueKey('settings-ambient-glow'),
+                  icon: Icons.wb_sunny_outlined,
+                  title: '微光效果',
+                  subtitle: '播放画面底部会有一层柔和的主题色光晕；关闭可省电',
+                  value: store.ambientGlow,
+                  onChanged: (value) =>
+                      saveSetting(context, () => store.setAmbientGlow(value)),
+                ),
+                switchRow(
+                  key: const ValueKey('settings-oled-burn-in'),
+                  icon: Icons.dark_mode_outlined,
+                  title: 'OLED 防烧屏',
+                  subtitle: '深色模式下强制纯黑背景，减少 OLED 亮像素',
+                  value: store.oledBurnInProtection,
+                  onChanged: (value) => saveSetting(
+                    context,
+                    () => store.setOledBurnInProtection(value),
+                  ),
+                ),
+                selectRow<VideoFit>(
+                  icon: Icons.aspect_ratio_rounded,
+                  title: '默认画面比例',
+                  options: {for (final fit in VideoFit.values) fit: fit.label},
+                  value: preferences.videoFit,
+                  onChanged: (fit) =>
+                      savePreferences(preferences.copyWith(videoFit: fit)),
+                ),
+                if (!television)
+                  switchRow(
+                    icon: Icons.stay_current_portrait_rounded,
+                    title: '横屏视频竖屏看',
+                    subtitle: AppScope.formFactorOf(context) == FormFactor.window
+                        ? '竖长窗口居中播放，滚轮切集'
+                        : '竖屏居中播放，上下滑切集',
+                    value: preferences.portraitStyleForWide,
+                    onChanged: (value) => savePreferences(
+                      preferences.copyWith(portraitStyleForWide: value),
+                    ),
+                  ),
+        ],
+      ),
+      _PlaybackCategorySpec(
+        id: 'skip',
+        title: tr('跳过、弹幕与净化'),
+        icon: Icons.filter_alt_outlined,
+        initiallyExpanded: false,
+        keywords: '跳过、弹幕与净化 跳过 弹幕 净化 跳过片头 片头 跳过片尾 片尾 过滤 HLS 广告 HLS 广告 过滤广告',
+        children: [
+                _HgSkipSecondsRow(
+                  key: const ValueKey('settings-default-intro-skip'),
+                  icon: Icons.skip_previous_rounded,
+                  title: tr('跳过片头'),
+                  subtitle: tr('新剧默认开播跳过，单剧自定义优先；0 秒为关闭'),
+                  value: store.defaultIntroSkipSeconds,
+                  onChanged: (value) => saveSetting(
+                    context,
+                    () => store.setDefaultIntroSkipSeconds(value),
+                  ),
+                ),
+                _HgSkipSecondsRow(
+                  key: const ValueKey('settings-default-outro-skip'),
+                  icon: Icons.skip_next_rounded,
+                  title: tr('跳过片尾'),
+                  subtitle: tr('距结尾自动切下一集，单剧自定义优先；0 秒为关闭'),
+                  value: store.defaultOutroSkipSeconds,
+                  onChanged: (value) => saveSetting(
+                    context,
+                    () => store.setDefaultOutroSkipSeconds(value),
+                  ),
+                ),
+                switchRow(
+                  icon: Icons.filter_alt_outlined,
+                  title: '过滤 HLS 广告',
+                  subtitle: admin ? '跳过插播广告切片，缺段时可关闭' : adminOnly,
+                  value: resource?.filterHlsAds ?? true,
+                  onChanged: editable
+                      ? (value) => _saveResource(
+                          context,
+                          resource.copyWith(filterHlsAds: value),
+                        )
+                      : null,
+                ),
+                switchRow(
+                  key: const ValueKey('settings-danmaku'),
+                  icon: Icons.subtitles_outlined,
+                  title: '弹幕',
+                  value: preferences.danmaku,
+                  onChanged: (value) => saveSetting(
+                    context,
+                    () => store.setPlaybackPreferences(
+                      preferences.copyWith(danmaku: value),
+                    ),
+                  ),
+                ),
+        ],
+      ),
+      _PlaybackCategorySpec(
+        id: 'controls',
+        title: tr('界面与控件'),
+        icon: Icons.compress_rounded,
+        initiallyExpanded: false,
+        keywords: '界面与控件 界面 控件 播放信息浮层 播放信息 信息浮层 实时信息 闲置时自动隐藏控件 自动隐藏 闲置 隐藏控件 3秒 5秒 10秒 淡化透明度 透明度 收藏按钮 收藏 选集按钮 选集 静音按钮 上下划切集按钮 上下划 划切集 全屏按钮 全屏 极简画面 恢复画面按钮 画面按钮 更多',
+        children: [
+                switchRow(
+                  key: const ValueKey('settings-playback-info'),
+                  icon: Icons.info_outline_rounded,
+                  title: '播放信息浮层',
+                  subtitle: '首页播放时在左上角显示画质、线路、倍速等实时信息',
+                  value: store.showPlaybackInfo,
+                  onChanged: (value) =>
+                      saveSetting(context, () => store.setShowPlaybackInfo(value)),
+                ),
+                HgSettingRow(
+                  key: const ValueKey('settings-auto-hide-controls'),
+                  icon: Icons.compress_rounded,
+                  title: tr('闲置时自动隐藏控件'),
+                  below: _OptionChoiceGrid<String>(
+                    value: store.autoHideControls,
+                    keyPrefix: 'settings-auto-hide-option',
+                    options: const [
+                      (value: 'off', label: '关'),
+                      (value: '3', label: '3秒'),
+                      (value: '5', label: '5秒'),
+                      (value: '10', label: '10秒'),
+                    ],
+                    onChanged: (value) => saveSetting(
+                      context,
+                      () => store.setAutoHideControls(value),
+                    ),
+                  ),
+                ),
+                HgSettingRow(
+                  key: const ValueKey('settings-overlay-opacity'),
+                  icon: Icons.opacity_rounded,
+                  title: tr('淡化透明度'),
+                  subtitle: tr('播放画面上的标签/胶囊浮层的透明度'),
+                  trailing: Text(
+                    '${(store.playbackOverlayOpacity * 100).round()}%',
+                    style: TextStyle(fontSize: 12, color: palette.mut),
+                  ),
+                  below: HgSlider(
+                    value: store.playbackOverlayOpacity.clamp(.4, 1.0).toDouble(),
+                    min: .4,
+                    max: 1.0,
+                    divisions: 60,
+                    onChanged: (value) => saveSetting(
+                      context,
+                      () => store.setPlaybackOverlayOpacity(
+                        (value * 100).round() / 100,
+                      ),
+                    ),
+                  ),
+                ),
+                feedButton('favorite', '收藏按钮', Icons.star_outline_rounded),
+                feedButton('episodes', '选集按钮', Icons.format_list_numbered_rounded),
+                feedButton('mute', '静音按钮', Icons.volume_off_rounded),
+                feedButton('swipe', '上下划切集按钮', Icons.swap_vert_rounded),
+                feedButton('fullscreen', '全屏按钮', Icons.fullscreen_rounded),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+                  child: Row(
+                    spacing: 8,
+                    children: [
+                      Expanded(
+                        child: HgButton(
+                          key: const ValueKey('settings-minimal-controls'),
+                          label: tr('极简画面'),
+                          onTap: () => saveSetting(context, () async {
+                            for (final key in const [
+                              'favorite',
+                              'episodes',
+                              'mute',
+                              'swipe',
+                              'fullscreen',
+                              'landscape_episodes',
+                              'landscape_quality',
+                              'landscape_speed',
+                              'landscape_mini',
+                              'landscape_lock',
+                            ]) {
+                              await store.setFeedButtonVisible(key, false);
+                            }
+                          }),
+                        ),
+                      ),
+                      Expanded(
+                        child: HgButton(
+                          key: const ValueKey('settings-restore-controls'),
+                          label: tr('恢复画面按钮'),
+                          onTap: () => saveSetting(context, () async {
+                            for (final key in const [
+                              'favorite',
+                              'episodes',
+                              'mute',
+                              'swipe',
+                              'fullscreen',
+                              'landscape_episodes',
+                              'landscape_quality',
+                              'landscape_speed',
+                              'landscape_mini',
+                              'landscape_lock',
+                            ]) {
+                              await store.setFeedButtonVisible(key, true);
+                            }
+                          }),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+        ],
+      ),
+    ];
+    final keyword = searchQuery.trim().toLowerCase();
+    if (keyword.isNotEmpty) {
+      final matched = categories
+          .where(
+            (category) =>
+                category.keywords.toLowerCase().contains(keyword),
+          )
+          .toList();
+      return [
+        HgSurfaceCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final category in matched)
+                _PlaybackCategoryCard(
+                  key: ValueKey(
+                    'settings-playback-category-card-${category.id}-search',
+                  ),
+                  spec: category,
+                  forceExpanded: true,
+                ),
+            ],
+          ),
+        ),
+      ];
+    }
     return [
       HgSurfaceCard(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            HgSubhead(icon: Icons.schedule_rounded, title: tr('常规与定时')),
-            selectRow<double>(
-              key: const ValueKey('settings-default-speed'),
-              icon: Icons.schedule_rounded,
-              title: '固定倍速',
-              subtitle: '跨视频和重启保持此倍速，播放时切换倍速也会同步更新',
-              value: preferences.speed,
-              options: {
-                for (final speed in playbackSpeedOptions(preferences.speed))
-                  speed:
-                      '${speed == speed.roundToDouble() ? speed.toInt() : speed}×',
-              },
-              onChanged: (speed) =>
-                  savePreferences(preferences.copyWith(speed: speed)),
-            ),
-            switchRow(
-              key: const ValueKey('settings-start-muted'),
-              icon: Icons.volume_off_rounded,
-              title: '启动时静音',
-              subtitle: '默认开启，每次启动均静音；关闭后记住上次静音状态，下次启动生效',
-              value: store.startMuted,
-              onChanged: (value) =>
-                  saveSetting(context, () => store.setStartMuted(value)),
-            ),
-            switchRow(
-              key: const ValueKey('settings-prefer-hd'),
-              icon: Icons.hd_outlined,
-              title: '优先高清',
-              subtitle: '可用时优先播放高清画质，异常时自动切回标准画质',
-              value: preferences.preferHighDefinition,
-              onChanged: (value) => savePreferences(
-                preferences.copyWith(preferHighDefinition: value),
-              ),
-            ),
-            HgSettingRow(
-              key: const ValueKey('settings-autoplay-mode'),
-              icon: Icons.skip_next_rounded,
-              title: tr('自动连播'),
-              below: _OptionChoiceGrid<String>(
-                value: autoplay,
-                keyPrefix: 'settings-autoplay-option',
-                options: const [
-                  (value: '播完暂停', label: '播完暂停'),
-                  (value: '仅同剧', label: '仅同剧'),
-                  (value: '连续播放', label: '连续播放'),
-                ],
-                onChanged: (value) => saveSetting(context, () async {
-                  await store.setPlaybackPreferences(
-                    preferences.copyWith(autoAdvance: value != '播完暂停'),
-                  );
-                  await store.setFeedPlaybackSettings({
-                    ...store.feedPlaybackSettings,
-                    'autoplay': value,
-                  });
-                  feedPlaybackSettings.autoplay = value;
-                }),
-              ),
-            ),
-            if (Platform.isAndroid)
-              HgSettingRow(
-                key: const ValueKey('settings-playback-engine'),
-                icon: Icons.bolt_rounded,
-                title: tr('播放引擎'),
-                subtitle: switch (currentEngineMode) {
-                  PlaybackEngineMode.auto => '自动选择可用播放引擎',
-                  PlaybackEngineMode.system => '系统优先（ExoPlayer / Media3）',
-                  PlaybackEngineMode.compat => '兼容模式（mpv）',
-                },
-                below: _OptionChoiceGrid<PlaybackEngineMode>(
-                  value: currentEngineMode,
-                  keyPrefix: 'settings-playback-engine-option',
-                  options: [
-                    for (final entry in engineOptions.entries)
-                      (value: entry.key, label: entry.value),
-                  ],
-                  onChanged: (mode) => savePreferences(
-                    preferences.copyWith(
-                      playbackEngineMode: mode,
-                      androidEngine: mode == PlaybackEngineMode.compat
-                          ? AndroidPlayerEngine.mpv
-                          : AndroidPlayerEngine.exoplayer,
-                    ),
-                  ),
+            for (final category in categories)
+              _PlaybackCategoryCard(
+                key: ValueKey(
+                  'settings-playback-category-card-${category.id}',
                 ),
+                spec: category,
               ),
-            HgSettingRow(
-              key: const ValueKey('settings-decoder'),
-              icon: Icons.auto_awesome_rounded,
-              title: tr(Platform.isAndroid ? '硬件解码' : '解码方式'),
-              subtitle: Platform.isIOS
-                  ? tr('默认和硬解直通支持画中画，下次播放生效')
-                  : Platform.isAndroid
-                  ? tr('画面异常或花屏时可切换兼容模式或纯软解，播放中立即生效')
-                  : tr('黑屏或卡顿时可换兼容模式，下次播放生效'),
-              below: _OptionChoiceGrid<TelevisionDecoder>(
-                value: decoderValue,
-                keyPrefix: 'settings-decoder-option',
-                options: [
-                  for (final entry in decoderOptions.entries)
-                    (value: entry.key, label: entry.value),
-                ],
-                onChanged: (decoder) => savePreferences(
-                  preferences.copyWith(televisionDecoder: decoder),
-                ),
-              ),
-            ),
-            switchRow(
-              key: const ValueKey('settings-playback-info'),
-              icon: Icons.info_outline_rounded,
-              title: '播放信息浮层',
-              subtitle: '首页播放时在左上角显示画质、线路、倍速等实时信息',
-              value: store.showPlaybackInfo,
-              onChanged: (value) =>
-                  saveSetting(context, () => store.setShowPlaybackInfo(value)),
-            ),
-            switchRow(
-              icon: Icons.headphones_rounded,
-              title: '后台播放',
-              subtitle: Platform.isAndroid || Platform.isIOS
-                  ? '退回桌面或锁屏后继续播放'
-                  : '最小化后继续播放',
-              value: preferences.backgroundPlayback,
-              onChanged: MediaControls.backgroundToggleSupported
-                  ? (value) => savePreferences(
-                      preferences.copyWith(backgroundPlayback: value),
-                    )
-                  : null,
-            ),
-            switchRow(
-              icon: Icons.picture_in_picture_alt_rounded,
-              title: '自动画中画',
-              subtitle: '退回桌面时自动进入小窗',
-              value: preferences.autoPictureInPicture,
-              onChanged: (value) => savePreferences(
-                preferences.copyWith(autoPictureInPicture: value),
-              ),
-            ),
-            const _SettingsSleepTimerRow(),
-            // 下面是 3.9.0 已有、HGhubX 没有的旧项：用户说先不要擅自删，
-            // 保留功能，统一改成 HG 行样式，放在同一张卡里。
-            switchRow(
-              key: const ValueKey('settings-auto-select-route'),
-              icon: Icons.autorenew_rounded,
-              title: '自动选择线路',
-              subtitle: '默认线路不可用时检测备选线路；关闭后保留手动选择',
-              value: store.autoSelectRoute,
-              onChanged: (value) =>
-                  saveSetting(context, () => store.setAutoSelectRoute(value)),
-            ),
-            selectRow<double>(
-              icon: Icons.fast_forward_rounded,
-              title: '长按倍速',
-              subtitle: '按住画面或方向键时的临时倍速',
-              options: {for (final speed in boostSpeeds) speed: '${speed}x'},
-              value: preferences.boostSpeed,
-              onChanged: (speed) =>
-                  savePreferences(preferences.copyWith(boostSpeed: speed)),
-            ),
-            selectRow<int>(
-              icon: Icons.high_quality_rounded,
-              title: '默认清晰度',
-              subtitle: '不可用时自动使用源站画质',
-              options: {
-                for (final quality in {
-                  ...DownloadPreferences.qualities,
-                  preferences.quality,
-                }.toList()..sort((a, b) => b - a))
-                  quality: quality == 0
-                      ? tr('自动（优先高清）')
-                      : quality == 2160
-                      ? '4K'
-                      : '${quality}P',
-              },
-              value: preferences.quality,
-              onChanged: (quality) =>
-                  savePreferences(preferences.copyWith(quality: quality)),
-            ),
-            if (Platform.isAndroid) const _RenderingTile(),
-            HgSettingRow(
-              key: const ValueKey('settings-buffer-mode'),
-              icon: Icons.storage_rounded,
-              title: tr('播放缓冲'),
-              subtitle: tr('大缓冲更抗线路抖动，下次播放生效'),
-              below: _OptionChoiceGrid<PlaybackBufferMode>(
-                value: preferences.bufferMode,
-                keyPrefix: 'settings-buffer-mode-option',
-                options: [
-                  for (final mode in PlaybackBufferMode.values)
-                    (value: mode, label: mode.label),
-                ],
-                onChanged: (mode) =>
-                    savePreferences(preferences.copyWith(bufferMode: mode)),
-              ),
-            ),
-            switchRow(
-              icon: Icons.replay_rounded,
-              title: '解析失败自动重试',
-              subtitle: '解析失败或持续缓冲时自动重试/换线',
-              value: preferences.resolveRetry,
-              onChanged: (value) =>
-                  savePreferences(preferences.copyWith(resolveRetry: value)),
-            ),
-            switchRow(
-              icon: Icons.download_for_offline_outlined,
-              title: '预加载下一集',
-              subtitle: '播放中提前解析并缓冲下一集',
-              value: preferences.preload,
-              onChanged: (value) =>
-                  savePreferences(preferences.copyWith(preload: value)),
-            ),
-            if (!Platform.isAndroid ||
-                preferences.androidEngine == AndroidPlayerEngine.mpv)
-              switchRow(
-                icon: Icons.launch_rounded,
-                title: '预开下一集',
-                subtitle: preferences.preload ? '提前就绪下一集，切集更快' : '需先开启预加载下一集',
-                value:
-                    preferences.preload &&
-                    preferences.preopens(television: television),
-                onChanged: preferences.preload
-                    ? (value) =>
-                          savePreferences(preferences.copyWith(preopen: value))
-                    : null,
-              ),
-            ?_editorError(),
-            if (!television)
-              switchRow(
-                icon: Icons.exit_to_app_rounded,
-                title: '退出后继续播放',
-                subtitle: '返回主页时在底栏继续播音',
-                value: preferences.keepPlayingOnExit,
-                onChanged: (value) => savePreferences(
-                  preferences.copyWith(keepPlayingOnExit: value),
-                ),
-              ),
-            _SourceChecklistTile(
-              icon: Icons.queue_music_rounded,
-              title: tr('后台播放自定义模块'),
-              selected: preferences.backgroundPlaybackSources,
-              onChanged: (sources) => savePreferences(
-                preferences.copyWith(backgroundPlaybackSources: sources),
-              ),
-            ),
-            if (!television)
-              _SourceChecklistTile(
-                icon: Icons.format_list_bulleted_rounded,
-                title: tr('退出后继续播放自定义模块'),
-                selected: preferences.keepPlayingOnExitSources,
-                onChanged: (sources) => savePreferences(
-                  preferences.copyWith(keepPlayingOnExitSources: sources),
-                ),
-              ),
-            ValueListenableBuilder<bool>(
-              valueListenable: windowOnTop,
-              builder: (context, enabled, _) => switchRow(
-                icon: Icons.push_pin_outlined,
-                title: '窗口置顶',
-                subtitle: '始终显示在其他窗口上方',
-                value: enabled,
-                onChanged: (value) =>
-                    saveSetting(context, () => setWindowOnTop(value)),
-              ),
-            ),
-            if (Platform.isWindows)
-              ValueListenableBuilder<bool>(
-                valueListenable: miniWindowOnTop,
-                builder: (context, enabled, _) => switchRow(
-                  icon: Icons.push_pin_rounded,
-                  title: '小窗置顶',
-                  subtitle: '进入小窗时自动置顶',
-                  value: enabled,
-                  onChanged: (value) =>
-                      saveSetting(context, () => setMiniWindowOnTop(value)),
-                ),
-              ),
-
-            HgSubhead(icon: Icons.auto_awesome_rounded, title: tr('画面与音频')),
-            switchRow(
-              key: const ValueKey('settings-picture-enhance'),
-              icon: Icons.auto_awesome_rounded,
-              title: '画面增强',
-              subtitle: '给视频画面加轻微对比度/亮度增强，关闭省电',
-              value: store.pictureEnhance,
-              onChanged: (value) =>
-                  saveSetting(context, () => store.setPictureEnhance(value)),
-            ),
-            switchRow(
-              key: const ValueKey('settings-ambient-glow'),
-              icon: Icons.wb_sunny_outlined,
-              title: '微光效果',
-              subtitle: '播放画面底部会有一层柔和的主题色光晕；关闭可省电',
-              value: store.ambientGlow,
-              onChanged: (value) =>
-                  saveSetting(context, () => store.setAmbientGlow(value)),
-            ),
-            switchRow(
-              key: const ValueKey('settings-oled-burn-in'),
-              icon: Icons.dark_mode_outlined,
-              title: 'OLED 防烧屏',
-              subtitle: '深色模式下强制纯黑背景，减少 OLED 亮像素',
-              value: store.oledBurnInProtection,
-              onChanged: (value) => saveSetting(
-                context,
-                () => store.setOledBurnInProtection(value),
-              ),
-            ),
-            selectRow<VideoFit>(
-              icon: Icons.aspect_ratio_rounded,
-              title: '默认画面比例',
-              options: {for (final fit in VideoFit.values) fit: fit.label},
-              value: preferences.videoFit,
-              onChanged: (fit) =>
-                  savePreferences(preferences.copyWith(videoFit: fit)),
-            ),
-            if (!television)
-              switchRow(
-                icon: Icons.stay_current_portrait_rounded,
-                title: '横屏视频竖屏看',
-                subtitle: AppScope.formFactorOf(context) == FormFactor.window
-                    ? '竖长窗口居中播放，滚轮切集'
-                    : '竖屏居中播放，上下滑切集',
-                value: preferences.portraitStyleForWide,
-                onChanged: (value) => savePreferences(
-                  preferences.copyWith(portraitStyleForWide: value),
-                ),
-              ),
-
-            HgSubhead(icon: Icons.filter_alt_outlined, title: tr('跳过、弹幕与净化')),
-            _HgSkipSecondsRow(
-              key: const ValueKey('settings-default-intro-skip'),
-              icon: Icons.skip_previous_rounded,
-              title: tr('跳过片头'),
-              subtitle: tr('新剧默认开播跳过，单剧自定义优先；0 秒为关闭'),
-              value: store.defaultIntroSkipSeconds,
-              onChanged: (value) => saveSetting(
-                context,
-                () => store.setDefaultIntroSkipSeconds(value),
-              ),
-            ),
-            _HgSkipSecondsRow(
-              key: const ValueKey('settings-default-outro-skip'),
-              icon: Icons.skip_next_rounded,
-              title: tr('跳过片尾'),
-              subtitle: tr('距结尾自动切下一集，单剧自定义优先；0 秒为关闭'),
-              value: store.defaultOutroSkipSeconds,
-              onChanged: (value) => saveSetting(
-                context,
-                () => store.setDefaultOutroSkipSeconds(value),
-              ),
-            ),
-            switchRow(
-              icon: Icons.filter_alt_outlined,
-              title: '过滤 HLS 广告',
-              subtitle: admin ? '跳过插播广告切片，缺段时可关闭' : adminOnly,
-              value: resource?.filterHlsAds ?? true,
-              onChanged: editable
-                  ? (value) => _saveResource(
-                      context,
-                      resource.copyWith(filterHlsAds: value),
-                    )
-                  : null,
-            ),
-            switchRow(
-              key: const ValueKey('settings-danmaku'),
-              icon: Icons.subtitles_outlined,
-              title: '弹幕',
-              value: preferences.danmaku,
-              onChanged: (value) => saveSetting(
-                context,
-                () => store.setPlaybackPreferences(
-                  preferences.copyWith(danmaku: value),
-                ),
-              ),
-            ),
-
-            HgSubhead(icon: Icons.compress_rounded, title: tr('界面与控件')),
-            HgSettingRow(
-              key: const ValueKey('settings-auto-hide-controls'),
-              icon: Icons.compress_rounded,
-              title: tr('闲置时自动隐藏控件'),
-              below: _OptionChoiceGrid<String>(
-                value: store.autoHideControls,
-                keyPrefix: 'settings-auto-hide-option',
-                options: const [
-                  (value: 'off', label: '关'),
-                  (value: '3', label: '3秒'),
-                  (value: '5', label: '5秒'),
-                  (value: '10', label: '10秒'),
-                ],
-                onChanged: (value) => saveSetting(
-                  context,
-                  () => store.setAutoHideControls(value),
-                ),
-              ),
-            ),
-            HgSettingRow(
-              key: const ValueKey('settings-overlay-opacity'),
-              icon: Icons.opacity_rounded,
-              title: tr('淡化透明度'),
-              subtitle: tr('播放画面上的标签/胶囊浮层的透明度'),
-              trailing: Text(
-                '${(store.playbackOverlayOpacity * 100).round()}%',
-                style: TextStyle(fontSize: 12, color: palette.mut),
-              ),
-              below: HgSlider(
-                value: store.playbackOverlayOpacity.clamp(.4, 1.0).toDouble(),
-                min: .4,
-                max: 1.0,
-                divisions: 60,
-                onChanged: (value) => saveSetting(
-                  context,
-                  () => store.setPlaybackOverlayOpacity(
-                    (value * 100).round() / 100,
-                  ),
-                ),
-              ),
-            ),
-            feedButton('favorite', '收藏按钮', Icons.star_outline_rounded),
-            feedButton('episodes', '选集按钮', Icons.format_list_numbered_rounded),
-            feedButton('mute', '静音按钮', Icons.volume_off_rounded),
-            feedButton('swipe', '上下划切集按钮', Icons.swap_vert_rounded),
-            feedButton('fullscreen', '全屏按钮', Icons.fullscreen_rounded),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-              child: Row(
-                spacing: 8,
-                children: [
-                  Expanded(
-                    child: HgButton(
-                      key: const ValueKey('settings-minimal-controls'),
-                      label: tr('极简画面'),
-                      onTap: () => saveSetting(context, () async {
-                        for (final key in const [
-                          'favorite',
-                          'episodes',
-                          'mute',
-                          'swipe',
-                          'fullscreen',
-                          'landscape_episodes',
-                          'landscape_quality',
-                          'landscape_speed',
-                          'landscape_mini',
-                          'landscape_lock',
-                        ]) {
-                          await store.setFeedButtonVisible(key, false);
-                        }
-                      }),
-                    ),
-                  ),
-                  Expanded(
-                    child: HgButton(
-                      key: const ValueKey('settings-restore-controls'),
-                      label: tr('恢复画面按钮'),
-                      onTap: () => saveSetting(context, () async {
-                        for (final key in const [
-                          'favorite',
-                          'episodes',
-                          'mute',
-                          'swipe',
-                          'fullscreen',
-                          'landscape_episodes',
-                          'landscape_quality',
-                          'landscape_speed',
-                          'landscape_mini',
-                          'landscape_lock',
-                        ]) {
-                          await store.setFeedButtonVisible(key, true);
-                        }
-                      }),
-                    ),
-                  ),
-                ],
-              ),
-            ),
           ],
         ),
       ),
@@ -1420,7 +1538,120 @@ class _BackupCardState extends State<_BackupCard> {
   }
 }
 
-/// 播放设置里的内联选项网格：名称在上，选项在下，每行两个。
+/// 设置 → 播放的分类：常用播放默认展开，其余点标题展开/收起。
+/// 搜索时由外层只传入命中的分类，并强制展开其中的选项。
+class _PlaybackCategorySpec {
+  const _PlaybackCategorySpec({
+    required this.id,
+    required this.title,
+    required this.icon,
+    required this.keywords,
+    required this.children,
+    this.initiallyExpanded = false,
+  });
+
+  final String id;
+  final String title;
+  final IconData icon;
+  final String keywords;
+  final List<Widget> children;
+  final bool initiallyExpanded;
+}
+
+class _PlaybackCategoryCard extends StatefulWidget {
+  const _PlaybackCategoryCard({
+    super.key,
+    required this.spec,
+    this.forceExpanded = false,
+  });
+
+  final _PlaybackCategorySpec spec;
+  final bool forceExpanded;
+
+  @override
+  State<_PlaybackCategoryCard> createState() => _PlaybackCategoryCardState();
+}
+
+class _PlaybackCategoryCardState extends State<_PlaybackCategoryCard> {
+  late bool _expanded = widget.spec.initiallyExpanded;
+
+  @override
+  void didUpdateWidget(covariant _PlaybackCategoryCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.spec.id != widget.spec.id) {
+      _expanded = widget.spec.initiallyExpanded;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = HgPalette.of(context);
+    final spec = widget.spec;
+    final expanded = widget.forceExpanded || _expanded;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Material(
+          color: p.subheadBg,
+          child: InkWell(
+            key: ValueKey('settings-playback-category-${spec.id}'),
+            onTap: widget.forceExpanded
+                ? null
+                : () => setState(() => _expanded = !_expanded),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 40),
+              padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
+              decoration: BoxDecoration(
+                border: Border(bottom: BorderSide(color: p.edge)),
+              ),
+              child: Row(
+                children: [
+                  HgSettingIcon(
+                    icon: spec.icon,
+                    size: 24,
+                    iconSize: 13,
+                    radius: 7,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      spec.title,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        height: 1.35,
+                        letterSpacing: .25,
+                        fontWeight: FontWeight.w600,
+                        color: p.mut,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    '${spec.children.length} 项',
+                    style: TextStyle(fontSize: 11.5, color: p.mut),
+                  ),
+                  const SizedBox(width: 4),
+                  AnimatedRotation(
+                    turns: expanded ? .5 : 0,
+                    duration: const Duration(milliseconds: 180),
+                    curve: Curves.easeOut,
+                    child: Icon(
+                      Icons.expand_more_rounded,
+                      size: 19,
+                      color: p.mut,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        if (expanded) ...spec.children,
+      ],
+    );
+  }
+}
+
+/// 播放设置里的内联选项网格：名称在上、选项在下，每行两个。
 /// 视觉沿用「外观与通用 → 启动时打开的页面」的 2×2 大圆角按钮：
 /// 未选浅灰底 + 细边，选中浅粉底 + 粉红边/字；选项多时自动多行。
 class _OptionChoiceGrid<T> extends StatelessWidget {
