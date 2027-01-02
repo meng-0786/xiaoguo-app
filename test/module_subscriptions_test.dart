@@ -136,4 +136,78 @@ void main() {
     expect(restored.repoPath, 'juzhi4k');
     expect(restored.sha256['main.js'], 'def');
   });
+
+  test('单模块 GitHub 仓库：manifest.json + main.js 合成一条带校验的订阅索引', () {
+    final manifest = utf8.encode(
+      jsonEncode({
+        'id': 'huangguo-sanyuan',
+        'name': '黄果短剧',
+        'version': '1.0.2',
+        'description': 'AI站 + 视频站 + App源',
+        'adult': true,
+      }),
+    );
+    final code = utf8.encode('function main(host) {}');
+    final entry = parseSingleModuleSubscription(
+      manifest: manifest,
+      code: code,
+      repo: 'Mnyyds/huangguo-sanyuan',
+      ref: 'HEAD',
+    );
+    expect(entry, isNotNull);
+    expect(entry!.id, 'huangguo-sanyuan');
+    expect(entry.name, '黄果短剧');
+    expect(entry.version, '1.0.2');
+    expect(entry.repo, 'Mnyyds/huangguo-sanyuan');
+    expect(entry.repoTag, 'HEAD');
+    expect(entry.repoPath, isEmpty);
+    expect(entry.adult, isTrue);
+    expect(entry.sha256['manifest.json'], matches(RegExp(r'^[0-9a-f]{64}$')));
+    expect(entry.sha256['main.js'], matches(RegExp(r'^[0-9a-f]{64}$')));
+
+    final bound = bindSubscriptionIndex(
+      const ModuleSubscription(
+        id: 'huangguo-repo',
+        name: '黄果仓库',
+        url: 'https://github.com/Mnyyds/huangguo-sanyuan',
+      ),
+      ModuleSubscriptionIndex(entry.name, [entry]),
+    ).entries.single;
+    expect(bound.owner, 'subscription:huangguo-repo');
+    final restored = ModuleIndexEntry.fromJson(
+      Map<String, dynamic>.from(bound.toJson()),
+    );
+    expect(restored.repoTag, 'HEAD');
+    expect(restored.sha256, bound.sha256);
+  });
+
+  test('单模块 GitHub 仓库：不是模块 manifest 时不生成订阅索引', () {
+    final manifest = utf8.encode(jsonEncode({'name': '只有名字'}));
+    final code = utf8.encode('function main(host) {}');
+    expect(
+      parseSingleModuleSubscription(
+        manifest: manifest,
+        code: code,
+        repo: 'Mnyyds/huangguo-sanyuan',
+        ref: 'HEAD',
+      ),
+      isNull,
+    );
+    final validManifest = utf8.encode(
+      jsonEncode({
+        'id': 'huangguo-sanyuan',
+        'name': '黄果短剧',
+        'version': '1.0.2',
+      }),
+    );
+    expect(
+      parseSingleModuleSubscription(
+        manifest: validManifest,
+        code: const [],
+        repo: 'Mnyyds/huangguo-sanyuan',
+        ref: 'HEAD',
+      ),
+      isNull,
+    );
+  });
 }

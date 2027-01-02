@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart' as crypto;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -640,21 +641,116 @@ ModuleSubscriptionIndex bindSubscriptionIndex(
     ),
 ]);
 
+/// 有些模块仓库没有 index.json（例如 Mnyyds/huangguo-sanyuan），
+/// 只有根目录的 manifest.json + main.js。把这样的一份模块仓库当作
+/// 单模块订阅索引，校验值按本次读到的两个文件生成；安装时仍会重新
+/// 下载并按这里记录的 SHA-256 校验。
+ModuleIndexEntry? parseSingleModuleSubscription({
+  required List<int> manifest,
+  required List<int> code,
+  required String repo,
+  required String ref,
+  String path = '',
+}) {
+  if (manifest.isEmpty ||
+      code.isEmpty ||
+      ref.trim().isEmpty ||
+      !_githubRepo.hasMatch(repo)) {
+    return null;
+  }
+  try {
+    final json = jsonDecode(utf8.decode(manifest, allowMalformed: true));
+    if (json is! Map) return null;
+    final id = (json['id'] as String? ?? '').trim();
+    final name = (json['name'] as String? ?? '').trim();
+    final version = (json['version'] as String? ?? '').trim();
+    final description = json['description'] as String? ?? '';
+    if (id.isEmpty || name.isEmpty || version.isEmpty) return null;
+    return ModuleIndexEntry(
+      id: id,
+      name: name,
+      version: version,
+      description: description,
+      repo: repo,
+      repoTag: ref,
+      repoPath: path,
+      sha256: {
+        'manifest.json': crypto.sha256.convert(manifest).toString(),
+        'main.js': crypto.sha256.convert(code).toString(),
+      },
+      adult: json['adult'] == true,
+    );
+  } catch (_) {
+    return null;
+  }
+}
+
+/// GitHub 模块仓库被当作订阅源时，如果没有 index.json，就尝试把同目录
+/// 的 manifest.json + main.js 当作一个单模块索引。只接受 GitHub raw
+/// 地址；其它索引源保持原来的严格 JSON 订阅格式。
+Future<ModuleSubscriptionIndex?> _fetchSingleModuleRepoSubscription(
+  Uri uri, {
+  String githubToken = '',
+}) async {
+  if (uri.host.toLowerCase() != 'raw.githubusercontent.com') return null;
+  final parts = uri.pathSegments;
+  if (parts.length < 4 || parts.last != 'index.json') return null;
+  final repo = '${parts[0]}/${parts[1]}';
+  if (!_githubRepo.hasMatch(repo)) return null;
+  final ref = parts[2];
+  final folder = parts.sublist(3, parts.length - 1);
+  String sibling(String name) => uri
+      .replace(pathSegments: [...parts.take(parts.length - 1), name])
+      .toString();
+  final manifest = await _downloadSubscription(
+    Uri.parse(sibling('manifest.json')),
+    githubToken: githubToken,
+  );
+  final code = await _downloadSubscription(
+    Uri.parse(sibling('main.js')),
+    githubToken: githubToken,
+  );
+  final entry = parseSingleModuleSubscription(
+    manifest: manifest,
+    code: code,
+    repo: repo,
+    ref: ref,
+    path: folder.isEmpty ? '' : folder.join('/'),
+  );
+  if (entry == null) return null;
+  return ModuleSubscriptionIndex(entry.name, [entry]);
+}
+
 Future<ModuleSubscriptionIndex> fetchModuleSubscription(
   ModuleSubscription subscription, {
   String githubToken = '',
 }) async {
   final normalized = normalizeModuleSubscriptionUrl(subscription.url);
   if (normalized == null) throw FormatException(tr('订阅源链接无效'));
-  final raw = await _downloadSubscription(
-    Uri.parse(normalized),
-    githubToken: githubToken,
-  );
-  final parsed = parseModuleSubscriptionIndex(
-    utf8.decode(raw, allowMalformed: true),
-    normalized,
-  );
-  return bindSubscriptionIndex(subscription, parsed);
+  final uri = Uri.parse(normalized);
+  try {
+    final raw = await _downloadSubscription(uri, githubToken: githubToken);
+    final parsed = parseModuleSubscriptionIndex(
+      utf8.decode(raw, allowMalformed: true),
+      normalized,
+    );
+    return bindSubscriptionIndex(subscription, parsed);
+  } catch (_) {
+    // GitHub 仓库主页会被规范化成 HEAD/index.json。单模块仓库没有
+    // index.json，但根目录有 manifest.json/main.js，兼容这种仓库链接。
+    try {
+      final single = await _fetchSingleModuleRepoSubscription(
+        uri,
+        githubToken: githubToken,
+      );
+      if (single != null) {
+        return bindSubscriptionIndex(subscription, single);
+      }
+    } catch (_) {
+      // 回退也失败时保留原索引读取错误，便于用户判断链接问题。
+    }
+    rethrow;
+  }
 }
 
 Future<String> moduleSubscriptionTokenForOwner(String owner) {
