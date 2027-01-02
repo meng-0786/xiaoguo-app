@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:duanju_app/models.dart';
 import 'package:duanju_app/module_browser.dart';
+import 'package:duanju_app/module_share_link.dart';
 import 'package:duanju_app/module_subscriptions.dart';
 import 'package:duanju_app/restricted_mode.dart';
 import 'package:duanju_app/source_account.dart';
@@ -53,6 +54,7 @@ class _ModulesRepository extends FakeRepository {
   final clearedSources = <String>[];
   final failing = <String>{};
   final exportedIds = <String>[];
+  final importedFiles = <String>[];
   String? lastExportFile;
   int indexCalls = 0;
 
@@ -87,6 +89,19 @@ class _ModulesRepository extends FakeRepository {
     bool bundled = false,
     String githubToken = '',
   }) async {
+    if (file.isNotEmpty) {
+      importedFiles.add(file);
+      await File(file).readAsBytes();
+      final current = installed.first;
+      return SourceModule(
+        id: current.id,
+        name: current.name,
+        version: current.version,
+        adult: current.adult,
+        installed: false,
+        token: 'token-${current.id}',
+      );
+    }
     prepared.add(indexed);
     final current = installed.firstWhere((module) => module.id == indexed);
     return SourceModule(
@@ -669,11 +684,20 @@ void main() {
         null,
       ),
     );
+    final uploadedPayloads = <String>[];
     await tester.pumpWidget(
       AppScope(
         repository: repository,
         formFactor: FormFactor.phone,
-        child: MaterialApp(home: ModulesPage(store: store)),
+        child: MaterialApp(
+          home: ModulesPage(
+            store: store,
+            shareUpload: (payload) async {
+              uploadedPayloads.add(payload);
+              return 'https://shz.al/Test123';
+            },
+          ),
+        ),
       ),
     );
     await tester.pump();
@@ -743,13 +767,17 @@ void main() {
       find.byKey(const ValueKey('module-action-archive')),
     );
     expect(alphaArchive.enabled, isFalse);
-    await tester.tap(find.byKey(const ValueKey('module-action-share')));
+    await tester.runAsync(() async {
+      await tester.tap(find.byKey(const ValueKey('module-action-share')));
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    });
+    await tester.pump();
+    expect(clipboard.last, 'https://shz.al/Test123');
+    expect(uploadedPayloads, hasLength(1));
+    final sharedZip = decodeModuleSharePayload(uploadedPayloads.single);
+    expect(utf8.decode(sharedZip!), 'zip:alpha');
+    expect(File(repository.lastExportFile!).existsSync(), isFalse);
     await tester.pumpAndSettle();
-    expect(clipboard, isNotEmpty);
-    expect(clipboard.last, contains('小果影视站源分享'));
-    expect(clipboard.last, contains('标识：alpha'));
-    expect(clipboard.last, contains('名称：阿尔法站源'));
-    expect(clipboard.last, contains('ZIP'));
 
     // 站点验证：显示站点连通与登录态，不会改动任何设置。
     await tester.tap(find.byKey(const ValueKey('module-more-alpha')));
@@ -771,6 +799,69 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('module-verify-close')));
     await tester.pumpAndSettle();
   });
+  testWidgets('模块分享短链：粘贴链接后下载并进入安装确认', (tester) async {
+    tester.view.physicalSize = const Size(500, 1800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SourceSite.install(const [SourceSite('beta', '贝塔站源', '')]);
+    restrictedEnabled.value = true;
+    addTearDown(() => restrictedEnabled.value = false);
+    final repository = _ModulesRepository(const [
+      SourceModule(id: 'beta', name: '贝塔站源', version: '1.0.0'),
+    ]);
+    final store = await openStore();
+    final shared = encodeModuleSharePayload(
+      Uint8List.fromList(utf8.encode('shared-beta-zip')),
+    );
+    final requested = <String>[];
+    await tester.pumpWidget(
+      AppScope(
+        repository: repository,
+        formFactor: FormFactor.phone,
+        child: MaterialApp(
+          home: ModulesPage(
+            store: store,
+            shareDownload: (address) async {
+              requested.add(address);
+              return decodeModuleSharePayload(shared);
+            },
+            shareTemporaryDirectory: () async => Directory.systemTemp,
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.byKey(const ValueKey('modules-import-button')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('import-text-field')),
+      'https://shz.al/AbCd12',
+    );
+    await tester.runAsync(() async {
+      await tester.tap(find.byKey(const ValueKey('import-submit')));
+      await Future<void>.delayed(const Duration(milliseconds: 1500));
+    });
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(requested, ['https://shz.al/AbCd12']);
+    expect(repository.importedFiles, hasLength(1));
+    expect(find.text('安装 贝塔站源？'), findsOneWidget);
+    await tester.runAsync(() async {
+      await tester.tap(find.widgetWithText(FilledButton, '安装'));
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    });
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(repository.installedTokens, ['token-beta']);
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 500)),
+    );
+    expect(File(repository.importedFiles.single).existsSync(), isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('管理分组可重命名 / 删除；批量管理可给所选站源批量分组', (tester) async {
     tester.view.physicalSize = const Size(500, 1800);
     tester.view.devicePixelRatio = 1;

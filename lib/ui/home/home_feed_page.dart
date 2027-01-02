@@ -1431,9 +1431,23 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
                             _FeedAction(
                               key: const ValueKey('feed-favorite'),
                               icon: favourite
-                                  ? Icons.bookmark_rounded
-                                  : Icons.bookmark_border_rounded,
+                                  ? Icons.star_rounded
+                                  : Icons.star_border_rounded,
                               label: favourite ? tr('已收藏') : tr('收藏'),
+                              active: favourite,
+                              onTap: () async {
+                                await widget.store.toggleFavorite(drama);
+                                if (mounted) setState(() {});
+                              },
+                            ),
+                          const SizedBox(height: 16),
+                          if (widget.store.feedButtonVisible('follow'))
+                            _FeedAction(
+                              key: const ValueKey('feed-follow'),
+                              icon: favourite
+                                  ? Icons.bookmark_add_rounded
+                                  : Icons.bookmark_add_outlined,
+                              label: favourite ? tr('已追剧') : tr('追剧'),
                               active: favourite,
                               onTap: () async {
                                 await widget.store.toggleFavorite(drama);

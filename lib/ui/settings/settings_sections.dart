@@ -801,6 +801,7 @@ class SettingsSection extends StatelessWidget {
                   ),
                 ),
                 feedButton('favorite', '收藏按钮', Icons.star_outline_rounded),
+                feedButton('follow', '追剧按钮', Icons.bookmark_add_outlined),
                 feedButton('episodes', '选集按钮', Icons.format_list_numbered_rounded),
                 feedButton('mute', '静音按钮', Icons.volume_off_rounded),
                 feedButton('swipe', '上下划切集按钮', Icons.swap_vert_rounded),
@@ -817,6 +818,7 @@ class SettingsSection extends StatelessWidget {
                           onTap: () => saveSetting(context, () async {
                             for (final key in const [
                               'favorite',
+                              'follow',
                               'episodes',
                               'mute',
                               'swipe',
@@ -839,6 +841,7 @@ class SettingsSection extends StatelessWidget {
                           onTap: () => saveSetting(context, () async {
                             for (final key in const [
                               'favorite',
+                              'follow',
                               'episodes',
                               'mute',
                               'swipe',

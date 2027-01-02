@@ -14,6 +14,7 @@ import '../../core_bridge.dart';
 import '../../lan_module_server.dart';
 import '../../local_store.dart';
 import '../../module_browser.dart';
+import '../../module_share_link.dart';
 import '../../module_subscriptions.dart';
 import '../../models.dart';
 import '../../restricted_mode.dart';
@@ -48,12 +49,19 @@ class ModulesPage extends StatefulWidget {
     required this.store,
     this.updateSource,
     this.onlineSync,
+    this.shareUpload,
+    this.shareDownload,
+    this.shareTemporaryDirectory,
   });
   final LocalStore store;
   // 只用于已装模块的上游更新检查；在线仓库目录保持清空。
   final Future<List<ModuleIndexEntry>> Function()? updateSource;
   // 测试替身：替代真实订阅网络请求，正式运行保持 null。
   final Future<ModuleSubscriptionSync> Function()? onlineSync;
+  // 测试替身：正式运行用匿名粘贴站上传/下载模块分享链接。
+  final Future<String> Function(String payload)? shareUpload;
+  final Future<Uint8List?> Function(String address)? shareDownload;
+  final Future<Directory> Function()? shareTemporaryDirectory;
 
   @override
   State<ModulesPage> createState() => _ModulesPageState();
@@ -1183,43 +1191,25 @@ class _ModulesPageState extends State<ModulesPage>
     }
   }
 
-  ModuleIndexEntry? _shareEntryFor(SourceModule module) {
-    final want = canonicalModuleId(module.id);
-    ModuleIndexEntry? best;
-    for (final entry in [...?_index?.entries, ..._directUpdates.values]) {
-      if (canonicalModuleId(entry.id) != want) continue;
-      if (entry.downloadUrl.trim().isEmpty) continue;
-      if (best == null || isNewerModuleVersion(entry.version, best.version)) {
-        best = entry;
-      }
+  Future<void> _shareModule(SourceModule module) => _run(() async {
+    final exported = await _repository.exportModule(module.id);
+    late String link;
+    try {
+      final zip = await File(exported.file).readAsBytes();
+      final payload = encodeModuleSharePayload(zip);
+      link = await (widget.shareUpload ?? uploadModuleSharePayload)(payload);
+    } finally {
+      try {
+        await File(exported.file).delete();
+      } catch (_) {}
     }
-    return best;
-  }
-
-  Future<void> _shareModule(SourceModule module) async {
-    final entry = _shareEntryFor(module);
-    var url = entry?.downloadUrl.trim() ?? '';
-    if (url.isNotEmpty && entry!.owner.startsWith('subscription:')) {
-      // 带 token 的私有订阅地址不拿来分享（不把 token 或私有链接写进文本）。
-      final subId = entry.owner.substring('subscription:'.length);
-      final token = await loadModuleSubscriptionToken(subId);
-      if (token.isNotEmpty) url = '';
-    }
+    await Clipboard.setData(ClipboardData(text: link));
     if (!mounted) return;
-    final remark = _store.sourceRemark(module.id);
-    final text = buildSourceShareText(
-      name: remark.isEmpty ? module.name : '$remark（${module.name}）',
-      version: module.version,
-      id: module.id,
-      downloadUrl: url,
-    );
-    await Clipboard.setData(ClipboardData(text: text));
-    if (!mounted) return;
-    _show(tr('分享信息已复制'), kind: NoticeKind.success);
-  }
+    _show(tr('分享链接已复制，约 24 小时后失效'), kind: NoticeKind.success);
+  });
 
   /// 把已安装模块的原始 ZIP 交给系统保存对话框。
-  /// 这是真正的导出；上面的「分享链接」只复制文字（本地模块没有在线链接）。
+  /// 和「分享链接」（上传临时短链）不同，这个得到可以直接发的本地文件。
   Future<void> _exportModule(SourceModule module) => _run(() async {
     final exported = await _repository.exportModule(module.id);
     try {
@@ -1417,6 +1407,29 @@ class _ModulesPageState extends State<ModulesPage>
     return after.length > before.length;
   }
 
+  Future<bool> _importSharedZip(Uint8List zip, String group) async {
+    final before = await _installedIdsSnapshot();
+    await _run(() async {
+      final directory =
+          await (widget.shareTemporaryDirectory ?? getTemporaryDirectory)();
+      final file = File(
+        '${directory.path}/xiaoguo-share-${DateTime.now().microsecondsSinceEpoch}.zip',
+      );
+      await file.writeAsBytes(zip, flush: true);
+      try {
+        final module = await _repository.prepareModule(file: file.path);
+        await _install(module);
+      } finally {
+        try {
+          await file.delete();
+        } catch (_) {}
+      }
+    });
+    await _applyImportGroup(group, before);
+    final after = await _installedIdsSnapshot();
+    return after.length > before.length;
+  }
+
   Future<void> _offerSubscription(String url) async {
     final existing = loadModuleSubscriptions(_store.preferences);
     final normalized = normalizeModuleSubscriptionUrl(url);
@@ -1483,6 +1496,14 @@ class _ModulesPageState extends State<ModulesPage>
       }
       return _importByUrl(share.downloadUrl, group);
     }
+    if (text.startsWith(moduleSharePayloadPrefix)) {
+      final zip = decodeModuleSharePayload(text);
+      if (zip == null) {
+        _show(tr('没有识别到这份站源分享'), kind: NoticeKind.error);
+        return false;
+      }
+      return _importSharedZip(zip, group);
+    }
     final uri = Uri.tryParse(text);
     final isHttp =
         uri != null &&
@@ -1492,6 +1513,12 @@ class _ModulesPageState extends State<ModulesPage>
       if (uri.path.toLowerCase().endsWith('.json')) {
         await _offerSubscription(text);
         return false;
+      }
+      if (isModuleShareLink(uri)) {
+        final zip = await (widget.shareDownload ?? downloadModuleSharePayload)(
+          text,
+        );
+        if (zip != null) return _importSharedZip(zip, group);
       }
       return _importByUrl(text, group);
     }
@@ -2217,7 +2244,7 @@ class _ModulesPageState extends State<ModulesPage>
                 key: const ValueKey('module-action-share'),
                 leading: const Icon(Icons.share_outlined),
                 title: Text(tr('分享链接')),
-                subtitle: Text(tr('复制模块名、版本、标识；在线源带下载链接')),
+                subtitle: Text(tr('生成约 24 小时临时链接，对方粘贴即可导入')),
                 onTap: () {
                   Navigator.pop(sheet);
                   _shareModule(module);

@@ -98,6 +98,7 @@ class _LanInterconnectPageState extends State<LanInterconnectPage> {
       'feedButtons': {
         for (final key in const [
           'favorite',
+          'follow',
           'episodes',
           'mute',
           'swipe',
