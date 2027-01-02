@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../../app_language.dart';
 import '../../app_device.dart';
 import '../../core_bridge.dart';
+import '../../feed_playback_prefetch.dart';
 import '../../home_feed_snapshot_cache.dart';
 import '../../local_store.dart';
 import '../../models.dart';
@@ -109,6 +110,7 @@ class _HomeFeedPageState extends State<HomeFeedPage>
   bool _loadingMore = false;
   bool _appVisible = true;
   String _filterSignature = '';
+  FeedPlaybackPrefetch? _planPrefetch;
 
   @override
   void initState() {
@@ -190,6 +192,7 @@ class _HomeFeedPageState extends State<HomeFeedPage>
       feedPlaybackSettings.muted = false;
     }
     _repository = AppScope.of(context).repository;
+    _planPrefetch ??= FeedPlaybackPrefetch(_repository);
     widget.store.addListener(_onStore);
     if (_items == null) {
       unawaited(_load());
@@ -204,6 +207,7 @@ class _HomeFeedPageState extends State<HomeFeedPage>
     widget.store.removeListener(_onStore);
     homeFeedTabActive.removeListener(_onHomeVisibility);
     PictureInPicture.instance.removeListener(_onPipVisibility);
+    _planPrefetch?.dispose();
     _page.dispose();
     super.dispose();
   }
@@ -412,6 +416,29 @@ class _HomeFeedPageState extends State<HomeFeedPage>
     }
   }
 
+  /// 当前视频出画后，提前解析下一条视频首集的播放计划。
+  /// 只 resolve，不抢当前视频带宽；划过去时 PlaybackSession 直接用这个 plan。
+  void _warmNextPlayback(int index) {
+    final items = _items;
+    final prefetch = _planPrefetch;
+    if (items == null || prefetch == null || index + 1 >= items.length) return;
+    final drama = items[index + 1];
+    unawaited(
+      _feedDetail(_repository, drama).then<void>(
+        (detail) {
+          if (!mounted || _index != index || detail.episodes.isEmpty) return;
+          final preferred = widget.store.playbackPreferences.quality;
+          prefetch.prefetch(
+            drama,
+            detail.episodes.first,
+            quality: preferred == 0 ? 1080 : preferred,
+          );
+        },
+        onError: (Object _) {},
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final items = _items;
@@ -481,6 +508,8 @@ class _HomeFeedPageState extends State<HomeFeedPage>
                           );
                         }
                       },
+                      planPrefetch: _planPrefetch,
+                      onPlaybackReady: () => _warmNextPlayback(index),
                     ),
                   ),
           ),
@@ -562,6 +591,8 @@ class _FeedVideoPage extends StatefulWidget {
     required this.defaultMuted,
     required this.onNextVideo,
     required this.onPreviousVideo,
+    this.planPrefetch,
+    this.onPlaybackReady,
   });
   final Drama drama;
   final LocalStore store;
@@ -571,6 +602,8 @@ class _FeedVideoPage extends StatefulWidget {
   final bool defaultMuted;
   final VoidCallback onNextVideo;
   final VoidCallback onPreviousVideo;
+  final FeedPlaybackPrefetch? planPrefetch;
+  final VoidCallback? onPlaybackReady;
 
   @override
   State<_FeedVideoPage> createState() => _FeedVideoPageState();
@@ -590,6 +623,7 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
   double _horizontalSeekDx = 0;
   String _error = '';
   bool _boostHolding = false;
+  bool _warmNotified = false;
 
   /// 首页 Feed 的底栏由 AppShell 持有：把当前控件显隐传给壳层，让底部
   /// Dock 和选集/进度条/标签等一起 3 秒隐藏、点屏幕一起切换。
@@ -781,6 +815,13 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
     setState(() {});
     _syncPip();
     final handle = _handle;
+    if (!_warmNotified &&
+        widget.active &&
+        handle != null &&
+        handle.session.ready) {
+      _warmNotified = true;
+      widget.onPlaybackReady?.call();
+    }
     if (_autoHideTimer == null &&
         !_minimalChrome &&
         widget.active &&
@@ -884,6 +925,20 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
         });
         return;
       }
+      final preferred = widget.store.playbackPreferences.quality;
+      final warm = await widget.planPrefetch?.take(
+        widget.drama,
+        detail.episodes.first,
+        quality: preferred == 0 ? 1080 : preferred,
+      );
+      if (!mounted) {
+        if (warm != null) {
+          unawaited(
+            repository.release(warm.session).catchError((Object _) {}),
+          );
+        }
+        return;
+      }
       // 用户要求：Feed 不记进度，自动重头开始（第 1 集 0 秒）。
       const index = 0;
       const position = 0.0;
@@ -895,6 +950,7 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
         position: position,
         autoplay: widget.active,
         preopen: true,
+        preResolvedPlan: warm,
       );
       handle.session.addListener(_changed);
       handle.session.setForeground(true);
@@ -1119,7 +1175,8 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
         ? 0.0
         : (session.currentPosition / duration).clamp(0.0, 1.0);
     final shownProgress = _seekPreview ?? progress;
-    final favourite = widget.store.isFavorite(drama.id);
+    final starred = widget.store.isStarred(drama.id);
+    final followed = widget.store.isFavorite(drama.id);
     // 底部给系统手势/导航条留出空间：之前 immersive 时 padding 为 0，控件被裁掉。
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     // Scaffold 已把 4-tab Dock 的整个外框（含 DockGlass.bleed 阴影区 28）算进
@@ -1430,13 +1487,13 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
                           if (widget.store.feedButtonVisible('favorite'))
                             _FeedAction(
                               key: const ValueKey('feed-favorite'),
-                              icon: favourite
+                              icon: starred
                                   ? Icons.star_rounded
                                   : Icons.star_border_rounded,
-                              label: favourite ? tr('已收藏') : tr('收藏'),
-                              active: favourite,
+                              label: starred ? tr('已收藏') : tr('收藏'),
+                              active: starred,
                               onTap: () async {
-                                await widget.store.toggleFavorite(drama);
+                                await widget.store.toggleStarred(drama);
                                 if (mounted) setState(() {});
                               },
                             ),
@@ -1444,11 +1501,11 @@ class _FeedVideoPageState extends State<_FeedVideoPage> {
                           if (widget.store.feedButtonVisible('follow'))
                             _FeedAction(
                               key: const ValueKey('feed-follow'),
-                              icon: favourite
+                              icon: followed
                                   ? Icons.bookmark_add_rounded
                                   : Icons.bookmark_add_outlined,
-                              label: favourite ? tr('已追剧') : tr('追剧'),
-                              active: favourite,
+                              label: followed ? tr('已追剧') : tr('追剧'),
+                              active: followed,
                               onTap: () async {
                                 await widget.store.toggleFavorite(drama);
                                 if (mounted) setState(() {});

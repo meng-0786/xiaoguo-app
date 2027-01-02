@@ -1515,9 +1515,9 @@ class _MineTabsState extends State<_MineTabs> {
       builder: (context, _) {
         final source = widget.store.source;
         final favorites = _allSources
-            ? List.of(widget.store.favorites)
+            ? List.of(widget.store.starred)
             : [
-                for (final drama in widget.store.favorites)
+                for (final drama in widget.store.starred)
                   if (drama.source == source) drama,
               ];
         final history = _allSources
@@ -2135,13 +2135,15 @@ class _MineTabsState extends State<_MineTabs> {
       history
           ? tr('移除所选的 {0} 条观看记录？', [ids.length])
           : tr('移除所选的 {0} 项收藏？', [ids.length]),
-      tr('只移除本机记录，不影响已下载的内容。'),
+      history
+          ? tr('只移除本机记录，不影响已下载的内容。')
+          : tr('只移除收藏，不影响追剧和已下载的内容。'),
     );
     if (!accepted || !mounted) return;
     if (history) {
       await widget.store.removeHistory(ids);
     } else {
-      await widget.store.removeFavorites(ids);
+      await widget.store.removeStarred(ids);
     }
     if (!mounted) return;
     setState(() => _selected.removeAll(ids));

@@ -261,6 +261,49 @@ void main() {
     }
   });
 
+  group('收藏星标与追剧独立', () {
+    test('星标收藏不计入追剧；取消追剧也不移除星标', () async {
+      final store = await _open();
+      await store.toggleStarred(first);
+      expect(store.isStarred(first.id), isTrue);
+      expect(store.isFavorite(first.id), isFalse);
+      expect(store.favorites, isEmpty);
+      expect(store.starred.single.id, first.id);
+
+      final restarted = await restartStore(store);
+      expect(restarted.isStarred(first.id), isTrue);
+      expect(restarted.isFavorite(first.id), isFalse);
+
+      await restarted.toggleFavorite(first);
+      expect(restarted.isFavorite(first.id), isTrue);
+      expect(restarted.isStarred(first.id), isTrue);
+      await restarted.toggleFavorite(first);
+      expect(restarted.isFavorite(first.id), isFalse);
+      expect(restarted.isStarred(first.id), isTrue);
+
+      await restarted.removeStarred({first.id});
+      expect(restarted.isStarred(first.id), isFalse);
+      expect(restarted.isFavorite(first.id), isFalse);
+    });
+
+    test('旧版没有 starred 字段时，把旧追剧副本迁入星标且之后各自独立', () async {
+      final store = await _open();
+      await store.toggleFavorite(first);
+      final file = _file(store, 'users/default/favorites.json');
+      final legacy = Map<String, dynamic>.from(
+        jsonDecode(file.readAsStringSync()) as Map,
+      )..remove('starred');
+      file.writeAsStringSync(jsonEncode(legacy));
+
+      final migrated = await restartStore(store);
+      expect(migrated.isFavorite(first.id), isTrue);
+      expect(migrated.isStarred(first.id), isTrue);
+      await migrated.toggleFavorite(first);
+      expect(migrated.isFavorite(first.id), isFalse);
+      expect(migrated.isStarred(first.id), isTrue);
+    });
+  });
+
   group('files', () {
     test('a broken record file is set aside and the rest loads', () async {
       final store = await _open();
