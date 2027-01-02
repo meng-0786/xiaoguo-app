@@ -291,6 +291,20 @@ class SettingsSection extends StatelessWidget {
             : PlaybackEngineMode.system,
     };
     final decoderValue = preferences.televisionDecoder;
+    final decoderOptions = Platform.isAndroid
+        ? (preferences.androidEngine == AndroidPlayerEngine.exoplayer
+              ? <TelevisionDecoder, String>{
+                  TelevisionDecoder.optimized:
+                      androidDecoderLabels[TelevisionDecoder.optimized]!,
+                  TelevisionDecoder.hardware:
+                      androidDecoderLabels[TelevisionDecoder.hardware]!,
+                  TelevisionDecoder.software:
+                      androidDecoderLabels[TelevisionDecoder.software]!,
+                }
+              : androidDecoderLabels)
+        : Platform.isIOS
+        ? _iosDecoders
+        : _decoders;
 
     Widget feedButton(String id, String label, IconData icon) => switchRow(
       key: ValueKey('settings-feed-button-$id'),
@@ -345,8 +359,9 @@ class SettingsSection extends StatelessWidget {
               key: const ValueKey('settings-autoplay-mode'),
               icon: Icons.skip_next_rounded,
               title: tr('自动连播'),
-              below: HgSegmented<String>(
+              below: _OptionChoiceGrid<String>(
                 value: autoplay,
+                keyPrefix: 'settings-autoplay-option',
                 options: const [
                   (value: '播完暂停', label: '播完暂停'),
                   (value: '仅同剧', label: '仅同剧'),
@@ -366,6 +381,7 @@ class SettingsSection extends StatelessWidget {
             ),
             if (Platform.isAndroid)
               HgSettingRow(
+                key: const ValueKey('settings-playback-engine'),
                 icon: Icons.bolt_rounded,
                 title: tr('播放引擎'),
                 subtitle: switch (currentEngineMode) {
@@ -373,9 +389,13 @@ class SettingsSection extends StatelessWidget {
                   PlaybackEngineMode.system => '系统优先（ExoPlayer / Media3）',
                   PlaybackEngineMode.compat => '兼容模式（mpv）',
                 },
-                trailing: HgSelect<PlaybackEngineMode>(
+                below: _OptionChoiceGrid<PlaybackEngineMode>(
                   value: currentEngineMode,
-                  options: engineOptions,
+                  keyPrefix: 'settings-playback-engine-option',
+                  options: [
+                    for (final entry in engineOptions.entries)
+                      (value: entry.key, label: entry.value),
+                  ],
                   onChanged: (mode) => savePreferences(
                     preferences.copyWith(
                       playbackEngineMode: mode,
@@ -387,6 +407,7 @@ class SettingsSection extends StatelessWidget {
                 ),
               ),
             HgSettingRow(
+              key: const ValueKey('settings-decoder'),
               icon: Icons.auto_awesome_rounded,
               title: tr(Platform.isAndroid ? '硬件解码' : '解码方式'),
               subtitle: Platform.isIOS
@@ -394,26 +415,13 @@ class SettingsSection extends StatelessWidget {
                   : Platform.isAndroid
                   ? tr('画面异常或花屏时可切换兼容模式或纯软解，播放中立即生效')
                   : tr('黑屏或卡顿时可换兼容模式，下次播放生效'),
-              trailing: HgSelect<TelevisionDecoder>(
-                value: Platform.isAndroid ? decoderValue : decoderValue,
-                options: Platform.isAndroid
-                    ? (preferences.androidEngine ==
-                              AndroidPlayerEngine.exoplayer
-                          ? {
-                              TelevisionDecoder.optimized:
-                                  androidDecoderLabels[TelevisionDecoder
-                                      .optimized]!,
-                              TelevisionDecoder.hardware:
-                                  androidDecoderLabels[TelevisionDecoder
-                                      .hardware]!,
-                              TelevisionDecoder.software:
-                                  androidDecoderLabels[TelevisionDecoder
-                                      .software]!,
-                            }
-                          : androidDecoderLabels)
-                    : Platform.isIOS
-                    ? _iosDecoders
-                    : _decoders,
+              below: _OptionChoiceGrid<TelevisionDecoder>(
+                value: decoderValue,
+                keyPrefix: 'settings-decoder-option',
+                options: [
+                  for (final entry in decoderOptions.entries)
+                    (value: entry.key, label: entry.value),
+                ],
                 onChanged: (decoder) => savePreferences(
                   preferences.copyWith(televisionDecoder: decoder),
                 ),
@@ -491,16 +499,21 @@ class SettingsSection extends StatelessWidget {
                   savePreferences(preferences.copyWith(quality: quality)),
             ),
             if (Platform.isAndroid) const _RenderingTile(),
-            selectRow<PlaybackBufferMode>(
+            HgSettingRow(
+              key: const ValueKey('settings-buffer-mode'),
               icon: Icons.storage_rounded,
-              title: '播放缓冲',
-              subtitle: '大缓冲更抗线路抖动，下次播放生效',
-              options: {
-                for (final mode in PlaybackBufferMode.values) mode: mode.label,
-              },
-              value: preferences.bufferMode,
-              onChanged: (mode) =>
-                  savePreferences(preferences.copyWith(bufferMode: mode)),
+              title: tr('播放缓冲'),
+              subtitle: tr('大缓冲更抗线路抖动，下次播放生效'),
+              below: _OptionChoiceGrid<PlaybackBufferMode>(
+                value: preferences.bufferMode,
+                keyPrefix: 'settings-buffer-mode-option',
+                options: [
+                  for (final mode in PlaybackBufferMode.values)
+                    (value: mode, label: mode.label),
+                ],
+                onChanged: (mode) =>
+                    savePreferences(preferences.copyWith(bufferMode: mode)),
+              ),
             ),
             switchRow(
               icon: Icons.replay_rounded,
@@ -688,8 +701,9 @@ class SettingsSection extends StatelessWidget {
               key: const ValueKey('settings-auto-hide-controls'),
               icon: Icons.compress_rounded,
               title: tr('闲置时自动隐藏控件'),
-              below: HgSegmented<String>(
+              below: _OptionChoiceGrid<String>(
                 value: store.autoHideControls,
+                keyPrefix: 'settings-auto-hide-option',
                 options: const [
                   (value: 'off', label: '关'),
                   (value: '3', label: '3秒'),
@@ -1402,6 +1416,96 @@ class _BackupCardState extends State<_BackupCard> {
           onTap: () => _run(() => restoreBackupFile(context, widget.store)),
         ),
       ],
+    );
+  }
+}
+
+/// 播放设置里的内联选项网格：名称在上，选项在下，每行两个。
+/// 视觉沿用「外观与通用 → 启动时打开的页面」的 2×2 大圆角按钮：
+/// 未选浅灰底 + 细边，选中浅粉底 + 粉红边/字；选项多时自动多行。
+class _OptionChoiceGrid<T> extends StatelessWidget {
+  const _OptionChoiceGrid({
+    super.key,
+    required this.value,
+    required this.options,
+    required this.onChanged,
+    this.keyPrefix,
+  });
+
+  final T value;
+  final List<HgSegment<T>> options;
+  final ValueChanged<T>? onChanged;
+  final String? keyPrefix;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = HgPalette.of(context);
+    final active = onChanged != null;
+    final rows = <Widget>[];
+    for (var i = 0; i < options.length; i += 2) {
+      final pair = options.skip(i).take(2).toList();
+      rows.add(
+        Row(
+          spacing: 8,
+          children: [
+            for (final option in pair)
+              Expanded(child: _choice(context, p, option, active)),
+            if (pair.length == 1) const Expanded(child: SizedBox.shrink()),
+          ],
+        ),
+      );
+      if (i + 2 < options.length) rows.add(const SizedBox(height: 8));
+    }
+    return Opacity(
+      opacity: active ? 1 : .45,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: rows,
+      ),
+    );
+  }
+
+  Widget _choice(
+    BuildContext context,
+    HgPalette p,
+    HgSegment<T> option,
+    bool active,
+  ) {
+    final selected = option.value == value;
+    return Material(
+      color: selected ? p.pc : p.s2,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+          color: selected ? p.accent.withValues(alpha: .5) : p.edge,
+          width: 1,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        key: keyPrefix == null
+            ? null
+            : ValueKey('$keyPrefix-${option.value}'),
+        onTap: active ? () => onChanged!(option.value) : null,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 52),
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              child: Text(
+                option.label,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 14,
+                  height: 1.25,
+                  fontWeight: FontWeight.w600,
+                  color: selected ? p.accent : p.on,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

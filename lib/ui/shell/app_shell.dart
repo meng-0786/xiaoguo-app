@@ -20,6 +20,7 @@ import '../../download_overview.dart';
 import '../../follow_updater.dart';
 import '../../local_store.dart';
 import '../../models.dart';
+import '../../playback_session.dart';
 import '../app_scope.dart';
 import '../explore/explore_page.dart';
 import '../explore/source_actions.dart';
@@ -943,10 +944,23 @@ class AppShellState extends State<AppShell>
     );
   }
 
-  void _openBottomSearch() {
+  Future<void> _openBottomSearch() async {
     final store = widget.store;
     if (!store.canBrowse || store.source.isEmpty) return;
-    unawaited(openSearch(context, store, SourceSite.byId(store.source)));
+    final session = _tab == AppTab.explore ? PlaybackSession.active : null;
+    final wasPlaying = session != null && session.usable && !session.paused;
+    if (wasPlaying) session.pause();
+    try {
+      await openSearch(context, store, SourceSite.byId(store.source));
+    } finally {
+      if (wasPlaying &&
+          mounted &&
+          _tab == AppTab.explore &&
+          identical(PlaybackSession.active, session) &&
+          session.usable) {
+        session.setPlaying(true);
+      }
+    }
   }
 
   Widget _badged(AppTab tab, Widget icon) => tab == AppTab.mine

@@ -180,12 +180,11 @@ class _HomeFeedPageState extends State<HomeFeedPage>
     _started = true;
     _filterSignature = widget.store.contentFilterSignature;
     feedPlaybackSettings.applyJson(widget.store.feedPlaybackSettings);
-    // 首页 tab：设置「启动时静音」开启时默认静音；关闭则沿用上次的静音状态。
+    // 首页 tab：设置「启动时静音」开启时每次启动默认静音；关闭则沿用上次
+    // 保存的静音状态（没有保存过时不静音），不再写死每次启动静音。
     // 从分类/搜索等推入的 Feed 默认不静音。
     if (widget.showTopBar) {
-      // 关闭「启动时静音」后，启动首页必须不静音——即使旧版曾把 muted=true
-      // 持久化过（515 之前默认强制的）。不要沿用那个旧状态。
-      feedPlaybackSettings.muted = widget.store.startMuted;
+      feedPlaybackSettings.muted = widget.store.homeFeedStartsMuted;
     } else {
       feedPlaybackSettings.muted = false;
     }

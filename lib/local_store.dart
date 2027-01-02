@@ -1008,6 +1008,15 @@ class LocalStore extends ChangeNotifier {
     return value is bool ? value : true;
   }
 
+  /// 首页 Feed 启动时是否静音：
+  /// - 「启动时静音」开：每次启动都默认静音；
+  /// - 关闭：沿用上次保存的静音状态（从未保存过则默认不静音）。
+  bool get homeFeedStartsMuted {
+    if (startMuted) return true;
+    final saved = feedPlaybackSettings['muted'];
+    return saved is bool ? saved : false;
+  }
+
   bool get lanAllowPairedDevices => _settings['lanAllowPairedDevices'] == true;
 
   Future<void> setLanAllowPairedDevices(bool value) =>
@@ -1143,8 +1152,8 @@ class LocalStore extends ChangeNotifier {
   Future<void> setStartMuted(bool value) async {
     await _setting('startMuted', value);
     if (!value) {
-      // 用户关掉“启动时静音”时，把上次遗留的 muted=true 清掉并持久化；
-      // 否则重启后 startMuted=false 会沿用上次被强制静音的旧状态，仍没声音。
+      // 刚关掉「启动时静音」时清掉旧的强制静音状态，保证下次启动先是不
+      // 静音；之后用户手动静音/取消静音会由首页沿用上次保存的状态。
       final current = feedPlaybackSettings;
       if (current['muted'] != false) {
         await setFeedPlaybackSettings({...current, 'muted': false});
