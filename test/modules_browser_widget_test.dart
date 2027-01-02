@@ -649,6 +649,132 @@ void main() {
     expect(syncCalls, 3);
     expect(find.text('伽马站源'), findsOneWidget);
   });
+
+  testWidgets('在线仓库：每个订阅仓库标题右端有折叠三角，收起后能看到下面仓库', (tester) async {
+    tester.view.physicalSize = const Size(500, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    restrictedEnabled.value = true;
+    addTearDown(() => restrictedEnabled.value = false);
+    final repository = _ModulesRepository(const []);
+    final store = await openStore();
+    await saveModuleSubscriptions(store.preferences, const [
+      ModuleSubscription(
+        id: 'repo-a',
+        name: '私人仓库',
+        url: 'https://example.com/a.json',
+        moduleCount: 16,
+      ),
+      ModuleSubscription(
+        id: 'repo-b',
+        name: 'mnyyds仓库',
+        url: 'https://example.com/b.json',
+        moduleCount: 3,
+      ),
+    ]);
+    final entries = <ModuleIndexEntry>[
+      for (var i = 0; i < 16; i++)
+        ModuleIndexEntry(
+          id: 'alpha$i',
+          name: '甲仓库模块$i',
+          version: '1.0.0',
+          owner: 'subscription:repo-a',
+        ),
+      for (var i = 0; i < 3; i++)
+        ModuleIndexEntry(
+          id: 'beta$i',
+          name: '乙仓库模块$i',
+          version: '1.0.0',
+          owner: 'subscription:repo-b',
+        ),
+    ];
+    Future<ModuleSubscriptionSync> sync() async => (
+      entries: entries,
+      warnings: const <String>[],
+      subscriptions: loadModuleSubscriptions(store.preferences),
+    );
+    await tester.pumpWidget(
+      AppScope(
+        repository: repository,
+        formFactor: FormFactor.phone,
+        child: MaterialApp(
+          home: ModulesPage(store: store, onlineSync: sync),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('在线仓库'));
+    await tester.pumpAndSettle();
+
+    final headerA = find.byKey(const ValueKey('module-repo-header-repo-a'));
+    final headerB = find.byKey(const ValueKey('module-repo-header-repo-b'));
+    expect(headerA, findsOneWidget);
+    // 两个仓库各自独立成组：默认展开时，甲仓库 16 张卡把乙仓库挤到屏外。
+    expect(find.text('私人仓库'), findsOneWidget);
+    expect(find.text('16 个模块'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('module-repo-header-repo-a')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: headerA,
+        matching: find.byIcon(Icons.expand_more_rounded),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('乙仓库模块0'), findsNothing);
+
+    // 点「私人仓库」标题收起：本仓库卡片隐藏，下面的 mnyyds仓库 与它的
+    // 模块立刻出现在同一屏里，不用滚过 16 张卡才能看到。
+    await tester.tap(headerA);
+    await tester.pumpAndSettle();
+    expect(find.text('甲仓库模块0'), findsNothing);
+    expect(find.text('mnyyds仓库'), findsOneWidget);
+    expect(find.text('乙仓库模块0'), findsOneWidget);
+    expect(find.text('乙仓库模块2'), findsOneWidget);
+    expect(tester.getBottomLeft(find.text('乙仓库模块2')).dy, lessThan(1600));
+    expect(
+      find.descendant(
+        of: headerA,
+        matching: find.byIcon(Icons.chevron_right_rounded),
+      ),
+      findsOneWidget,
+    );
+    // 别的仓库（mnyyds仓库）同样自带三角，也能单独收起。
+    expect(
+      find.descendant(
+        of: headerB,
+        matching: find.byIcon(Icons.expand_more_rounded),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(headerB);
+    await tester.pumpAndSettle();
+    expect(find.text('乙仓库模块0'), findsNothing);
+    expect(
+      find.descendant(
+        of: headerB,
+        matching: find.byIcon(Icons.chevron_right_rounded),
+      ),
+      findsOneWidget,
+    );
+
+    // 再点「私人仓库」展开，卡片回来。
+    await tester.tap(headerA);
+    await tester.pumpAndSettle();
+    expect(find.text('甲仓库模块0'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: headerA,
+        matching: find.byIcon(Icons.expand_more_rounded),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('站源备注名 / 归档恢复 / 站点验证 / 分享链接', (tester) async {
     tester.view.physicalSize = const Size(500, 1800);
     tester.view.devicePixelRatio = 1;

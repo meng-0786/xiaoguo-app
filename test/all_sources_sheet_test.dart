@@ -125,6 +125,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('all-sources-search')), findsOneWidget);
     expect(tester.getTopLeft(find.text('切换视频源')).dy, greaterThan(80));
+    // 有搜索框时弹层固定高度：搜索后结果变少/变成 0 条，整个弹层也不能
+    // 缩到屏幕底部（用户截图：搜「笔盒」后弹层掉下去）。
+    final sheet = find.byKey(const ValueKey('all-sources-sheet'));
+    final sheetSize = tester.getSize(sheet);
+    final sheetTop = tester.getTopLeft(sheet).dy;
+    expect(sheetSize.height, closeTo(800 * 0.82, 0.01));
     expect(tester.takeException(), isNull);
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('all-source-s24')),
@@ -142,6 +148,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('all-source-s24')), findsOneWidget);
     expect(find.byKey(const ValueKey('all-source-s0')), findsNothing);
+    expect(tester.getSize(sheet).height, sheetSize.height);
+    expect(tester.getTopLeft(sheet).dy, sheetTop);
+    // 没有匹配结果时弹层也停在原位置，而不是缩成一小条掉到底部。
+    await tester.enterText(
+      find.byKey(const ValueKey('all-sources-search')),
+      '不存在的站源xyz',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('没有匹配的站源'), findsOneWidget);
+    expect(tester.getSize(sheet).height, sheetSize.height);
+    expect(tester.getTopLeft(sheet).dy, sheetTop);
     expect(tester.takeException(), isNull);
   });
 

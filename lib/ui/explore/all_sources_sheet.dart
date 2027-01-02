@@ -140,149 +140,171 @@ class _AllSourcesSheetState extends State<_AllSourcesSheet> {
                   source.id.toLowerCase().contains(query))
                 source,
           ];
-    return SafeArea(
-      top: false,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(context).height * 0.82,
-        ),
+    // 2027-01-02：站源多到出现搜索框时，把弹层高度固定成可用高度的 82%。
+    // 之前高度跟着结果条数收缩：搜索后结果变少，整个弹层会缩到屏幕底部
+    // （用户截图：搜「笔盒」后弹层掉到底部）。固定后搜索/筛选时位置不动；
+    // 键盘弹出时窗口变矮，82% 跟着当前高度算，仍然贴在键盘上方。
+    final fixedHeight = all.length > 6;
+    final maxHeight = MediaQuery.sizeOf(context).height * 0.82;
+    final Widget listArea;
+    if (all.isEmpty) {
+      listArea = Padding(
+        padding: const EdgeInsets.fromLTRB(28, 24, 28, 16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 8, 6),
+            Text(
+              tr('当前没有已启用站源，可以导入视频源或到管理站源启用。'),
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium?.copyWith(color: p.mut),
+            ),
+            if (_canManage) ...[
+              const SizedBox(height: 14),
+              FilledButton.icon(
+                key: const ValueKey('all-sources-import-empty'),
+                onPressed: _manage,
+                icon: const Icon(Icons.add_link_rounded, size: 18),
+                label: Text(tr('导入视频源')),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(44),
+                  shape: const StadiumBorder(),
+                ),
+              ),
+            ],
+          ],
+        ),
+      );
+    } else if (sources.isEmpty) {
+      listArea = Padding(
+        padding: const EdgeInsets.all(28),
+        child: Text(
+          tr('没有匹配的站源'),
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodyMedium?.copyWith(color: p.mut),
+        ),
+      );
+    } else {
+      listArea = ListView.separated(
+        key: const ValueKey('all-sources-list'),
+        shrinkWrap: !fixedHeight,
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+        itemCount: sources.length,
+        separatorBuilder: (_, _) => const SizedBox(height: 8),
+        itemBuilder: (context, index) => _sourceTile(sources[index]),
+      );
+    }
+    final hasList = all.isNotEmpty && sources.isNotEmpty;
+    final content = Column(
+      mainAxisSize: fixedHeight ? MainAxisSize.max : MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 8, 6),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  tr('切换视频源'),
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontSize: 19,
+                    fontWeight: FontWeight.w700,
+                    color: p.on,
+                  ),
+                ),
+              ),
+              IconButton(
+                key: const ValueKey('all-sources-close'),
+                tooltip: tr('关闭'),
+                onPressed: () => Navigator.pop(context),
+                icon: Icon(Icons.close_rounded, size: 22, color: p.on),
+              ),
+            ],
+          ),
+        ),
+        Divider(height: 1, thickness: 1, color: p.edge),
+        if (fixedHeight)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+            child: HubFilterField(
+              key: const ValueKey('all-sources-search'),
+              hint: tr('搜索站源…'),
+              controller: _search,
+              onChanged: (value) => setState(() => _query = value),
+            ),
+          ),
+        if (groupNames.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
               child: Row(
                 children: [
-                  Expanded(
-                    child: Text(
-                      tr('切换视频源'),
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontSize: 19,
-                        fontWeight: FontWeight.w700,
-                        color: p.on,
-                      ),
+                  HubPill(
+                    key: const ValueKey('all-sources-group-all'),
+                    label: tr('全部'),
+                    selected: _group.isEmpty,
+                    fontSize: 12,
+                    onTap: () => setState(() => _group = ''),
+                  ),
+                  for (final name in groupNames) ...[
+                    const SizedBox(width: 6),
+                    HubPill(
+                      key: ValueKey('all-sources-group-$name'),
+                      label: name,
+                      selected: _group == name,
+                      fontSize: 12,
+                      onTap: () => setState(() => _group = name),
                     ),
-                  ),
-                  IconButton(
-                    key: const ValueKey('all-sources-close'),
-                    tooltip: tr('关闭'),
-                    onPressed: () => Navigator.pop(context),
-                    icon: Icon(Icons.close_rounded, size: 22, color: p.on),
-                  ),
+                  ],
                 ],
               ),
             ),
-            Divider(height: 1, thickness: 1, color: p.edge),
-            if (all.length > 6)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-                child: HubFilterField(
-                  key: const ValueKey('all-sources-search'),
-                  hint: tr('搜索站源…'),
-                  controller: _search,
-                  onChanged: (value) => setState(() => _query = value),
+          ),
+        if (hasList)
+          Flexible(
+            fit: fixedHeight ? FlexFit.tight : FlexFit.loose,
+            child: listArea,
+          )
+        else if (fixedHeight)
+          Expanded(child: Center(child: listArea))
+        else
+          listArea,
+        if (_canManage)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+            child: OutlinedButton.icon(
+              key: const ValueKey('all-sources-manage'),
+              onPressed: _manage,
+              icon: const Icon(Icons.link_rounded, size: 17),
+              label: Text(tr('管理视频源')),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: p.on,
+                backgroundColor: p.s1,
+                minimumSize: const Size.fromHeight(46),
+                side: BorderSide(color: p.edge),
+                shape: const StadiumBorder(),
+                textStyle: const TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
-            if (groupNames.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      HubPill(
-                        key: const ValueKey('all-sources-group-all'),
-                        label: tr('全部'),
-                        selected: _group.isEmpty,
-                        fontSize: 12,
-                        onTap: () => setState(() => _group = ''),
-                      ),
-                      for (final name in groupNames) ...[
-                        const SizedBox(width: 6),
-                        HubPill(
-                          key: ValueKey('all-sources-group-$name'),
-                          label: name,
-                          selected: _group == name,
-                          fontSize: 12,
-                          onTap: () => setState(() => _group = name),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-            if (all.isEmpty)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(28, 24, 28, 16),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      tr('当前没有已启用站源，可以导入视频源或到管理站源启用。'),
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodyMedium?.copyWith(color: p.mut),
-                    ),
-                    if (_canManage) ...[
-                      const SizedBox(height: 14),
-                      FilledButton.icon(
-                        key: const ValueKey('all-sources-import-empty'),
-                        onPressed: _manage,
-                        icon: const Icon(Icons.add_link_rounded, size: 18),
-                        label: Text(tr('导入视频源')),
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size.fromHeight(44),
-                          shape: const StadiumBorder(),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              )
-            else if (sources.isEmpty)
-              Padding(
-                padding: const EdgeInsets.all(28),
-                child: Text(
-                  tr('没有匹配的站源'),
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodyMedium?.copyWith(color: p.mut),
-                ),
-              )
-            else
-              Flexible(
-                child: ListView.separated(
-                  key: const ValueKey('all-sources-list'),
-                  shrinkWrap: true,
-                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-                  itemCount: sources.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 8),
-                  itemBuilder: (context, index) => _sourceTile(sources[index]),
-                ),
-              ),
-            if (_canManage)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-                child: OutlinedButton.icon(
-                  key: const ValueKey('all-sources-manage'),
-                  onPressed: _manage,
-                  icon: const Icon(Icons.link_rounded, size: 17),
-                  label: Text(tr('管理视频源')),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: p.on,
-                    backgroundColor: p.s1,
-                    minimumSize: const Size.fromHeight(46),
-                    side: BorderSide(color: p.edge),
-                    shape: const StadiumBorder(),
-                    textStyle: const TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
+            ),
+          ),
+      ],
+    );
+    return SafeArea(
+      top: false,
+      child: fixedHeight
+          ? SizedBox(
+              key: const ValueKey('all-sources-sheet'),
+              height: maxHeight,
+              child: content,
+            )
+          : ConstrainedBox(
+              key: const ValueKey('all-sources-sheet'),
+              constraints: BoxConstraints(maxHeight: maxHeight),
+              child: content,
+            ),
     );
   }
 

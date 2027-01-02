@@ -155,6 +155,10 @@ class _ModulesPageState extends State<ModulesPage>
   // 每次进入模块页，限制级和普通站源都先收起，避免一进来就被很长的
   // 普通站源列表铺满；用户点组头展开，状态只在本次页面内保留。
   final Set<String> _collapsedGroups = {'__restricted__', '__normal__'};
+  // 在线仓库里每个订阅仓库的折叠状态（按订阅 id 记，本次页面内保留）。
+  // 默认全部展开；点仓库标题可收起/展开，收起上面一个仓库就能看到
+  // 下面其他仓库的标题，不用滚过一长串模块卡片。
+  final Set<String> _collapsedRepos = {};
   final Map<String, SourceCheckResult> _checks = {};
   AppRepository? _pageRepository;
 
@@ -3122,45 +3126,69 @@ class _ModulesPageState extends State<ModulesPage>
   // 分组标题：标题与仓库名各自 Flexible 省略、基线对齐，底下垫
   // 一层半透明底色——滚动到页签栏下方时不与页签指示线/背景图
   // 文字叠影重叠（真机截图「我的仓库模块 Mnyyds」叠字）。
-  Widget _sectionTitle(String title, String owner) {
+  // 2027-01-02：每个订阅仓库标题右端加折叠三角（用户图五），点组头
+  // 展开/收起本仓库；之后每新增一个订阅仓库都会自动有同样的开关。
+  Widget _sectionTitle(
+    String title,
+    String owner, {
+    Key? key,
+    required bool collapsed,
+    required VoidCallback onTap,
+  }) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     return Padding(
       padding: const EdgeInsets.only(top: 6, bottom: 2),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: theme.colorScheme.surfaceContainerHighest.withValues(
-            alpha: 0.72,
-          ),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          child: Row(
-            spacing: 8,
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Flexible(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
+      child: Material(
+        key: key,
+        color: colors.surfaceContainerHighest.withValues(alpha: 0.72),
+        borderRadius: BorderRadius.circular(10),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(10, 6, 6, 6),
+            child: Row(
+              spacing: 8,
+              children: [
+                Expanded(
+                  child: Row(
+                    spacing: 8,
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      Flexible(
+                        child: Text(
+                          owner,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ),
-              Flexible(
-                child: Text(
-                  owner,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
+                Icon(
+                  collapsed
+                      ? Icons.chevron_right_rounded
+                      : Icons.expand_more_rounded,
+                  size: 22,
+                  color: colors.onSurfaceVariant,
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -3377,10 +3405,11 @@ class _ModulesPageState extends State<ModulesPage>
           ])
         else ...[
           // 按订阅源独立分组；优先级大的排前面。已停用/删除源的历史缓存不显示。
+          // 每个仓库标题可点开/收起（右端小三角），收起时只隐藏本仓库卡片。
           for (final subscription in ([
             ..._subscriptions,
           ]..sort((a, b) => b.priority.compareTo(a.priority))))
-            if (subscription.enabled)
+            if (subscription.enabled) ...[
               ..._rowItems(
                 columns,
                 [
@@ -3389,32 +3418,45 @@ class _ModulesPageState extends State<ModulesPage>
                     subscription.note.isNotEmpty
                         ? subscription.note
                         : tr('{0} 个模块', [subscription.moduleCount]),
+                    key: ValueKey('module-repo-header-${subscription.id}'),
+                    collapsed: _collapsedRepos.contains(subscription.id),
+                    onTap: () => setState(() {
+                      if (!_collapsedRepos.remove(subscription.id)) {
+                        _collapsedRepos.add(subscription.id);
+                      }
+                    }),
                   ),
                 ],
-                [
-                  for (final entry in entries)
-                    if (entry.owner == subscription.owner)
-                      _IndexCard(
-                        entry: entry,
-                        records: missing[canonicalModuleId(entry.id)],
-                        installedVersion:
-                            installedVersions[canonicalModuleId(entry.id)],
-                        onInstall: enabled
-                            ? () => _installIndexed(entry)
-                            : null,
-                        selecting: _selectingRepo,
-                        selected: _selectedRepo.contains(
-                          '${entry.owner}/${entry.id}',
-                        ),
-                        onToggleSelect: () => setState(() {
-                          final key = '${entry.owner}/${entry.id}';
-                          if (!_selectedRepo.remove(key))
-                            _selectedRepo.add(key);
-                        }),
-                      ),
-                ],
+                _collapsedRepos.contains(subscription.id)
+                    ? const []
+                    : [
+                        for (final entry in entries)
+                          if (entry.owner == subscription.owner)
+                            _IndexCard(
+                              entry: entry,
+                              records: missing[canonicalModuleId(entry.id)],
+                              installedVersion:
+                                  installedVersions[canonicalModuleId(
+                                    entry.id,
+                                  )],
+                              onInstall: enabled
+                                  ? () => _installIndexed(entry)
+                                  : null,
+                              selecting: _selectingRepo,
+                              selected: _selectedRepo.contains(
+                                '${entry.owner}/${entry.id}',
+                              ),
+                              onToggleSelect: () => setState(() {
+                                final key = '${entry.owner}/${entry.id}';
+                                if (!_selectedRepo.remove(key)) {
+                                  _selectedRepo.add(key);
+                                }
+                              }),
+                            ),
+                      ],
                 trailing: 12,
               ),
+            ],
         ],
       ], onRefresh: bundled ? null : _loadIndex),
     );
