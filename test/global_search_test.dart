@@ -29,6 +29,24 @@ void main() {
       ]);
     });
 
+    test('搜索相关度：完全同名的剧排最前，开头命中其次、包含其次', () {
+      final items = [
+        drama('a', 'noise', '老师和她女儿'),
+        drama('a', 'prefix', '女儿的奶 第二季'),
+        drama('a', 'noise2', '姐姐的奶味'),
+        drama('a', 'exact', '女儿的奶'),
+        drama('a', 'middle', '我的女儿的奶水'),
+      ];
+      final sorted = searchResultsByRelevance(items, ' 女儿的奶 ');
+      expect(sorted.map((d) => d.id), [
+        'exact',
+        'prefix',
+        'middle',
+        'noise',
+        'noise2',
+      ]);
+    });
+
     test('集数未知的源不做主站源，完整源和高集数源排前面', () {
       final unknown = Drama(
         id: 'unknown/1',

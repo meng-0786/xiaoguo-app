@@ -897,7 +897,10 @@ class _SearchPageState extends State<SearchPage> {
       key: ValueKey(('results', _submitted, _category)),
       listenable: widget.store,
       builder: (context, _) {
-        final visible = widget.store.visibleDramas(results.items);
+        final visible = searchResultsByRelevance(
+          widget.store.visibleDramas(results.items),
+          _submitted,
+        );
         if (visible.isEmpty) {
           if (results.loading) {
             return StatusView.loading(

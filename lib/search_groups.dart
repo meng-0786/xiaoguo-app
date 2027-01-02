@@ -25,6 +25,31 @@ String aggregateSubtitle(Drama primary) {
   return tr('{0} 源 · {1} · {2}', [count, episodes, source]);
 }
 
+/// 搜索词与剧名的相关度：0 完全同名，1 标题开头命中，2 标题中间包含，3 其它。
+int searchResultRelevance(String title, String query) {
+  final term = normalizedSearchText(query);
+  if (term.isEmpty) return 3;
+  final text = normalizedSearchText(title);
+  if (text == term) return 0;
+  if (text.startsWith(term)) return 1;
+  if (text.contains(term)) return 2;
+  return 3;
+}
+
+/// 首页/分源/单源搜索结果都按相关度稳定排序：完全同名的剧必须排最前。
+/// 同档保持源返回的原始顺序，不改变同名的不同站源版本。
+List<Drama> searchResultsByRelevance(Iterable<Drama> items, String query) {
+  final indexed = [for (final (index, drama) in items.indexed) (index, drama)];
+  indexed.sort((a, b) {
+    final byRank = searchResultRelevance(
+      a.$2.title,
+      query,
+    ).compareTo(searchResultRelevance(b.$2.title, query));
+    return byRank != 0 ? byRank : a.$1.compareTo(b.$1);
+  });
+  return [for (final row in indexed) row.$2];
+}
+
 /// 聚合详情底部源列表一行的说明：`共 N 集 · 已完结/连载中/状态未知`。
 String aggregateSourceDetail(Drama item) {
   final episodes = item.episodes > 0

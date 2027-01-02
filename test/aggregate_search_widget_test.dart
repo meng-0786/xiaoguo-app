@@ -38,6 +38,15 @@ class _AggregateRepository extends FakeRepository {
           ),
       ]);
     }
+    if (query.trim() == '女儿的奶') {
+      return CatalogPage([
+        Drama(id: 'noise', source: source, title: '老师和她女儿'),
+        Drama(id: 'noise2', source: source, title: '姐姐的奶味'),
+        Drama(id: 'exact', source: source, title: '女儿的奶'),
+        Drama(id: 'prefix', source: source, title: '女儿的奶 第二季'),
+        Drama(id: 'middle', source: source, title: '我的女儿的奶水'),
+      ]);
+    }
     return super.catalog(
       source,
       page: page,
@@ -146,6 +155,39 @@ void main() {
     expect(find.text('同名剧'), findsWidgets);
     expect(find.text('完全无关的另一部剧'), findsNothing);
     expect(find.textContaining('源 · 最高'), findsWidgets);
+  });
+
+  testWidgets('当前站源搜索：完全同名“女儿的奶”排第一，不能埋到后面', (tester) async {
+    tester.view.physicalSize = const Size(800, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final repository = _AggregateRepository();
+    final store = await openStore();
+    await store.setSourceEnabled('hanxiaoquan', true);
+    await tester.pumpWidget(
+      AppScope(
+        repository: repository,
+        formFactor: FormFactor.phone,
+        child: MaterialApp(
+          home: SearchPage(
+            store: store,
+            source: SourceSite.byId('hanxiaoquan'),
+            query: '女儿的奶',
+            currentSourceOnly: true,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final exact = find.byKey(const ValueKey('hanxiaoquan\u0000exact'));
+    final noise = find.byKey(const ValueKey('hanxiaoquan\u0000noise'));
+    expect(exact, findsOneWidget);
+    expect(noise, findsOneWidget);
+    expect(
+      tester.getTopLeft(exact).dy,
+      lessThan(tester.getTopLeft(noise).dy),
+    );
   });
 
   testWidgets('视频标签搜索只查该视频所在站源，不默认综合搜索', (tester) async {
